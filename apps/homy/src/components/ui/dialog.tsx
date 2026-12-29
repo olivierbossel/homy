@@ -78,7 +78,7 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   /**
-   * `full` fills the window: a photo, the scanner. `work` is for the editors: the whole screen of a
+   * `full` fills the window: a photo. `work` is for the editors and the scanner: the whole screen of a
    * phone, and on a computer a large window with the page still in view around it.
    */
   size?: keyof typeof WIDTHS | "full" | "work";

@@ -122,3 +122,25 @@ test("closing a scan with pages asks before throwing them away", async ({ browse
   const docs = await api("GET", "/api/documents", owner.token);
   expect(docs.json.total).toBe(0);
 });
+
+test("the scanner is a window over the page on a computer, the whole screen on a phone", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, { viewport: { width: 1280, height: 800 } });
+  const dialog = await openScanner(page);
+  const box = async () => {
+    await dialog.evaluate((e) => Promise.allSettled(e.getAnimations().map((a) => a.finished)));
+    const found = await dialog.boundingBox();
+    if (!found) throw new Error("the scanner is not on the page");
+    return found;
+  };
+  const window = await box();
+  expect(window.x).toBeGreaterThanOrEqual(40);
+  expect(window.y).toBeGreaterThanOrEqual(40);
+  expect(Math.abs(window.x + window.width / 2 - 640)).toBeLessThanOrEqual(2);
+  expect(Math.abs(window.y + window.height / 2 - 400)).toBeLessThanOrEqual(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(box).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+});

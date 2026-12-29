@@ -77,7 +77,7 @@ const cameraSupported = () =>
   typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
 /**
- * Full-screen document scanner: photograph pages (camera, or photos from files), check each
+ * The document scanner, a large window (the whole screen of a phone): photograph pages (camera, or photos from files), check each
  * page's outline, then save them as one PDF document.
  */
 export function Scanner({
@@ -191,30 +191,29 @@ export function Scanner({
       <DialogContent
         data-testid="scanner"
         showCloseButton={false}
-        size="full"
-        className="flex flex-col bg-neutral-950 text-neutral-50"
+        size="work"
+        className="flex flex-col bg-popover text-popover-foreground"
       >
-        <header className="flex items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <header className="flex items-center gap-2 border-b border-border p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <Button
             variant="ghost"
             size="icon"
-            className="rounded-full text-neutral-50 hover:bg-white/10 hover:text-neutral-50"
             aria-label={page ? t("docs.scan.allPages") : t("docs.cancel")}
             onClick={() => (page ? setEditing(null) : close())}
           >
             {page ? <ArrowLeft /> : <X />}
           </Button>
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-base font-medium">
+            <DialogTitle className="truncate leading-normal">
               {page ? t("docs.scan.adjust", { n: page.ord + 1 }) : t("docs.scan.title")}
             </DialogTitle>
-            <DialogDescription className="truncate text-xs text-neutral-400">
+            <DialogDescription className="truncate text-xs">
               {page ? t("docs.scan.adjustHint") : t("docs.scan.pages", { count: pages.length })}
             </DialogDescription>
           </div>
           {!page && (
             <Button
-              className="h-(--control-sm) rounded-full px-4 bg-brand text-brand-foreground hover:bg-brand/90"
+              size="sm"
               disabled={!pages.length || adding > 0 || finish.isPending}
               onClick={() => void save()}
             >
@@ -245,23 +244,16 @@ export function Scanner({
                 />
               ) : (
                 <div className="grid h-full place-content-center justify-items-center gap-4 p-6 text-center">
-                  <p className="max-w-sm text-sm text-pretty text-neutral-300">
+                  <p className="max-w-sm text-sm text-pretty text-muted-foreground">
                     {t("docs.scan.hint")}
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
-                    <Button
-                      className="h-11 rounded-full px-5 bg-brand text-brand-foreground hover:bg-brand/90"
-                      onClick={() => fileRef.current?.click()}
-                    >
+                    <Button onClick={() => fileRef.current?.click()}>
                       <ImagePlus />
                       {t("docs.scan.choosePhotos")}
                     </Button>
                     {cameraSupported() && (
-                      <Button
-                        variant="ghost"
-                        className="h-11 rounded-full bg-white/10 px-5 text-neutral-50 hover:bg-white/20 hover:text-neutral-50"
-                        onClick={() => setCamera(true)}
-                      >
+                      <Button variant="outline" onClick={() => setCamera(true)}>
                         <Camera />
                         {t("docs.scan.useCamera")}
                       </Button>
@@ -274,7 +266,7 @@ export function Scanner({
             <footer className="grid gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               {(pages.length > 0 || adding > 0) && (
                 <ol
-                  className="flex gap-2 overflow-x-auto pb-1"
+                  className="-m-1 flex gap-2 overflow-x-auto p-1"
                   aria-label={t("docs.scan.pages", { count: pages.length })}
                 >
                   {pages.map((p) => (
@@ -285,7 +277,7 @@ export function Scanner({
                   {Array.from({ length: adding }, (_, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
                     <li key={i} className="shrink-0">
-                      <div className="grid h-24 w-18 place-items-center rounded-lg bg-white/10">
+                      <div className="grid h-24 w-18 place-items-center rounded-lg bg-muted">
                         <Loader2
                           className="size-4 animate-spin"
                           aria-label={t("docs.scan.reading")}
@@ -298,25 +290,20 @@ export function Scanner({
               {pages.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="grid content-start gap-1.5">
-                    <Label htmlFor="scan-title" className="text-xs text-neutral-400">
-                      {t("docs.scan.titleLabel")}
-                    </Label>
+                    <Label htmlFor="scan-title">{t("docs.scan.titleLabel")}</Label>
                     <Input
                       id="scan-title"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="h-(--control-sm) rounded-full border-white/15 bg-white/5 text-neutral-50"
                     />
                   </div>
                   <div className="grid min-w-0 content-start gap-1.5">
-                    <Label htmlFor="scan-space" className="text-xs text-neutral-400">
-                      {t("spaces.saveTo")}
-                    </Label>
+                    <Label htmlFor="scan-space">{t("spaces.saveTo")}</Label>
                     <SpaceSelect
                       id="scan-space"
                       value={target}
                       onChange={setPicked}
-                      className="h-10! w-full rounded-full border-white/15 bg-white/5 text-neutral-50"
+                      className="w-full"
                     />
                   </div>
                 </div>
@@ -338,7 +325,7 @@ export function Scanner({
               {camera && (
                 <Button
                   variant="ghost"
-                  className="justify-self-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-neutral-50"
+                  className="justify-self-center"
                   onClick={() => fileRef.current?.click()}
                 >
                   <ImagePlus />
@@ -438,29 +425,31 @@ function CameraView({
   };
 
   return (
-    <div className="relative h-full">
-      <video
-        ref={video}
-        playsInline
-        muted
-        onLoadedData={() => setReady(true)}
-        className="h-full w-full object-contain"
-      />
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-0 bg-white transition-opacity duration-100",
-          flash ? "opacity-60" : "opacity-0",
-        )}
-      />
-      <button
-        type="button"
-        aria-label={t("docs.scan.takePhoto")}
-        disabled={!ready}
-        onClick={shoot}
-        className="absolute bottom-4 left-1/2 grid size-18 -translate-x-1/2 place-items-center rounded-full border-4 border-white/80 transition-transform active:scale-95 disabled:opacity-40"
-      >
-        <span className="size-14 rounded-full bg-white" />
-      </button>
+    <div className="h-full p-3 pb-0">
+      <div className="relative h-full overflow-hidden rounded-2xl bg-black">
+        <video
+          ref={video}
+          playsInline
+          muted
+          onLoadedData={() => setReady(true)}
+          className="h-full w-full object-contain"
+        />
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 bg-white transition-opacity duration-100",
+            flash ? "opacity-60" : "opacity-0",
+          )}
+        />
+        <button
+          type="button"
+          aria-label={t("docs.scan.takePhoto")}
+          disabled={!ready}
+          onClick={shoot}
+          className="absolute bottom-4 left-1/2 grid size-18 -translate-x-1/2 place-items-center rounded-full border-4 border-white/80 transition-transform active:scale-95 disabled:opacity-40"
+        >
+          <span className="size-14 rounded-full bg-white" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -483,14 +472,14 @@ function PageThumb({
       type="button"
       onClick={onOpen}
       aria-label={t("docs.scan.adjust", { n: page.ord + 1 })}
-      className="relative block h-24 overflow-hidden rounded-lg bg-white/10"
+      className="relative block h-24 overflow-hidden rounded-lg bg-muted ring-1 ring-border"
     >
       {url ? (
         <img src={url} alt="" className="h-full w-auto max-w-32 object-contain" />
       ) : (
         <Skeleton className="h-full w-18" />
       )}
-      <span className="absolute right-1 bottom-1 rounded-full bg-black/70 px-1.5 text-[11px] tabular-nums">
+      <span className="absolute right-1 bottom-1 rounded-full bg-black/70 px-1.5 text-[11px] text-white tabular-nums">
         {page.ord + 1}
       </span>
     </button>
@@ -569,7 +558,7 @@ function PageEditor({
 
   return (
     <>
-      <div className="grid min-h-0 flex-1 place-items-center p-6 [container-type:size]">
+      <div className="grid min-h-0 flex-1 place-items-center bg-muted p-6 [container-type:size]">
         {photoUrl ? (
           <div
             ref={frame}
@@ -591,10 +580,19 @@ function PageEditor({
               className="pointer-events-none absolute inset-0 h-full w-full"
               aria-hidden
             >
+              {/* Dark with a white edge, in both themes: it shows on white paper and on a dark table. */}
+              <polygon
+                points={points}
+                className="fill-none stroke-white"
+                strokeWidth={5}
+                vectorEffect="non-scaling-stroke"
+              />
               <polygon
                 points={points}
                 className={cn(
-                  valid ? "fill-brand/15 stroke-brand" : "fill-destructive/15 stroke-destructive",
+                  valid
+                    ? "fill-neutral-900/10 stroke-neutral-900"
+                    : "fill-destructive/15 stroke-destructive",
                 )}
                 strokeWidth={2}
                 vectorEffect="non-scaling-stroke"
@@ -618,7 +616,12 @@ function PageEditor({
                 }}
                 onKeyDown={(e) => onKey(i, e)}
               >
-                <span className="size-5 rounded-full border-2 border-white bg-brand shadow" />
+                <span
+                  className={cn(
+                    "size-5 rounded-full border-2 border-white shadow",
+                    valid ? "bg-neutral-900" : "bg-destructive",
+                  )}
+                />
               </button>
             ))}
           </div>
@@ -627,8 +630,8 @@ function PageEditor({
         )}
       </div>
 
-      <footer className="grid gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <p className="min-h-5 text-center text-xs text-neutral-400" aria-live="polite">
+      <footer className="grid gap-3 border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <p className="min-h-5 text-center text-xs text-muted-foreground" aria-live="polite">
           {!valid
             ? t("docs.scan.cornersInvalid")
             : !page.detected && !changed
@@ -637,13 +640,14 @@ function PageEditor({
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           {previewUrl && (
-            <img src={previewUrl} alt="" className="h-12 w-auto rounded bg-white object-contain" />
+            <img
+              src={previewUrl}
+              alt=""
+              className="h-12 w-auto rounded bg-white object-contain ring-1 ring-border"
+            />
           )}
           <Select value={page.mode} onValueChange={(v) => change({ mode: v as ScanMode })}>
-            <SelectTrigger
-              className="h-(--control-sm) w-40 rounded-full border-white/15 bg-white/5"
-              aria-label={t("docs.scan.mode")}
-            >
+            <SelectTrigger size="sm" className="w-40" aria-label={t("docs.scan.mode")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -679,6 +683,7 @@ function PageEditor({
           </EditorButton>
           <EditorButton
             label={t("docs.scan.remove")}
+            variant="destructive-ghost"
             onClick={() =>
               remove.mutate(
                 { scanId, pageId: page.id },
@@ -689,11 +694,7 @@ function PageEditor({
             <Trash2 />
           </EditorButton>
         </div>
-        <Button
-          className="h-11 w-full justify-self-center rounded-full px-6 sm:w-auto bg-brand text-brand-foreground hover:bg-brand/90"
-          disabled={!valid}
-          onClick={done}
-        >
+        <Button className="w-full justify-self-center sm:w-auto" disabled={!valid} onClick={done}>
           <Check />
           {t("docs.scan.done")}
         </Button>
@@ -706,22 +707,23 @@ function EditorButton({
   label,
   onClick,
   disabled,
+  variant = "ghost",
   children,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  variant?: "ghost" | "destructive-ghost";
   children: ReactNode;
 }) {
   return (
     <Button
-      variant="ghost"
-      size="icon"
+      variant={variant}
+      size="icon-sm"
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="size-(--control-sm) rounded-full text-neutral-50 hover:bg-white/10 hover:text-neutral-50"
     >
       {children}
     </Button>
