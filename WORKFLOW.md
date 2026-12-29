@@ -3,7 +3,7 @@
 > **Last updated:** 2026-12-29 (one command after a batch of edits, a share of the processors per build, what a build must not carry)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
-> `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
+> `passed-tests.mjs`, `heavy.mjs`, `server-binary.mjs`, `server-check.mjs` and `e2e-full.mjs`
 >
 > When you change this file, update the date and the few words after it in the same commit. In a copy,
 > compare this date with the original's to see whether it is behind.
@@ -357,6 +357,13 @@ When a place is free, only the first in line takes it: a job that has waited mor
 shortest one. Ignore the files of processes that are gone. When a job waits, print what holds the places
 and since when.
 
+When a job gets its place, also give its builds their share of the processors (`CARGO_BUILD_JOBS` or the
+like, all of them divided by the places), unless it is already set. Commands that hide a build, such as
+the one that generates a client, take a place too.
+
+Then add `check`: one command that takes one place and runs the lint, the generated files and
+`test:related` in order, stopping at the first that fails. Agents run it once after a batch of edits.
+
 **Test it:** a short job passes a long one that arrived before it, a long one gets its turn after the
 limit, and a job killed while it waits blocks nobody.
 
@@ -384,6 +391,10 @@ Do each of these and look at what runs:
    that passed before stay skipped.
 10. Start a long run in both places, then a long and a short job: the short one goes first.
 11. Read the output of one run: each package is compiled once, and the last line splits the time.
+12. Build the program, then the tests, then the program again: the last one compiles nothing. Count the
+    compiler's runs in the detailed output (`cargo build -v`): the short one names a package only once.
+13. Add a migration, or another file read when the program runs: nothing is compiled, and a worktree that
+    runs a shared build reads its own files.
 
 ## Adopting it
 
@@ -405,6 +416,7 @@ Suggested commands, whatever the task runner:
 | Command | Does |
 | --- | --- |
 | `test:related` | The tests of what the branch changes (`--list`, `--force`, or names) |
+| `check` | Lint, generated files and `test:related`, in one turn of the queue |
 | `test:full` | Everything, on the main branch, in the background (`--due`, `--status`) |
 | `clean` | Deletes what can be rebuilt (`--check` only shows sizes) |
 
@@ -420,8 +432,9 @@ changes shared scripts, and tell the other sessions.
 3. **Check the safety net first.** If the last full run failed or is too old, repair that before making
    the choice narrower.
 4. **Fix by gain,** each in its own commit with its tests. The usual order: files that change in most
-   branches and run everything; generated files that cancel the memory; repeated compilation; the order
-   of the queue; features whose main page asks for too many tests.
+   branches and run everything; generated files that cancel the memory; repeated compilation (other options
+   for the same libraries, files that a build needn't carry); the order of the queue and the share of each
+   build; features whose main page asks for too many tests.
 5. **Update what contradicts it.** Tests of the picker may assert the old behavior (such as "the module
    list runs everything"): change them on purpose, and say so in the commit.
 6. **Measure again** with the same commits, report before and after, and run the full suite once. Undo
