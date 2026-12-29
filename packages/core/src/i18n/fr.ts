@@ -3053,7 +3053,15 @@ export const fr: Messages = {
     sure: "Sûr à {{value}} %",
     score: "{{value}} %",
     unknown: "Non reconnu",
-    missing: "Introuvable",
+    why: {
+      title: "Homy est sûr à {{value}} % de ce qu'il a lu",
+      nothing: "Il n'a rien reconnu dans ce document.",
+      found: "Rien ne manque. Le score dit à quel point la lecture elle-même est sûre.",
+      missing: "Introuvable : {{parts}}.",
+      lowers: "Ce qui manque fait baisser le score.",
+      bill: "Une facture sans montant ou sans bénéficiaire a 50 % au plus.",
+      qr: "Le paiement est exact : il vient du code QR de la facture.",
+    },
     missingParts: {
       kind: "type",
       title: "titre",

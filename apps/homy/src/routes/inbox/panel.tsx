@@ -45,7 +45,7 @@ import {
   type SpaceThing,
   type TaskThing,
 } from "./kinds";
-import { ActButtons, rowId, Score } from "./row";
+import { ActButtons, rowId, Score, useScoreReasons } from "./row";
 
 interface Shown {
   entry: InboxEntry;
@@ -170,7 +170,7 @@ function DocumentPreview({ item }: { item: InboxItem }) {
       : item.source === "email"
         ? t("inbox.fromEmail")
         : t("inbox.fromApp");
-  const missing = item.missing.map((m) => t(`inbox.missingParts.${m}`)).join(", ");
+  const reasons = useScoreReasons()(item);
   const known = !!x || !!item.edits;
   return (
     <>
@@ -189,17 +189,18 @@ function DocumentPreview({ item }: { item: InboxItem }) {
       {item.status === "review" && !known && !item.error && (
         <p className="text-sm text-muted-foreground">{t("inbox.noAi")}</p>
       )}
-      {x?.guessed && <p className="text-sm text-muted-foreground">{t("inbox.guessed")}</p>}
       {x?.summary && <p className="text-sm">{x.summary}</p>}
       <Facts>
         {(x || item.status === "review") && (
           <Fact label={t("inbox.confidence")}>
             <Score item={item} />
-            {missing && (
-              <span className="block text-muted-foreground">
-                {t("inbox.missing")}: {missing}
-              </span>
-            )}
+            {/* Said in words here too: a phone and a keyboard have no tooltip. */}
+            {x &&
+              reasons.map((r) => (
+                <span key={r} className="mt-1 block text-muted-foreground">
+                  {r}
+                </span>
+              ))}
           </Fact>
         )}
         {known && <Fact label={t("docs.kind")}>{t(`kinds.${d.kind}`)}</Fact>}

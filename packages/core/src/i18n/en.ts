@@ -2985,7 +2985,15 @@ export const en = {
     sure: "{{value}}% sure",
     score: "{{value}}%",
     unknown: "Not recognized",
-    missing: "Not found",
+    why: {
+      title: "Homy is {{value}}% sure of what it read",
+      nothing: "It recognized nothing in this document.",
+      found: "Nothing is missing. The score is how sure the reading itself is.",
+      missing: "Not found: {{parts}}.",
+      lowers: "What is missing lowers the score.",
+      bill: "A bill without its amount or who to pay gets 50% at most.",
+      qr: "The payment is exact: it comes from the bill's QR code.",
+    },
     missingParts: {
       kind: "type",
       title: "title",

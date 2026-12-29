@@ -160,6 +160,15 @@ test("documents above the member's confidence are accepted without them", async 
     await send(owner.token, "one.pdf");
     await page.reload();
     await expect(row(page, "Flat lease").getByTestId("confidence")).toContainText("92% sure");
+    // Pointing at it says why; the preview says it in words, without a pointer.
+    await row(page, "Flat lease").getByTestId("confidence").hover();
+    await expect(page.getByRole("tooltip")).toContainText("Homy is 92% sure of what it read");
+    await expect(page.getByRole("tooltip")).toContainText("Nothing is missing.");
+    await page.getByRole("button", { name: /^Flat lease/ }).focus();
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("complementary", { name: "Preview" });
+    await expect(panel.getByText("Nothing is missing.", { exact: false })).toBeVisible();
+    await panel.getByRole("button", { name: "Close the preview" }).click();
 
     await pageOption(page, "Accept automatically…");
     const settings = page.getByRole("dialog");

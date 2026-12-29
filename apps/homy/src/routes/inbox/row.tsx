@@ -4,6 +4,7 @@ import type { ComponentProps, CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { Act, Described } from "./kinds";
 
@@ -12,10 +13,31 @@ export const rowId = (id: string) => `inbox-${id}`;
 /** Under this, the confidence has a mark beside its number. */
 const UNSURE = 70;
 
+/** Why a document has its score, a sentence each: what is missing, and what sets a limit. */
+export function useScoreReasons(): (item: InboxItem) => string[] {
+  const { t } = useTranslation();
+  return (item) => {
+    const x = item.extraction;
+    if (!x) return [t("inbox.why.nothing")];
+    const parts = item.missing.map((m) => t(`inbox.missingParts.${m}`)).join(", ");
+    const unpayable = item.missing.some((m) => m === "amount" || m === "payee");
+    const exact = !!x.qr_bill && !unpayable;
+    return [
+      x.guessed && t("inbox.guessed"),
+      parts && t("inbox.why.missing", { parts }),
+      parts && !exact && t("inbox.why.lowers"),
+      unpayable && t("inbox.why.bill"),
+      exact && t("inbox.why.qr"),
+      !parts && !exact && !x.guessed && t("inbox.why.found"),
+    ].filter((s) => typeof s === "string" && s !== "") as string[];
+  };
+}
+
 /** How sure Homy is of a document: green when it is, red when it isn't, 0 when it recognized nothing. */
 export function Score({ item, className }: { item: InboxItem; className?: string }) {
   const { t } = useTranslation();
-  return (
+  const reasons = useScoreReasons()(item);
+  const score = (
     <span
       data-testid="confidence"
       className={cn(
@@ -28,6 +50,17 @@ export function Score({ item, className }: { item: InboxItem; className?: string
       <span aria-hidden>{t("inbox.score", { value: item.score })}</span>
       <span className="sr-only">{t("inbox.sure", { value: item.score })}</span>
     </span>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{score}</TooltipTrigger>
+      <TooltipContent className="grid gap-1 text-left">
+        <span className="font-medium">{t("inbox.why.title", { value: item.score })}</span>
+        {reasons.map((r) => (
+          <span key={r}>{r}</span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

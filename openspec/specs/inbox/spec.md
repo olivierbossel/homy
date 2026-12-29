@@ -101,7 +101,7 @@ Before filing an item, members SHALL choose its tags as in a document: from the 
 Each document read SHALL have a confidence from 0 to 100, shown in the list and in its preview, as a
 number in a color that goes from red (low) to green (high): the
 reader's own, lowered by each part it didn't find (type, title, date, sender, tags), which the preview
-SHALL name. A bill without its amount or payee SHALL have at most 50, and a QR-bill at least 95.
+SHALL name. Pointing at the score SHALL say why it is so, as the preview does in words. A bill without its amount or payee SHALL have at most 50, and a QR-bill at least 95.
 
 #### Scenario: No date
 - **WHEN** a contract is read with a confidence of 92% and no date is found
