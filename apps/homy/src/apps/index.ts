@@ -8,6 +8,7 @@ import { manifest as documents } from "./documents/manifest";
 import { manifest as money } from "./money/manifest";
 import { manifest as photos } from "./photos/manifest";
 import { manifest as shopping } from "./shopping/manifest";
+import { manifest as todo } from "./todo/manifest";
 
 /** Every app, keyed by id. */
 export const appManifests: Record<AppId, AppManifest> = {
@@ -16,6 +17,7 @@ export const appManifests: Record<AppId, AppManifest> = {
   calendar,
   contacts,
   shopping,
+  todo,
   photos,
   chores,
 };

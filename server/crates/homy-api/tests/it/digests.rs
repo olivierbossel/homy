@@ -165,7 +165,25 @@ async fn digests_are_built_per_member_and_sent_once(db: PgPool) {
     .await;
     assert!(r.status < 300, "{:?}", r.json);
 
+    let r = send(
+        &app,
+        "POST",
+        "/api/todo/lists",
+        Some(&t),
+        Some(json!({"name": "Mine"})),
+    )
+    .await;
+    let path = format!("/api/todo/lists/{}/tasks", r.json["id"].as_str().unwrap());
+    let tasks = json!({"tasks": [
+        {"title": "Call the plumber", "due_date": today, "due_time": "09:30"},
+        {"title": "Taxes", "due_date": today - Days::new(3)},
+        {"title": "Someday", "due_date": today + Days::new(30)},
+    ]});
+    let r = send(&app, "POST", &path, Some(&t), Some(tasks)).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+
     let text = preview(&app, &t).await;
+    assert!(!text.contains("Someday"), "{text}");
     assert!(text.starts_with("**Good morning owner!"), "{text}");
     for want in [
         "**Calendar**",
@@ -174,6 +192,9 @@ async fn digests_are_built_per_member_and_sent_once(db: PgPool) {
         "Swisscom · CHF 45.90 · due tomorrow",
         "**Chores**",
         "- Water the plants",
+        "**To do**",
+        "Taxes · late",
+        "Call the plumber · today 09:30",
         "Settings → My account",
     ] {
         assert!(text.contains(want), "missing {want:?} in:\n{text}");

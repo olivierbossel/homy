@@ -15,6 +15,7 @@ import {
 } from "./apps/photos";
 import { shoppingKeys, useShoppingLists } from "./apps/shopping";
 import { type Subscription, useSubscriptions } from "./apps/subscriptions";
+import { type TodoList, type TodoTask, todoKeys, useTodoLists } from "./apps/todo";
 import { localTimeZone } from "./format";
 import { useAiSettings } from "./hooks/ai";
 import { useIsGuest } from "./hooks/members";
@@ -49,6 +50,8 @@ export type Found = {
   | { kind: "company"; item: Schemas["Merchant"] }
   | { kind: "subscription"; item: Subscription }
   | { kind: "shopping"; item: Schemas["ShoppingItem"]; list: string }
+  | { kind: "todo"; item: TodoTask; list: string }
+  | { kind: "todo_list"; item: TodoList }
   | { kind: "chore"; item: Schemas["Chore"] }
 );
 export type FoundKind = Found["kind"];
@@ -79,6 +82,7 @@ const ORDER: readonly FoundIn[] = [
   "photos",
   "money",
   "shopping",
+  "todo",
   "chores",
   "files",
 ];
@@ -226,6 +230,15 @@ export function usePaletteSearch(
     })),
   });
 
+  const todoLists = useTodoLists(looks("todo"));
+  const todos = useQueries({
+    queries: (looks("todo") ? (todoLists.data ?? []) : []).map((l) => ({
+      queryKey: todoKeys.list(hid, l.id),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/todo/lists/{id}", { params: { path: { id: l.id } } })),
+    })),
+  });
+
   // The server also finds names that only look alike, for typing mistakes. Among every app they
   // would come before what really holds the words, so they are kept for one app alone. It also
   // leaves out what answered the words before these, until the new answer comes.
@@ -340,6 +353,39 @@ export function usePaletteSearch(
           item,
         }));
       }
+      case "todo": {
+        const all = todos.flatMap((d) =>
+          (d.data?.tasks ?? []).map((item) => ({ item, list: d.data?.list })),
+        );
+        // What is still to do comes first.
+        const tasks = closest(all, query, (x) => x.item.title);
+        return [
+          ...closest(todoLists.data, query, (l) => l.name)
+            .slice(0, 2)
+            .map(
+              (item): Found => ({
+                kind: "todo_list",
+                id: item.id,
+                title: item.name,
+                spaceId: item.space_id,
+                item,
+              }),
+            ),
+          ...[
+            ...tasks.filter((x) => !x.item.completed_at),
+            ...tasks.filter((x) => x.item.completed_at),
+          ].map(
+            ({ item, list }): Found => ({
+              kind: "todo",
+              id: item.id,
+              title: item.title,
+              spaceId: list?.space_id,
+              list: list?.name ?? "",
+              item,
+            }),
+          ),
+        ];
+      }
       case "chores":
         return closest(chores.data?.chores, query, (c) => c.title).map((item) => ({
           kind: "chore",
@@ -367,6 +413,7 @@ export function usePaletteSearch(
     photos: [photos],
     money: [bills, transactions, companies, subscriptions],
     shopping: [lists, ...bought],
+    todo: [todoLists, ...todos],
     chores: [],
     files: [files],
   };
@@ -392,6 +439,8 @@ const ONE = {
   transaction: "/api/transactions/{id}",
   company: "/api/merchants/{id}",
   subscription: "/api/subscriptions/{id}",
+  todo: "/api/todo/tasks/{id}",
+  todo_list: "/api/todo/lists/{id}",
 } as const satisfies Partial<Record<FoundKind, string>>;
 
 /** Whether an item is gone (deleted, or no longer the member's to see). Unsure means it isn't. */
@@ -436,6 +485,8 @@ export const KIND_IN: Record<FoundKind, FoundIn> = {
   company: "money",
   subscription: "money",
   shopping: "shopping",
+  todo: "todo",
+  todo_list: "todo",
   chore: "chores",
 };
 

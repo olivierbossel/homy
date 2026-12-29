@@ -1,9 +1,9 @@
 //! Digests: a short daily or weekly message in the member's linked chats (Telegram, WhatsApp)
-//! with what matters for them: calendar, bills, chores, things to review, memories. Built from
+//! with what matters for them: calendar, bills, chores, tasks, things to review, memories. Built from
 //! the member's own view (their apps, what they can see), without AI.
 
 use crate::apps::AppId;
-use crate::apps::{calendar, chores, invoices, photos, shopping};
+use crate::apps::{calendar, chores, invoices, photos, shopping, todo};
 use crate::channels::{self, Apis};
 use crate::error::{Error, Result};
 use crate::inbox::{self, InboxQuery};
@@ -194,6 +194,9 @@ struct Words {
     calendar: &'static str,
     bills: &'static str,
     chores: &'static str,
+    todo: &'static str,
+    today: &'static str,
+    late: &'static str,
     more: &'static str,
     overdue: &'static str,
     due_today: &'static str,
@@ -220,6 +223,9 @@ const EN: Words = Words {
     calendar: "Calendar",
     bills: "Bills",
     chores: "Chores",
+    todo: "To do",
+    today: "today",
+    late: "late",
     more: "and {n} more",
     overdue: "overdue",
     due_today: "due today",
@@ -259,6 +265,9 @@ const FR: Words = Words {
     calendar: "Agenda",
     bills: "Factures",
     chores: "Tâches",
+    todo: "À faire",
+    today: "aujourd’hui",
+    late: "en retard",
     more: "et {n} de plus",
     overdue: "en retard",
     due_today: "à payer aujourd’hui",
@@ -421,6 +430,32 @@ pub async fn build(
             ));
         }
         section(&mut sections, w.chores, lines, w);
+    }
+
+    if apps.contains(AppId::Todo) {
+        let lines = todo::tasks::mine(db, &v)
+            .await?
+            .iter()
+            .filter_map(|t| {
+                let due = t.task.due_date.filter(|d| *d <= last)?;
+                let when = if due < today {
+                    w.late.to_string()
+                } else {
+                    let time = t.task.due_time.map(|h| h.format("%H:%M").to_string());
+                    let day = if due == today {
+                        w.today.to_string()
+                    } else {
+                        short_day(w, due)
+                    };
+                    match time {
+                        Some(h) => format!("{day} {h}"),
+                        None => day,
+                    }
+                };
+                Some(format!("{} · {when}", t.task.title))
+            })
+            .collect();
+        section(&mut sections, w.todo, lines, w);
     }
 
     let mut notes = Vec::new();

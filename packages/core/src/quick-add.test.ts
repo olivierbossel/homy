@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQuickAdd } from "./quick-add";
+import { parseQuickAdd, parseTaskLine } from "./quick-add";
 
 /** Wednesday 30 December 2026, 10:00, wherever the tests run. */
 const NOW = new Date(2026, 11, 30, 10, 0);
@@ -115,5 +115,27 @@ describe("events", () => {
     expect(sure("photos 12 may")).toBe(false);
     expect(sure("new event photos 12 may")).toBe(true);
     expect(sure("dentist tomorrow")).toBe(true);
+  });
+});
+
+describe("tasks", () => {
+  /** "Name | when", with the time when the line has one. */
+  const task = (line: string) => {
+    const r = parseTaskLine(line, NOW);
+    return [r.title, r.due && show(r.due).slice(0, r.timed ? 16 : 10)].filter(Boolean).join(" | ");
+  };
+  it("takes the day and the time out of the name", () => {
+    expect(task("Call the plumber tomorrow 14:00")).toBe("Call the plumber | 2026-12-31 14:00");
+    expect(task("appeler Léa demain à 9h30")).toBe("appeler Léa | 2026-12-31 09:30");
+    expect(task("Taxes le 31 mars")).toBe("Taxes | 2027-03-31");
+    expect(task("Water plants in 3 days")).toBe("Water plants | 2027-01-02");
+    expect(task("Bins Wednesday 9:00")).toBe("Bins | 2027-01-06 09:00");
+    expect(task("Call mum 18h")).toBe("Call mum | 2026-12-30 18:00");
+  });
+  it("leaves other lines as they are", () => {
+    expect(task("  Add a  shelf ")).toBe("Add a shelf");
+    expect(task("Demain")).toBe("Demain");
+    expect(task("Meet on 31.02.")).toBe("Meet on 31.02.");
+    expect(task("Buy 3 lamps")).toBe("Buy 3 lamps");
   });
 });

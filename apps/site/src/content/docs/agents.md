@@ -39,6 +39,7 @@ What your server offers depends on the apps that are on. Among them:
 | Calendar | `calendar`, `calendars`, `add_event`, `update_event`, `delete_event` |
 | Contacts | `search_contacts`, `address_books`, `add_contact`, `update_contact` |
 | Shopping | `shopping_list`, `add_shopping_items` |
+| Todo | `my_todos`, `todo_list`, `add_todo_list`, `add_todo`, `update_todo`, `comment_todo` |
 | Photos | `find_photos`, `search_photos` |
 | Household | `list_spaces` |
 

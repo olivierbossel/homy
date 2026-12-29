@@ -139,6 +139,14 @@ const SHOTS = {
   "calendar-week": { path: "/calendar", act: tab("Week") },
   contacts: { path: "/contacts" },
   shopping: { path: "/shopping" },
+  todo: {
+    path: "/todo",
+    act: (page) =>
+      page
+        .getByRole("button", { name: /^Kitchen renovation/ })
+        .first()
+        .click(),
+  },
   photos: { path: "/photos" },
   places: { path: "/photos", act: tab("Places"), wait: 6000 },
   events: { path: "/photos", act: tab("Events") },

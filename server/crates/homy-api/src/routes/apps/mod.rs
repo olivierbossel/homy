@@ -18,6 +18,7 @@ pub mod photos;
 pub mod planning;
 pub mod shopping;
 pub mod subscriptions;
+pub mod todo;
 
 use crate::state::AppState;
 use homy_core::apps::AppId;
@@ -44,4 +45,5 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(app(AppId::Photos, photos::router()))
         .merge(app(AppId::Photos, devices::router()))
         .merge(app(AppId::Chores, chores::router()))
+        .merge(app(AppId::Todo, todo::router()))
 }

@@ -159,7 +159,7 @@ Homy is where a family sits down with the pile of mail and gets it under control
 
 The world is pinned by the user's own references (Dribbble: CRM journey dashboards, Payrix finance, Objectra, Sense meditation, a crypto mobile app, DroneShield, chat sketches): large light numerals and greetings, black pill selection, soft painted gradient chips, generous air. It deliberately refuses four looks the family named: banking software, a toy, anything dense, and the generic grey-card SaaS dashboard. Light is the default; the dark theme swaps the ground for graphite and keeps the same ember.
 
-Every module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calendar, Contacts, Shopping, and later ones) inherits this system unchanged: solid `.panel` cards, ink-pill selection, one ember accent for attention, a painted `--tile-<module>` wash as the module's identity, large light numerals via `.numeral`, Geist throughout, and shadcn/ui components themed only through tokens.
+Every module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calendar, Contacts, Shopping, Todo, and later ones) inherits this system unchanged: solid `.panel` cards, ink-pill selection, one ember accent for attention, a painted `--tile-<module>` wash as the module's identity, large light numerals via `.numeral`, Geist throughout, and shadcn/ui components themed only through tokens.
 
 **Key Characteristics:**
 - Bare navigation: no surface of its own, its current page on a soft neutral fill.
@@ -268,7 +268,7 @@ A near-monochrome room of cool greys and white, punctuated by a single ember.
 - **Brick** (oklch(0.58 0.22 27)): destructive actions and errors, always on a 10% wash of itself rather than a solid fill.
 
 ### Module washes
-Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <light>, <deeper>)` in `--tile-<id>`: today (sun-apricot), inbox (sky-periwinkle), invoices (peach-coral), subscriptions (lilac-orchid), budget (mint-teal), accounts (mist-steel), documents (parchment-sand), calendar (lavender-violet), contacts (pistachio-leaf), shopping (lemon-marigold). Icons on tiles use **Tile Ink** (oklch(0.22 0.02 40)).
+Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <light>, <deeper>)` in `--tile-<id>`: today (sun-apricot), inbox (sky-periwinkle), invoices (peach-coral), subscriptions (lilac-orchid), budget (mint-teal), accounts (mist-steel), documents (parchment-sand), calendar (lavender-violet), contacts (pistachio-leaf), shopping (lemon-marigold), todo (cornflower-iris). Icons on tiles use **Tile Ink** (oklch(0.22 0.02 40)).
 
 ### Named Rules
 **The One Ember Rule.** Ember appears only on what needs the user (due, overdue, to review, copy-this-now), on focus, and in the two identity marks (logo dot, Ask spark). If removing the ember from an element would not hide something the user must act on, it should not be ember.
@@ -403,7 +403,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - "Skip to content" is the first Tab stop on every screen. It moves focus to `main`.
 - Opening another module moves focus to its page, so Tab continues there, not back in the sidebar.
 - `g` then a letter opens a module (`key` in its manifest: `g t` Today, `g i` Inbox, `g f` Files,
-  `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g p` Photos,
+  `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g k` Todo, `g p` Photos,
   `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘K (Ctrl+K elsewhere) opens the
   command palette.
 - `?` lists the shortcuts. A page with shortcuts of its own (Files) marks its root

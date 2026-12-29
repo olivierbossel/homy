@@ -227,6 +227,34 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "todo",
+    app: true,
+    name: "Todo",
+    blurb: "Lists of tasks, alone or together",
+    title: "Everyone knows what’s left to do",
+    lead: "Make a list, split it into sections, and say who does what and by when. Your own tasks from every list come together in one place.",
+    shot: {
+      name: "todo",
+      alt: "The kitchen renovation list, with sections, people and due dates",
+    },
+    sections: [
+      {
+        title: "Type it the way you’d say it",
+        text: "“Call the plumber tomorrow 14:00” sets the date and the time. Paste several lines, and each becomes a task.",
+      },
+      {
+        title: "Big tasks, in small steps",
+        text: "Sub-tasks have their own person and date. Talk about a task in its comments, and tick it off together.",
+      },
+    ],
+    also: [
+      "Private lists, or shared with the people you choose",
+      "My tasks: overdue, today, this week and later",
+      "Mark what is important",
+      "Ask Homy to add or complete tasks, also from Telegram or WhatsApp",
+    ],
+  },
+  {
     id: "photos",
     app: true,
     name: "Photos",

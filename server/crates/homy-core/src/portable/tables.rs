@@ -164,6 +164,42 @@ pub const TABLES: &[Table] = &[
         ..T
     },
     Table {
+        name: "todo_lists",
+        app: Some(AppId::Todo),
+        ..T
+    },
+    Table {
+        name: "todo_sections",
+        app: Some(AppId::Todo),
+        pick: Pick::Parent("list_id", "todo_lists"),
+        refs: &[("list_id", "todo_lists")],
+        users: &[],
+        ..T
+    },
+    Table {
+        name: "todo_tasks",
+        app: Some(AppId::Todo),
+        pick: Pick::Parent("list_id", "todo_lists"),
+        refs: &[
+            ("list_id", "todo_lists"),
+            ("section_id", "todo_sections"),
+            ("parent_id", "todo_tasks"),
+        ],
+        // Who they were given to and who did them are members of the other household.
+        drop: &["assignee_id", "completed_by"],
+        ..T
+    },
+    Table {
+        name: "todo_comments",
+        app: Some(AppId::Todo),
+        pick: Pick::Parent("task_id", "todo_tasks"),
+        refs: &[("task_id", "todo_tasks")],
+        // Nobody else's words become the importer's.
+        users: &[],
+        drop: &["created_by"],
+        ..T
+    },
+    Table {
         name: "albums",
         app: Some(AppId::Photos),
         refs: &[("parent_id", "albums")],

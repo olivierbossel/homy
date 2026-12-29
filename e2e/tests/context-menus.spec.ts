@@ -213,6 +213,26 @@ test("chores: right click to mark one done", async ({ browser }) => {
   );
 });
 
+test("todo: right click a task to complete it, and a list to rename it", async ({ browser }) => {
+  const { owner } = await household();
+  const list = await api("POST", "/api/todo/lists", owner.token, { name: "Garden" });
+  await api("POST", `/api/todo/lists/${list.json.id}/tasks`, owner.token, {
+    tasks: [{ title: "Mow the lawn" }],
+  });
+  const page = await signedIn(browser, owner);
+  await page.goto("/todo");
+  await page.getByRole("listitem").filter({ hasText: "Mow the lawn" }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Complete" }).click();
+  await expect(page.getByText("“Mow the lawn” completed")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Mow the lawn" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Garden/ }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Rename list" }).click();
+  await page.getByLabel("List name").fill("Balcony");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: /^Balcony/ })).toBeVisible();
+});
+
 test("inbox: right click to delete an item", async ({ browser }) => {
   const { owner } = await household();
   await upload("/api/inbox", owner.token, {

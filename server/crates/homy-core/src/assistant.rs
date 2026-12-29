@@ -26,14 +26,14 @@ const MAX_RESULT_CHARS: usize = 12_000;
 
 pub const SYSTEM_PROMPT: &str = "You are Homy, the assistant of a family's self-hosted household \
 platform. You help the members with the household apps they use (bills, subscriptions, budget, \
-bank transactions, documents, calendar, contacts, shopping lists: only those whose tools you \
+bank transactions, documents, calendar, contacts, shopping lists, todo lists: only those whose tools you \
 have), using the tools provided.
 
 How to work:
 - Use the tools to look things up instead of guessing. Never invent amounts, dates or names.
 - Each user message starts with the member's current date and time zone in brackets; use it for \
 \"today\", \"this month\" and relative dates. Pass dates to tools as YYYY-MM-DD.
-- When the member asks you to add or change something (a bill, an event, shopping items), do it \
+- When the member asks you to add or change something (a bill, an event, shopping items, a task), do it \
 with the matching tool, then confirm in one short sentence what you did.
 - If a request is ambiguous in a way that matters (which bill, which list), ask one short question.
 - You cannot delete anything; say so and point to the app when asked.
@@ -174,7 +174,7 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
         "overview",
         "What needs the household's attention now: inbox items to review and, for the apps that \
          are on, open and overdue bills, subscription renewals and cancellation deadlines, the \
-         next 7 days of the calendar, items on the shopping lists and this month's budget.",
+         next 7 days of the calendar, items on the shopping lists, the member's tasks that are due and this month's budget.",
         obj(json!({}), &[]),
     )];
     out.push(spec(
@@ -187,7 +187,7 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
         out.push(spec(
             "share_item",
             "Move an item to another space, to share it or make it private again. kind is one \
-             of document, folder, photo, album, shopping_list, calendar, event, address_book, \
+             of document, folder, photo, album, shopping_list, todo_list, calendar, event, address_book, \
              contact, account, goal, invoice, subscription, inbox_item; an event or a contact goes \
              to the default calendar or address book of the space.",
             obj(
@@ -477,10 +477,10 @@ pub struct ToolResultView {
     pub links: Vec<ItemLink>,
 }
 
-/// An item a tool found or changed: a bill, event, document, photo, contact or shopping list.
+/// An item a tool found or changed: a bill, event, document, photo, contact, shopping list or todo list.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ItemLink {
-    /// `bill`, `event`, `document`, `photo`, `contact` or `list`.
+    /// `bill`, `event`, `document`, `photo`, `contact`, `list` (of shopping), `todo_list` or `todo`.
     pub kind: String,
     pub id: Uuid,
     pub label: String,
@@ -572,6 +572,16 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
         "shopping_list" | "add_shopping_items" => one("list", &v, "list_id", "list", None)
             .into_iter()
             .collect(),
+        "my_todos" => many("todo", &v["tasks"], "id", "title", Some("due")),
+        "add_todo" => many("todo", &v["added"], "id", "title", Some("due")),
+        "update_todo" => one("todo", &v["updated"], "id", "title", Some("due"))
+            .into_iter()
+            .collect(),
+        "todo_list" | "add_todo_list" | "comment_todo" => {
+            one("todo_list", &v, "list_id", "list", None)
+                .into_iter()
+                .collect()
+        }
         _ => vec![],
     };
     // The same bill or event can come back once per occurrence.

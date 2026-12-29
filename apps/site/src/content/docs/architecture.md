@@ -42,7 +42,7 @@ Routes stay thin. A route checks the request, calls a service in `homy-core` and
 
 ## The core and the apps
 
-The core is always there: accounts, households, spaces, Today, Inbox, files, AI, the assistant, chat channels and settings. On top of it are the apps a household turns on or off: Money, Documents, Calendar, Contacts, Shopping, Photos and Chores.
+The core is always there: accounts, households, spaces, Today, Inbox, files, AI, the assistant, chat channels and settings. On top of it are the apps a household turns on or off: Money, Documents, Calendar, Contacts, Shopping, Todo, Photos and Chores.
 
 An app never depends on another being on. A bill shows in the calendar only when both apps are on. When an app is off, its routes answer 404, and its tools, its Today card and the links to it disappear. Its data stays, and comes back with it.
 

@@ -195,6 +195,25 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         .await;
         assert!(r.status < 300, "{:?}", r.json);
     }
+    // Moving out: a section, a task for Léa with a sub-task, and a comment.
+    let post = async |path: &str, body: Value| {
+        let r = send(&app, "POST", path, Some(&lea), Some(body)).await;
+        assert_eq!(r.status, 201, "{path}: {:?}", r.json);
+        r.json
+    };
+    let id_of = |v: &Value| v["id"].as_str().unwrap().to_string();
+    let moving = json!({"name": "Moving", "space": "mine"});
+    let moving = id_of(&post("/api/todo/lists", moving).await);
+    let url = format!("/api/todo/lists/{moving}");
+    let before = id_of(&post(&format!("{url}/sections"), json!({"name": "Before"})).await);
+    let me = send(&app, "GET", "/api/me", Some(&lea), None).await;
+    let task = json!({"title": "Pack", "section_id": before, "due_date": "2030-05-01",
+        "assignee_id": me.json["user"]["id"]});
+    let pack = id_of(&post(&format!("{url}/tasks"), json!({"tasks": [task]})).await[0]);
+    let part = json!({"tasks": [{"title": "Boxes", "parent_id": pack}]});
+    post(&format!("{url}/tasks"), part).await;
+    let comments = format!("/api/todo/tasks/{pack}/comments");
+    post(&comments, json!({"body": "Ask Paul"})).await;
     upload_doc(&app, &lea, "lease.txt", b"the lease of my flat", "mine").await;
     upload_doc(&app, &lea, "recipes.txt", b"grandma's recipes", "family").await;
     let r = send(
@@ -323,6 +342,25 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         "{names:?}"
     );
     let flat = lists.iter().find(|l| l["name"] == "Flat").unwrap();
+    // Her tasks come along in their section, given to nobody, and words are nobody's.
+    let r = send(&app, "GET", "/api/todo/lists", Some(&home), None).await;
+    let url = format!("/api/todo/lists/{}", r.json[0]["id"].as_str().unwrap());
+    let moved = send(&app, "GET", &url, Some(&home), None).await.json;
+    let task = |title: &str| {
+        let all = moved["tasks"].as_array().unwrap();
+        all.iter().find(|t| t["title"] == title).unwrap().clone()
+    };
+    let pack = task("Pack");
+    assert_eq!(pack["section_id"], moved["sections"][0]["id"]);
+    assert_eq!(
+        (&pack["assignee_id"], &pack["due_date"]),
+        (&json!(null), &json!("2030-05-01"))
+    );
+    assert_eq!(task("Boxes")["parent_id"], pack["id"]);
+    let url = format!("/api/todo/tasks/{}", pack["id"].as_str().unwrap());
+    let one = send(&app, "GET", &url, Some(&home), None).await.json;
+    assert_eq!(one["comments"][0]["body"], "Ask Paul");
+    assert_eq!(one["comments"][0]["author_id"], json!(null));
     // Every item has a new id.
     assert_ne!(flat["id"].as_str().unwrap(), flat_id);
     let fam = family_space(&app, &home).await;

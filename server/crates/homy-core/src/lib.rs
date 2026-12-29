@@ -56,7 +56,7 @@ pub use apps::contacts::vcard;
 pub use apps::invoices::qrbill;
 pub use apps::{
     accounts, budget, calendar, chores, contacts, documents, invoices, photos, shopping,
-    subscriptions,
+    subscriptions, todo,
 };
 pub use error::{Error, Result};
 pub use storage::Stores;

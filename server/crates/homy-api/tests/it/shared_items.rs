@@ -109,6 +109,7 @@ async fn every_kind_is_listed(db: PgPool) {
             "name".into(),
             "'List'".into(),
         ),
+        ("todo_list", "todo_lists", "name".into(), "'Todo'".into()),
         ("calendar", "calendars", "name".into(), "'Calendar'".into()),
         (
             "event",

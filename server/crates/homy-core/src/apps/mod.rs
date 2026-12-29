@@ -14,6 +14,7 @@ pub mod money;
 pub mod photos;
 pub mod shopping;
 pub mod subscriptions;
+pub mod todo;
 
 use crate::assistant::ToolCtx;
 use crate::{Error, Result};
@@ -39,10 +40,12 @@ pub enum AppId {
     Shopping,
     Photos,
     Chores,
+    /// Lists of tasks.
+    Todo,
 }
 
 impl AppId {
-    pub const ALL: [AppId; 7] = [
+    pub const ALL: [AppId; 8] = [
         AppId::Money,
         AppId::Documents,
         AppId::Calendar,
@@ -50,6 +53,7 @@ impl AppId {
         AppId::Shopping,
         AppId::Photos,
         AppId::Chores,
+        AppId::Todo,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -61,6 +65,7 @@ impl AppId {
             AppId::Shopping => "shopping",
             AppId::Photos => "photos",
             AppId::Chores => "chores",
+            AppId::Todo => "todo",
         }
     }
 
@@ -184,6 +189,7 @@ pub fn tools(app: AppId) -> Vec<ToolSpec> {
         AppId::Shopping => shopping::tools::tools(),
         AppId::Photos => photos::tools::tools(),
         AppId::Chores => chores::tools::tools(),
+        AppId::Todo => todo::tools::tools(),
     }
 }
 
@@ -200,6 +206,7 @@ pub fn is_write(name: &str) -> bool {
         shopping::tools::WRITES,
         photos::tools::WRITES,
         chores::tools::WRITES,
+        todo::tools::WRITES,
     ]
     .iter()
     .any(|w| w.contains(&name))
@@ -222,6 +229,7 @@ pub async fn call_tool(app: AppId, ctx: &ToolCtx<'_>, name: &str, input: Value) 
         AppId::Shopping => shopping::tools::call(ctx, name, input).await,
         AppId::Photos => photos::tools::call(ctx, name, input).await,
         AppId::Chores => chores::tools::call(ctx, name, input).await,
+        AppId::Todo => todo::tools::call(ctx, name, input).await,
     }
 }
 
@@ -235,6 +243,7 @@ pub async fn overview(app: AppId, ctx: &ToolCtx<'_>) -> Result<Vec<(&'static str
             shopping::tools::overview(ctx).await?,
         )],
         AppId::Chores => vec![("chores", chores::tools::overview(ctx).await?)],
+        AppId::Todo => vec![("todo", todo::tools::overview(ctx).await?)],
         AppId::Documents | AppId::Contacts | AppId::Photos => vec![],
     })
 }

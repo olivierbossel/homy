@@ -21,6 +21,7 @@ import {
   Receipt,
   Repeat,
   ShoppingBasket,
+  SquareCheckBig,
   User,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -46,6 +47,8 @@ const ICONS: Record<FoundKind, LucideIcon> = {
   company: Building2,
   subscription: Repeat,
   shopping: ShoppingBasket,
+  todo: SquareCheckBig,
+  todo_list: SquareCheckBig,
   chore: ListChecks,
 };
 
@@ -84,6 +87,10 @@ export function targetOf(kind: FoundKind, id: string, found?: Found): Target {
         to: "/shopping",
         ...(found?.kind === "shopping" && { search: { open: found.item.list_id } }),
       };
+    case "todo":
+      return { to: "/todo", search: { open: id } };
+    case "todo_list":
+      return { to: "/todo", search: { list: id } };
     case "chore":
       return { to: "/chores" };
   }
@@ -185,6 +192,14 @@ export function useDetail(): (f: Found) => string {
         );
       case "shopping":
         return line(f.list, f.item.checked && t("palette.kind.bought"));
+      case "todo":
+        return line(
+          f.list,
+          f.item.completed_at ? t("palette.kind.completed") : day(f.item.due_date),
+          f.item.assignee_name,
+        );
+      case "todo_list":
+        return t("palette.kind.todoList");
       case "chore":
         return f.item.assignee_name ?? "";
     }

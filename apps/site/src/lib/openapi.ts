@@ -136,6 +136,7 @@ export const FEATURES: { tag: string; name: string; blurb: string; group: Group 
     group: "Everyday",
   },
   { tag: "shopping", name: "Shopping", blurb: "Lists, items and suggestions.", group: "Everyday" },
+  { tag: "todo", name: "Todo", blurb: "Lists, sections, tasks and comments.", group: "Everyday" },
   {
     tag: "photos",
     name: "Photos",

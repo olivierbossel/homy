@@ -72,6 +72,7 @@ test("adds something from anywhere", async ({ browser }) => {
     ["new goal", /\/money\/goals$/, "New goal"],
     ["new chore", /\/chores$/, "New chore"],
     ["new list", /\/shopping$/, "New list"],
+    ["new to-do list", /\/todo$/, "New to-do list"],
     ["scan a document", /\/documents$/, "Scan a document"],
     ["add photos", /\/photos$/, "Add photos"],
   ] as const) {

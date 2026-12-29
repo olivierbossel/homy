@@ -7,6 +7,7 @@ import documents from "./apps/documents.ts";
 import money from "./apps/money.ts";
 import photos from "./apps/photos.ts";
 import shopping from "./apps/shopping.ts";
+import todo from "./apps/todo.ts";
 import type { Seed, Step } from "./context.ts";
 import channels from "./core/channels.ts";
 import connections from "./core/connections.ts";
@@ -26,6 +27,7 @@ const STEPS: [string, Step][] = [
   ["Documents", documents],
   ["Photos", photos],
   ["Shopping", shopping],
+  ["Todo", todo],
   ["Chores", chores],
   ["Inbox", inbox],
   ["Files", files],

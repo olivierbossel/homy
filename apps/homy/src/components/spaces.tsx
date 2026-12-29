@@ -684,6 +684,7 @@ export type ShareKind =
   | "photo"
   | "album"
   | "shopping_list"
+  | "todo_list"
   | "calendar"
   | "event"
   | "address_book"

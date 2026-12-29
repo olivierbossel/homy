@@ -275,6 +275,7 @@ pub async fn purge_space(
         "contacts",
         "address_books",
         "shopping_lists",
+        "todo_lists",
         "folders",
         "money_goals",
         "subscriptions",

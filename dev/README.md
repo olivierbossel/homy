@@ -40,6 +40,7 @@ imports).
   Sébastien has a private "Foot" calendar and Olivier a "Travail" one. Sunday's dinner has a guest,
   so its invitation is in the fake outbox.
 - **Contacts**, **Shopping**, **Chores** (Fanny's rewards, one approval waiting).
+- **Todo**: the kitchen renovation (sections, sub-tasks, people, comments) in Family, and private lists.
 - **Photos**: 19 real photos in `assets/photos` (Unsplash licence, see `CREDITS.md`). The seed
   gives them EXIF dates and places, so they form events (Zermatt, ski weekend, brunch,
   Montreux) and a Family album. Fanny's photos wait for a parent's approval, like any child's

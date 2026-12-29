@@ -520,7 +520,7 @@ fn not_found(table: &str) -> Error {
         "documents" => "document",
         "folders" => "folder",
         "events" => "event",
-        "shopping_lists" => "list",
+        "shopping_lists" | "todo_lists" => "list",
         "inbox_items" => "inbox item",
         "photos" => "photo",
         "albums" => "album",
@@ -722,6 +722,7 @@ pub const ITEM_TABLES: &[&str] = &[
     "events",
     "calendars",
     "shopping_lists",
+    "todo_lists",
     "inbox_items",
     "photos",
     "albums",
@@ -1140,6 +1141,7 @@ pub(crate) const SHAREABLE: &[Shareable] = {
         },
         Shareable::new("album", "albums", Some(AppId::Photos)),
         Shareable::new("shopping_list", "shopping_lists", Some(AppId::Shopping)),
+        Shareable::new("todo_list", "todo_lists", Some(AppId::Todo)),
         Shareable {
             has_default: true,
             ..Shareable::new("calendar", "calendars", Some(AppId::Calendar))

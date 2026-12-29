@@ -41,6 +41,8 @@ async function fill(m: Member) {
   await made("/api/albums", m, { name: "Zermatt 2025" });
   const lists = await made("/api/shopping/lists", m, { name: "Trip" });
   await made(`/api/shopping/lists/${lists.id}/items`, m, { text: "Zermatt map" });
+  const todo = await made("/api/todo/lists", m, { name: "Holidays" });
+  await made(`/api/todo/lists/${todo.id}/tasks`, m, { tasks: [{ title: "Zermatt tickets" }] });
   await made("/api/chores", m, { title: "Pack for Zermatt", repeats: "weekly" });
   const pdf = { name: "zermatt-lease.pdf", type: "application/pdf", bytes: textPdf(["Lease"]) };
   const doc = await upload("/api/documents", m.token, pdf, { title: "Zermatt lease" });
@@ -59,6 +61,7 @@ test("finds something in each app and opens it", async ({ browser }) => {
     ["Photos", /^Zermatt 2025/],
     ["Money", /^Zermatt Bergbahnen.*Bill/],
     ["Shopping", /^Zermatt map/],
+    ["Todo", /^Zermatt tickets/],
     ["Chores", /^Pack for Zermatt/],
   ] as const)
     await expect(group(page, app).getByRole("option", { name }), app).toBeVisible();
@@ -73,6 +76,7 @@ test("finds something in each app and opens it", async ({ browser }) => {
     ["zermatt 2025", /\/photos/, "Zermatt 2025"],
     ["zermatt berg", /\/money\/bills/, "Zermatt Bergbahnen"],
     ["zermatt map", /\/shopping/, "Zermatt map"],
+    ["zermatt tick", /\/todo/, "Zermatt tickets"],
     ["pack for zerm", /\/chores/, "Pack for Zermatt"],
   ] as const) {
     await expect(palette(page)).toHaveCount(0);

@@ -9,6 +9,7 @@ const PAGES = [
   { path: "/contacts", title: "Contacts", main: "New contact" },
   { path: "/calendar", title: "Calendar", main: "New event" },
   { path: "/shopping", title: "Shopping", main: "New list" },
+  { path: "/todo", title: "Todo", main: "New to-do list" },
   { path: "/chores", title: "Chores", main: "New chore" },
   { path: "/inbox", title: "Inbox", main: "Upload" },
   { path: "/files?path=shared/Files", title: "Files", main: "Add" },

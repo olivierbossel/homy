@@ -19634,6 +19634,653 @@
         }
       }
     },
+    "/api/todo/comments/{id}": {
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Delete a comment: its author, or an editor of the list.",
+        "operationId": "delete_todo_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Change a comment of one's own.",
+        "operationId": "update_todo_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoCommentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoComment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/lists": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "The lists of the selected spaces, with how many tasks are left.",
+        "operationId": "list_todo_lists",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TodoList"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "create_todo_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTodoList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/lists/{id}": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "A list with its sections, tasks and sub-tasks, and who can be given a task.",
+        "operationId": "get_todo_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoListDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Delete a list and all that is on it.",
+        "operationId": "delete_todo_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "update_todo_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTodoList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/lists/{id}/sections": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Add a section at the end of a list.",
+        "operationId": "add_todo_section",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoSectionName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoSection"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/lists/{id}/tasks": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Add tasks, or sub-tasks (`parent_id`), at the end.",
+        "operationId": "add_todo_tasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTodoTasks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TodoTask"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/mine": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "The member's open tasks: given to them in any space they see, or on their own lists and given to\nnobody; the first due come first.",
+        "operationId": "my_todos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyTodo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/sections/{id}": {
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Delete a section; its tasks stay on the list, without a section.",
+        "operationId": "delete_todo_section",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "rename_todo_section",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoSectionName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoSection"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/sections/{id}/move": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Put a section in front of another, or last.",
+        "operationId": "move_todo_section",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTodoSection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoSection"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/tasks/{id}": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "A task with its sub-tasks and comments.",
+        "operationId": "get_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoTaskDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Delete a task, its sub-tasks and its comments.",
+        "operationId": "delete_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "update_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTodoTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoTask"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/tasks/{id}/comments": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "comment_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoCommentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoComment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/tasks/{id}/done": {
+      "put": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Complete a task with its open sub-tasks, or undo it. Members who only read the list may do it for\ntasks given to them.",
+        "operationId": "complete_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoDone"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoTask"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/tasks/{id}/move": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Move a task within its list, to another section or to another list.",
+        "operationId": "move_todo_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTodoTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoTask"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tokens": {
       "get": {
         "tags": [
@@ -21446,7 +22093,8 @@
           "contacts",
           "shopping",
           "photos",
-          "chores"
+          "chores",
+          "todo"
         ]
       },
       "AppInfo": {
@@ -27335,7 +27983,7 @@
       },
       "ItemLink": {
         "type": "object",
-        "description": "An item a tool found or changed: a bill, event, document, photo, contact or shopping list.",
+        "description": "An item a tool found or changed: a bill, event, document, photo, contact, shopping list or todo list.",
         "required": [
           "kind",
           "id",
@@ -27356,7 +28004,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`bill`, `event`, `document`, `photo`, `contact` or `list`."
+            "description": "`bill`, `event`, `document`, `photo`, `contact`, `list` (of shopping), `todo_list` or `todo`."
           },
           "label": {
             "type": "string"
@@ -29945,6 +30593,49 @@
           }
         }
       },
+      "MoveTodoSection": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The section it goes in front of; without it, it goes last."
+          }
+        }
+      },
+      "MoveTodoTask": {
+        "type": "object",
+        "description": "Where a task goes. A sub-task only moves among those of its task.",
+        "properties": {
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task it goes in front of; without it, it goes last."
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Another list; its sub-tasks go with it."
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The section it goes to; without it, no section."
+          }
+        }
+      },
       "MyPhotos": {
         "type": "object",
         "description": "A member's Photos preferences, with what follows from them.",
@@ -29974,6 +30665,48 @@
             "description": "Where an upload goes when it names no space: my choice, else the household's."
           }
         }
+      },
+      "MyTodo": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TodoTask"
+          },
+          {
+            "type": "object",
+            "required": [
+              "list_name",
+              "space_id",
+              "subtasks",
+              "subtasks_done"
+            ],
+            "properties": {
+              "list_name": {
+                "type": "string"
+              },
+              "parent_title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Sub-tasks: the name of their task."
+              },
+              "space_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "subtasks": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Its sub-tasks, and how many are done."
+              },
+              "subtasks_done": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ],
+        "description": "A task of the member, with the list it is on."
       },
       "NamePerson": {
         "type": "object",
@@ -31636,6 +32369,94 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "NewTodoList": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
+              }
+            ]
+          }
+        }
+      },
+      "NewTodoTask": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Makes it a sub-task of that task."
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NewTodoTasks": {
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewTodoTask"
+            }
           }
         }
       },
@@ -34197,7 +35018,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `event`,\n`address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`."
+            "description": "`document`, `folder`, `photo`, `album`, `shopping_list`, `todo_list`, `calendar`, `event`,\n`address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`."
           },
           "space": {
             "$ref": "#/components/schemas/Space"
@@ -36534,6 +37355,361 @@
           }
         }
       },
+      "TodoComment": {
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "body",
+          "mine",
+          "created_at"
+        ],
+        "properties": {
+          "author_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` for someone who isn't there any more."
+          },
+          "author_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The member wrote it, and may change it."
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TodoCommentBody": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          }
+        }
+      },
+      "TodoDone": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TodoList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "open_count",
+          "space_id",
+          "can_edit",
+          "created_at"
+        ],
+        "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "The member may change it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tasks left to do, without counting sub-tasks."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in."
+          }
+        }
+      },
+      "TodoListDetail": {
+        "type": "object",
+        "description": "A list and all that is on it.",
+        "required": [
+          "list",
+          "sections",
+          "tasks",
+          "people"
+        ],
+        "properties": {
+          "list": {
+            "$ref": "#/components/schemas/TodoList"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoPerson"
+            },
+            "description": "Who sees the list: tasks can be given to them."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoSection"
+            },
+            "description": "In order."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoTask"
+            },
+            "description": "In order, sub-tasks among them (`parent_id`); those done last come first at the end."
+          }
+        }
+      },
+      "TodoPerson": {
+        "type": "object",
+        "description": "Someone a task can be given to.",
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TodoSection": {
+        "type": "object",
+        "required": [
+          "id",
+          "list_id",
+          "name",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TodoSectionName": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TodoTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "list_id",
+          "title",
+          "description",
+          "important",
+          "position",
+          "comment_count",
+          "created_at"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who does it; `null` means nobody in particular."
+          },
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A time on that day, wherever the member is."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task it is a sub-task of."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TodoTaskDetail": {
+        "type": "object",
+        "required": [
+          "task",
+          "list",
+          "subtasks",
+          "comments",
+          "people",
+          "can_complete"
+        ],
+        "properties": {
+          "can_complete": {
+            "type": "boolean",
+            "description": "The member may complete it: they change the list, or it is theirs."
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoComment"
+            }
+          },
+          "list": {
+            "$ref": "#/components/schemas/TodoList"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoTask",
+                "description": "Sub-tasks: their task."
+              }
+            ]
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoPerson"
+            },
+            "description": "Who it can be given to."
+          },
+          "subtasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoTask"
+            }
+          },
+          "task": {
+            "$ref": "#/components/schemas/TodoTask"
+          }
+        }
+      },
       "ToolCallView": {
         "type": "object",
         "required": [
@@ -38829,6 +40005,73 @@
             ]
           },
           "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateTodoList": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to another space. Tasks of people who don't see it there are given to nobody."
+              }
+            ]
+          }
+        }
+      },
+      "UpdateTodoTask": {
+        "type": "object",
+        "description": "What to change; `null` empties the person, the day and the time.",
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Without a day there is no time either."
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "important": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "title": {
             "type": [
               "string",
               "null"

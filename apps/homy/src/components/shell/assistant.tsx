@@ -102,6 +102,8 @@ const LINK_APP: Record<string, AppId> = {
   photo: "photos",
   contact: "contacts",
   list: "shopping",
+  todo: "todo",
+  todo_list: "todo",
 };
 
 /** Where an item opens when it is not on its app's main page. */

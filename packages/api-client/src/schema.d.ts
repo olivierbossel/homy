@@ -6722,6 +6722,218 @@ export interface paths {
         patch: operations["rename_tag"];
         trace?: never;
     };
+    "/api/todo/comments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a comment: its author, or an editor of the list. */
+        delete: operations["delete_todo_comment"];
+        options?: never;
+        head?: never;
+        /** Change a comment of one's own. */
+        patch: operations["update_todo_comment"];
+        trace?: never;
+    };
+    "/api/todo/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lists of the selected spaces, with how many tasks are left. */
+        get: operations["list_todo_lists"];
+        put?: never;
+        post: operations["create_todo_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A list with its sections, tasks and sub-tasks, and who can be given a task. */
+        get: operations["get_todo_list"];
+        put?: never;
+        post?: never;
+        /** Delete a list and all that is on it. */
+        delete: operations["delete_todo_list"];
+        options?: never;
+        head?: never;
+        patch: operations["update_todo_list"];
+        trace?: never;
+    };
+    "/api/todo/lists/{id}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a section at the end of a list. */
+        post: operations["add_todo_section"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/lists/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add tasks, or sub-tasks (`parent_id`), at the end. */
+        post: operations["add_todo_tasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The member's open tasks: given to them in any space they see, or on their own lists and given to
+         *     nobody; the first due come first.
+         */
+        get: operations["my_todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/sections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a section; its tasks stay on the list, without a section. */
+        delete: operations["delete_todo_section"];
+        options?: never;
+        head?: never;
+        patch: operations["rename_todo_section"];
+        trace?: never;
+    };
+    "/api/todo/sections/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a section in front of another, or last. */
+        post: operations["move_todo_section"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A task with its sub-tasks and comments. */
+        get: operations["get_todo_task"];
+        put?: never;
+        post?: never;
+        /** Delete a task, its sub-tasks and its comments. */
+        delete: operations["delete_todo_task"];
+        options?: never;
+        head?: never;
+        patch: operations["update_todo_task"];
+        trace?: never;
+    };
+    "/api/todo/tasks/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["comment_todo_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/tasks/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Complete a task with its open sub-tasks, or undo it. Members who only read the list may do it for
+         *     tasks given to them.
+         */
+        put: operations["complete_todo_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/tasks/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a task within its list, to another section or to another list. */
+        post: operations["move_todo_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tokens": {
         parameters: {
             query?: never;
@@ -7381,7 +7593,7 @@ export interface components {
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
          */
-        AppId: "money" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores";
+        AppId: "money" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores" | "todo";
         /** @description One entry of the app catalog. */
         AppInfo: {
             id: components["schemas"]["AppId"];
@@ -9683,7 +9895,7 @@ export interface components {
             text: string;
             user_name?: string | null;
         };
-        /** @description An item a tool found or changed: a bill, event, document, photo, contact or shopping list. */
+        /** @description An item a tool found or changed: a bill, event, document, photo, contact, shopping list or todo list. */
         ItemLink: {
             /**
              * Format: date
@@ -9692,7 +9904,7 @@ export interface components {
             date?: string | null;
             /** Format: uuid */
             id: string;
-            /** @description `bill`, `event`, `document`, `photo`, `contact` or `list`. */
+            /** @description `bill`, `event`, `document`, `photo`, `contact`, `list` (of shopping), `todo_list` or `todo`. */
             kind: string;
             label: string;
         };
@@ -10653,6 +10865,31 @@ export interface components {
              */
             pending: number;
         };
+        MoveTodoSection: {
+            /**
+             * Format: uuid
+             * @description The section it goes in front of; without it, it goes last.
+             */
+            before?: string | null;
+        };
+        /** @description Where a task goes. A sub-task only moves among those of its task. */
+        MoveTodoTask: {
+            /**
+             * Format: uuid
+             * @description The task it goes in front of; without it, it goes last.
+             */
+            before?: string | null;
+            /**
+             * Format: uuid
+             * @description Another list; its sub-tasks go with it.
+             */
+            list_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The section it goes to; without it, no section.
+             */
+            section_id?: string | null;
+        };
         /** @description A member's Photos preferences, with what follows from them. */
         MyPhotos: {
             /** @description I keep out of face recognition. */
@@ -10665,6 +10902,21 @@ export interface components {
             preferences: components["schemas"]["PhotoPreferences"];
             /** @description Where an upload goes when it names no space: my choice, else the household's. */
             upload_space: components["schemas"]["Space"];
+        };
+        /** @description A task of the member, with the list it is on. */
+        MyTodo: components["schemas"]["TodoTask"] & {
+            list_name: string;
+            /** @description Sub-tasks: the name of their task. */
+            parent_title?: string | null;
+            /** Format: uuid */
+            space_id: string;
+            /**
+             * Format: int64
+             * @description Its sub-tasks, and how many are done.
+             */
+            subtasks: number;
+            /** Format: int64 */
+            subtasks_done: number;
         };
         /** @description Who is in a photo, said by a member: someone Homy knows, or a name. */
         NamePerson: {
@@ -11204,6 +11456,30 @@ export interface components {
             space?: null | components["schemas"]["Space"];
             status?: string | null;
             url?: string;
+        };
+        NewTodoList: {
+            name: string;
+            space?: null | components["schemas"]["Space"];
+        };
+        NewTodoTask: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            description?: string;
+            /** Format: date */
+            due_date?: string | null;
+            due_time?: string | null;
+            important?: boolean;
+            /**
+             * Format: uuid
+             * @description Makes it a sub-task of that task.
+             */
+            parent_id?: string | null;
+            /** Format: uuid */
+            section_id?: string | null;
+            title: string;
+        };
+        NewTodoTasks: {
+            tasks: components["schemas"]["NewTodoTask"][];
         };
         NewTransaction: {
             /** Format: uuid */
@@ -12210,7 +12486,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description `document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `event`,
+             * @description `document`, `folder`, `photo`, `album`, `shopping_list`, `todo_list`, `calendar`, `event`,
              *     `address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`.
              */
             kind: string;
@@ -13048,6 +13324,124 @@ export interface components {
             /** @description The bot's @username, without the @. */
             username?: string | null;
         };
+        TodoComment: {
+            /**
+             * Format: uuid
+             * @description `null` for someone who isn't there any more.
+             */
+            author_id?: string | null;
+            author_name?: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            edited_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The member wrote it, and may change it. */
+            mine: boolean;
+            /** Format: uuid */
+            task_id: string;
+        };
+        TodoCommentBody: {
+            body: string;
+        };
+        TodoDone: {
+            done: boolean;
+        };
+        TodoList: {
+            /** @description The member may change it. */
+            can_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Tasks left to do, without counting sub-tasks.
+             */
+            open_count: number;
+            /**
+             * Format: uuid
+             * @description The space it is in.
+             */
+            space_id: string;
+        };
+        /** @description A list and all that is on it. */
+        TodoListDetail: {
+            list: components["schemas"]["TodoList"];
+            /** @description Who sees the list: tasks can be given to them. */
+            people: components["schemas"]["TodoPerson"][];
+            /** @description In order. */
+            sections: components["schemas"]["TodoSection"][];
+            /** @description In order, sub-tasks among them (`parent_id`); those done last come first at the end. */
+            tasks: components["schemas"]["TodoTask"][];
+        };
+        /** @description Someone a task can be given to. */
+        TodoPerson: {
+            name: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        TodoSection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            list_id: string;
+            name: string;
+            /** Format: int32 */
+            position: number;
+        };
+        TodoSectionName: {
+            name: string;
+        };
+        TodoTask: {
+            /**
+             * Format: uuid
+             * @description Who does it; `null` means nobody in particular.
+             */
+            assignee_id?: string | null;
+            assignee_name?: string | null;
+            /** Format: int64 */
+            comment_count: number;
+            /** Format: date-time */
+            completed_at?: string | null;
+            completed_by_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** @description A time on that day, wherever the member is. */
+            due_time?: string | null;
+            /** Format: uuid */
+            id: string;
+            important: boolean;
+            /** Format: uuid */
+            list_id: string;
+            /**
+             * Format: uuid
+             * @description The task it is a sub-task of.
+             */
+            parent_id?: string | null;
+            /** Format: int32 */
+            position: number;
+            /** Format: uuid */
+            section_id?: string | null;
+            title: string;
+        };
+        TodoTaskDetail: {
+            /** @description The member may complete it: they change the list, or it is theirs. */
+            can_complete: boolean;
+            comments: components["schemas"]["TodoComment"][];
+            list: components["schemas"]["TodoList"];
+            parent?: null | components["schemas"]["TodoTask"];
+            /** @description Who it can be given to. */
+            people: components["schemas"]["TodoPerson"][];
+            subtasks: components["schemas"]["TodoTask"][];
+            task: components["schemas"]["TodoTask"];
+        };
         ToolCallView: {
             id: string;
             input: Record<string, never>;
@@ -13677,6 +14071,24 @@ export interface components {
             space?: null | components["schemas"]["Space"];
             status?: string | null;
             url?: string | null;
+        };
+        UpdateTodoList: {
+            name?: string | null;
+            space?: null | components["schemas"]["Space"];
+        };
+        /** @description What to change; `null` empties the person, the day and the time. */
+        UpdateTodoTask: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            description?: string | null;
+            /**
+             * Format: date
+             * @description Without a day there is no time either.
+             */
+            due_date?: string | null;
+            due_time?: string | null;
+            important?: boolean | null;
+            title?: string | null;
         };
         UpdateTransaction: {
             /** Format: int64 */
@@ -28056,6 +28468,435 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagChange"];
+                };
+            };
+        };
+    };
+    delete_todo_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_todo_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoCommentBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoComment"];
+                };
+            };
+        };
+    };
+    list_todo_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"][];
+                };
+            };
+        };
+    };
+    create_todo_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTodoList"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+        };
+    };
+    get_todo_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoListDetail"];
+                };
+            };
+        };
+    };
+    delete_todo_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_todo_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTodoList"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+        };
+    };
+    add_todo_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoSectionName"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoSection"];
+                };
+            };
+        };
+    };
+    add_todo_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTodoTasks"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoTask"][];
+                };
+            };
+        };
+    };
+    my_todos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTodo"][];
+                };
+            };
+        };
+    };
+    delete_todo_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rename_todo_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoSectionName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoSection"];
+                };
+            };
+        };
+    };
+    move_todo_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveTodoSection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoSection"];
+                };
+            };
+        };
+    };
+    get_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoTaskDetail"];
+                };
+            };
+        };
+    };
+    delete_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTodoTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoTask"];
+                };
+            };
+        };
+    };
+    comment_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoCommentBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoComment"];
+                };
+            };
+        };
+    };
+    complete_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoDone"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoTask"];
+                };
+            };
+        };
+    };
+    move_todo_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveTodoTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoTask"];
                 };
             };
         };

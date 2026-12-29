@@ -16,6 +16,7 @@ import {
   Receipt,
   Repeat,
   ShoppingCart,
+  SquareCheckBig,
   Wallet,
 } from "lucide-react";
 import type { ShareKind } from "@/components/spaces";
@@ -57,6 +58,7 @@ export const KINDS: Record<ItemKind, Look> = {
     link: (i) => ({ link: { name: i.name, albumId: i.id, editable: i.can_change } }),
   },
   shopping_list: { icon: ShoppingCart, to: "/shopping", search: open },
+  todo_list: { icon: SquareCheckBig, to: "/todo", search: (i) => ({ list: i.id }) },
   calendar: {
     icon: CalendarDays,
     to: "/calendar",

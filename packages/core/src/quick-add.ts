@@ -181,6 +181,83 @@ const TO_LIST =
   / +(?:to|on|a|sur|dans) (?:the |my |la |ma )?(?:shopping |grocery )?(?:list|liste)(?: (?:de|des) (?:courses|commissions))?$/;
 const ARTICLE = /^(?:some |du |de la |de l'|des )/;
 
+/** A line, and the same one plain, out of which what is understood is cut. */
+function cutter(line: string) {
+  const it = {
+    text: line.normalize("NFC").replace(/\s+/g, " ").trim(),
+    low: "",
+    drop(find: RegExp): Groups | null {
+      const m = find.exec(it.low);
+      if (!m) return null;
+      const cut = (s: string) => `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
+      it.text = cut(it.text);
+      it.low = cut(it.low);
+      return m.groups ?? {};
+    },
+    trim() {
+      it.text = it.text.trim();
+      it.low = it.low.trim();
+    },
+  };
+  it.low = plain(it.text);
+  return it;
+}
+
+/** The day a line names, taken out of it; `null` when it is one that doesn't exist. */
+function takeDay(line: ReturnType<typeof cutter>, today: Date) {
+  for (const rule of DAYS) {
+    const g = line.drop(rule.find);
+    if (g) return { rule, day: rule.day(g, today) };
+  }
+}
+
+/** What is left of a line, without the spaces and commas around what was taken out. */
+const leftOver = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, "")
+    .trim();
+
+/** The day at so many minutes since midnight: a day named by its weekday is never already past. */
+function dayFor(from: number, now: Date, day: Date | null, rule?: DayRule): Date {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!day) return at(today, from) > now ? today : dayAfter(today, 1);
+  // "Tuesday 9:00", said on a Tuesday at noon, is the next one.
+  return rule?.week && day.getTime() === today.getTime() && at(day, from) <= now
+    ? dayAfter(day, 7)
+    : day;
+}
+
+const at = (d: Date, minutes: number) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minutes);
+
+/** A task said in one line: its name, and when it is due when the line says so. */
+export interface QuickTask {
+  title: string;
+  /** The day, at that time when there is one. */
+  due: Date | null;
+  timed: boolean;
+}
+
+/**
+ * Read "call the plumber tomorrow 14:00" in English or French. The words that say when are taken
+ * out of the name; a line that is nothing else keeps them.
+ */
+export function parseTaskLine(line: string, now = new Date()): QuickTask {
+  const whole = { title: line.replace(/\s+/g, " ").trim(), due: null, timed: false };
+  const it = cutter(line);
+  const said = takeDay(it, new Date(now.getFullYear(), now.getMonth(), now.getDate()));
+  if (said && !said.day) return whole;
+  const time = it.drop(TIME) ?? (said ? it.drop(AT_HOUR) : null);
+  const from = time && minutesOf(time, "1");
+  if ((time && from === null) || !(said || time)) return whole;
+  const title = leftOver(it.text);
+  if (!title) return whole;
+  const day = said?.day ?? null;
+  if (from === null) return { title, due: day, timed: false };
+  return { title, due: at(dayFor(from, now, day, said?.rule), from), timed: true };
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -188,31 +265,17 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * a time is an event; "add …" without one is for the shopping list.
  */
 export function parseQuickAdd(line: string, now = new Date()): QuickAdd | null {
-  let text = line.normalize("NFC").replace(/\s+/g, " ").trim();
-  let low = plain(text);
-  const drop = (find: RegExp): Groups | null => {
-    const m = find.exec(low);
-    if (!m) return null;
-    const cut = (s: string) => `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
-    text = cut(text);
-    low = cut(low);
-    return m.groups ?? {};
-  };
+  const it = cutter(line);
+  const { drop } = it;
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const asEvent = !!drop(NEW_EVENT);
-  const asked = !asEvent && ADD.test(low);
+  const asked = !asEvent && ADD.test(it.low);
 
-  let day: Date | null = null;
-  let rule: DayRule | undefined;
-  for (const r of DAYS) {
-    const g = drop(r.find);
-    if (!g) continue;
-    day = r.day(g, today);
-    if (!day) return null;
-    rule = r;
-    break;
-  }
+  const said = takeDay(it, today);
+  if (said && !said.day) return null;
+  const rule = said?.rule;
+  let day = said?.day ?? null;
 
   let from: number | null = null;
   let to: number | null = null;
@@ -243,32 +306,20 @@ export function parseQuickAdd(line: string, now = new Date()): QuickAdd | null {
   if (!day && from === null) {
     if (!asked) return null;
     drop(ADD);
-    text = text.trim();
-    low = low.trim();
+    it.trim();
     drop(TO_LIST);
-    text = text.trim();
-    low = low.trim();
+    it.trim();
     drop(ARTICLE);
-    text = text.trim();
-    return text ? { kind: "shopping", text } : null;
+    it.trim();
+    return it.text ? { kind: "shopping", text: it.text } : null;
   }
 
   if (asked) drop(ADD);
-  const title = text
-    .replace(/\s+/g, " ")
-    .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, "")
-    .trim();
+  const title = leftOver(it.text);
   if (!title) return null;
 
-  const at = (d: Date, minutes: number) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minutes);
   const allDay = from === null;
-  if (from !== null) {
-    if (!day) day = at(today, from) > now ? today : dayAfter(today, 1);
-    // "Tuesday 9:00", said on a Tuesday at noon, is the next one.
-    else if (rule?.week && day.getTime() === today.getTime() && at(day, from) <= now)
-      day = dayAfter(day, 7);
-  }
+  if (from !== null) day = dayFor(from, now, day, rule);
   const base = day ?? today;
   return {
     kind: "event",

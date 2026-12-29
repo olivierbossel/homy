@@ -5,6 +5,7 @@
 import { iban } from "../seed/apps/money.ts";
 import library from "../seed/apps/photo-library.ts";
 import { photo } from "../seed/apps/photos.ts";
+import { todoList } from "../seed/apps/todo.ts";
 import { type Client, client, type Row, setApiBase } from "../seed/lib/api.ts";
 import { type Booking, camt053 } from "../seed/lib/camt.ts";
 import { at, day, daysUntil, dmy, inMonth, next, setAnchor } from "../seed/lib/dates.ts";
@@ -691,6 +692,44 @@ async function photos(people: People) {
 }
 
 async function everydayLists({ emma, tom, leo, mia }: People) {
+  await todoList(emma, "Kitchen renovation", "family", {
+    "": [
+      {
+        title: "Choose the dates of the works",
+        who: tom,
+        due: 2,
+        important: true,
+        comments: [
+          [emma, "During the school holidays?"],
+          [tom, "Yes, I'll ask the carpenter."],
+        ],
+      },
+    ],
+    Quotes: [
+      { title: "Call the carpenter back", who: tom, due: 0, time: "14:00" },
+      { title: "Compare the worktops", who: emma, due: 5 },
+      { title: "Ask for an electrician's quote", who: emma, due: -3, doneBy: emma },
+    ],
+    Works: [
+      {
+        title: "Empty the cupboards",
+        who: emma,
+        due: 12,
+        subtasks: [
+          { title: "Dishes", who: leo, doneBy: leo },
+          { title: "Pantry", who: emma },
+        ],
+      },
+      { title: "Book the skip", due: 14 },
+    ],
+  });
+  await todoList(emma, "Personal", "mine", {
+    "": [
+      { title: "Renew the passport", due: 1, important: true },
+      { title: "Book the dentist", due: 3 },
+      { title: "Take the books back to the library", due: 4 },
+    ],
+  });
   const list = async (p: Person, name: string, space: string, items: string[], done = 0) => {
     const l = await p.api.post<Row>("/api/shopping/lists", { name, space });
     for (const text of items) await p.api.post(`/api/shopping/lists/${l.id}/items`, { text });

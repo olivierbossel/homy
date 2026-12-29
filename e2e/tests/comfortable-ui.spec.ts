@@ -17,6 +17,7 @@ const PAGES = [
   "/contacts",
   "/shopping",
   "/photos",
+  "/todo",
   "/chores",
   "/money/accounts",
   "/money/budget",

@@ -2,6 +2,7 @@ import {
   canTickChore,
   type Found,
   useCanEditIn,
+  useCompleteTodo,
   useCurrentHousehold,
   useDownloadDocument,
   useDownloadPhoto,
@@ -31,6 +32,7 @@ export function useFoundActions(): (f: Found) => ItemAction[] {
   const reopen = useReopenInvoice();
   const check = useUpdateShoppingItem();
   const tick = useTickChore();
+  const complete = useCompleteTodo();
   const photo = useDownloadPhoto();
   const document = useDownloadDocument();
   const file = useFilesDownload();
@@ -92,6 +94,24 @@ export function useFoundActions(): (f: Found) => ItemAction[] {
                 t(f.item.checked ? "palette.isToBuy" : "palette.isBought", { name: f.title }),
               ),
           },
+        ];
+      case "todo": {
+        const done = !!f.item.completed_at;
+        return shownActions([
+          (canEdit(f.spaceId ?? "") || f.item.assignee_id === me) && {
+            label: t(done ? "todo.reopen" : "todo.complete"),
+            icon: done ? Undo2 : Check,
+            onSelect: () =>
+              act(
+                complete.mutateAsync({ id: f.id, done: !done }),
+                t(done ? "palette.choreUndone" : "todo.completed", { name: f.title }),
+              ),
+          },
+        ]);
+      }
+      case "todo_list":
+        return [
+          share.action({ kind: "todo_list", id: f.id, name: f.title, spaceId: f.item.space_id }),
         ];
       case "chore": {
         const done = f.item.done;

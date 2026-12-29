@@ -179,7 +179,7 @@ async fn remove_space_member(
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ShareItem {
-    /// `document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `event`,
+    /// `document`, `folder`, `photo`, `album`, `shopping_list`, `todo_list`, `calendar`, `event`,
     /// `address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`.
     pub kind: String,
     pub id: Uuid,
