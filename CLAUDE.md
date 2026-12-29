@@ -234,6 +234,8 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
   `git worktree remove --force`. `forklift rescue` brings saved work back.
 - Take ports and a database name from `forklift env` when you start servers by hand.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
+- When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole
+  disk. Remove only what they choose.
 - When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.
 
 ### Telling the person where the work is

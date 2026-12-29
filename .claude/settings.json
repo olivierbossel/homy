@@ -34,6 +34,18 @@
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }
