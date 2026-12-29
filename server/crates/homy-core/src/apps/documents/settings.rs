@@ -194,17 +194,6 @@ impl AppSettings for DocumentSettings {
     }
 }
 
-/// What happens to photos of documents a member sends in a chat or to the Inbox.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ChatFiling {
-    /// Filed on their own when the reader is sure.
-    #[default]
-    Auto,
-    /// Always wait in the member's Inbox.
-    Review,
-}
-
 /// How the document list is sorted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -222,7 +211,6 @@ pub enum DocumentSort {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct DocumentPreferences {
-    pub chat_filing: ChatFiling,
     /// Colour mode of pages this member scans; `None` uses the household's.
     pub scan_mode: Option<Mode>,
     /// Look for each page's outline (off: the whole photo is the page).
@@ -235,7 +223,6 @@ pub struct DocumentPreferences {
 impl Default for DocumentPreferences {
     fn default() -> Self {
         Self {
-            chat_filing: ChatFiling::Auto,
             scan_mode: None,
             auto_crop: true,
             sort: DocumentSort::Date,

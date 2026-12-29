@@ -343,8 +343,11 @@ export const features: Feature[] = [
     sections: [
       {
         title: "It reads, you check",
-        text: "Homy finds who sent it, how much, by when and who it’s about. Look it over and file it, or let Homy file what it’s sure about.",
-        points: ["Bills always wait for your OK", "Photos of paper become clean, straight PDFs"],
+        text: "Homy finds who sent it, how much, by when and who it’s about. It tells you how sure it is, from 0 to 100. Accept it, correct it or reject it with one click.",
+        points: [
+          "Nothing is accepted without you, unless you choose from which confidence",
+          "Photos of paper become clean, straight PDFs",
+        ],
       },
       {
         title: "From wherever the paper is",
@@ -353,6 +356,7 @@ export const features: Feature[] = [
       },
     ],
     also: [
+      "Invitations to events wait in the same list",
       "Your Inbox is yours: others don’t see what you send",
       "Watches the email addresses you choose for bills and papers",
       "Works without AI too: you fill in what simple rules can’t find",

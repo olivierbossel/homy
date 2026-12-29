@@ -10,7 +10,8 @@ comme dans la barre « Demander » de l'app :
 - « Mets le dentiste de Tom le 12 janvier à 14h30. »
 - Une **photo ou un PDF** de facture ou de courrier arrive dans votre boîte de réception. Homy le
   lit et répond avec ce qu'il a trouvé, par exemple « Facture : Swisscom, CHF 84.50, échéance
-  31.12.2026 ».
+  31.12.2026 ». Le document y attend que vous l'acceptiez, sauf si vous laissez Homy accepter ce dont il est
+  sûr (**Boîte de réception → Options → Accepter automatiquement**).
 
 **Votre chat est privé.** Le foyer partage un seul bot Telegram et un seul numéro WhatsApp, mais
 chaque membre relie son propre chat. Les autres membres ne peuvent pas le lire, et l'assistant y

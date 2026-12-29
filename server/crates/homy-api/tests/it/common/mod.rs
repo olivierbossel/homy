@@ -200,6 +200,13 @@ pub async fn use_ollama(app: &Router, token: &str, url: &str) -> String {
     id
 }
 
+/// Accept this member's documents without them from this confidence (`None`: never).
+pub async fn accept_from(app: &Router, token: &str, from: Option<u8>) {
+    let body = serde_json::json!({ "accept_from": from });
+    let r = send(app, "PUT", "/api/inbox/settings", Some(token), Some(body)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+}
+
 /// Turn chat and embeddings off for the household.
 #[allow(dead_code)]
 pub async fn ai_off(app: &Router, token: &str) {

@@ -67,6 +67,16 @@ export default async function calendar(seed: Seed) {
     location: "Avenue C.-F. Ramuz 41, Lutry",
     guests: [{ name: "Jacqueline Bossel", email: "jacqueline.bossel@bluewin.ch" }],
   });
+  // In Olivier's Inbox until they answer.
+  await gisele.api.post("/api/events", {
+    tz: "Europe/Zurich",
+    space: "mine",
+    title: "Apéro avec les voisins",
+    starts_at: at(4, "18:30"),
+    ends_at: at(4, "20:30"),
+    location: "Chemin du Pré 7, Pully",
+    guests: [{ name: "Olivier", email: "olivier.bossel@gmail.com" }],
+  });
   await family({
     title: "Camp de ski de Fanny",
     starts_at: at(40, "00:00"),

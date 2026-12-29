@@ -1,5 +1,5 @@
 import { sideways, smallControls } from "./comfort";
-import { api, household, type Member, signedIn, upload } from "./helpers";
+import { api, household, type Member, signedIn } from "./helpers";
 import { expect, type Locator, type Page, test } from "./test";
 
 /** Every page with a bar: its title, and the main action it shows (nothing to add on some). */
@@ -313,14 +313,6 @@ test("a side panel stays in view, and scrolls by itself when it is too tall", as
   browser,
 }) => {
   const { owner } = await household();
-  for (let i = 0; i < 6; i++) {
-    const r = await upload("/api/inbox", owner.token, {
-      name: `letter-${i}.txt`,
-      type: "text/plain",
-      bytes: Buffer.from(`letter ${i}`),
-    });
-    expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
-  }
   const page = await signedIn(browser, owner);
   const stays = async (panel: Locator) => {
     // Long content beside it.
@@ -347,10 +339,6 @@ test("a side panel stays in view, and scrolls by itself when it is too tall", as
   };
   const sections = page.getByRole("navigation", { name: "Settings", exact: true });
 
-  await page.goto("/inbox");
-  const queue = page.locator("main ul.side-panel");
-  await expect(queue.getByRole("listitem").or(queue.getByRole("button")).first()).toBeVisible();
-  await stays(queue);
   await page.goto("/settings");
   await expect(sections).toBeVisible();
   await stays(sections);

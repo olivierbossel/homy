@@ -318,16 +318,6 @@ export function DocumentPreferencesPanel() {
   };
   return (
     <div className="grid gap-8">
-      <Group title={t("docPrefs.chat")}>
-        <Choice
-          label={t("docPrefs.chatFiling")}
-          hint={t("docPrefs.chatFilingHint")}
-          value={p.chat_filing}
-          disabled={false}
-          onChange={(v) => set("chat_filing", v as DocumentPreferences["chat_filing"])}
-          options={(["auto", "review"] as const).map((c) => [c, t(`docPrefs.chatFilings.${c}`)])}
-        />
-      </Group>
       <Group title={t("docPrefs.scanner")}>
         <Choice
           label={t("docPrefs.scanMode")}

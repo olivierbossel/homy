@@ -233,7 +233,7 @@ test("todo: right click a task to complete it, and a list to rename it", async (
   await expect(page.getByRole("button", { name: /^Balcony/ })).toBeVisible();
 });
 
-test("inbox: right click to delete an item", async ({ browser }) => {
+test("inbox: right click to reject an item", async ({ browser }) => {
   const { owner } = await household();
   await upload("/api/inbox", owner.token, {
     name: "flyer.png",
@@ -244,7 +244,8 @@ test("inbox: right click to delete an item", async ({ browser }) => {
   await page.goto("/inbox");
   const flyer = page.getByRole("listitem").filter({ hasText: "flyer.png" });
   await flyer.click({ button: "right" });
-  await menu(page).getByRole("menuitem", { name: "Delete" }).click();
+  await menu(page).getByRole("menuitem", { name: "Reject" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
   await expect(page.getByText("Inbox zero")).toBeVisible();
 });
 

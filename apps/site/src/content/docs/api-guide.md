@@ -77,7 +77,7 @@ Every answer has an `X-Trace-Id` header. An installation admin can search for it
 
 ## Files
 
-Send a file to the Inbox and Homy reads and files it, like one sent from the app:
+Send a file to the Inbox and Homy reads it, like one sent from the app. It waits there until the member accepts it, or is accepted at once when it is above the confidence they chose:
 
 ```sh
 curl "$HOMY_URL/api/inbox" \

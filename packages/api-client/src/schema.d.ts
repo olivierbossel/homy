@@ -3469,6 +3469,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything that waits for the member: documents to accept and invitations to answer. */
+        get: operations["feed_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My choices for my Inbox. */
+        get: operations["get_inbox_settings"];
+        /** Choose from which confidence my documents are accepted without me; none by default. */
+        put: operations["set_inbox_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox/{id}": {
         parameters: {
             query?: never;
@@ -3483,7 +3518,8 @@ export interface paths {
         delete: operations["delete_item"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Keep what the member changed on an item. It is used once the item is accepted. */
+        patch: operations["edit_inbox_item"];
         trace?: never;
     };
     "/api/inbox/{id}/dismiss": {
@@ -3511,7 +3547,10 @@ export interface paths {
         };
         get: operations["item_file"];
         put?: never;
-        /** File the item (as a document for now). Omitted fields use what was extracted. */
+        /**
+         * Accept the item: file it where `target` says, or where it belongs. Omitted fields use what the
+         *     member saved, then what was extracted.
+         */
         post: operations["file_item"];
         delete?: never;
         options?: never;
@@ -8107,11 +8146,6 @@ export interface components {
             telegram: components["schemas"]["TelegramStatus"];
             whatsapp: components["schemas"]["WhatsappStatus"];
         };
-        /**
-         * @description What happens to photos of documents a member sends in a chat or to the Inbox.
-         * @enum {string}
-         */
-        ChatFiling: "auto" | "review";
         /** @enum {string} */
         CheckStatus: "ok" | "failed" | "skipped";
         /**
@@ -8791,8 +8825,6 @@ export interface components {
              * @default true
              */
             auto_crop: boolean;
-            /** @default auto */
-            chat_filing: components["schemas"]["ChatFiling"];
             /** @default null */
             scan_mode: null | components["schemas"]["Mode"];
             /**
@@ -9181,7 +9213,7 @@ export interface components {
             pattern?: string | null;
             photo_ids: string[];
         };
-        /** @description Where to file an item. Fields default to what was extracted. */
+        /** @description Where to file an item. Fields default to what the member saved, then to what was extracted. */
         FileRequest: {
             /** Format: int64 */
             amount_minor?: number | null;
@@ -9199,8 +9231,11 @@ export interface components {
             reference?: string | null;
             space?: null | components["schemas"]["Space"];
             tags?: string[] | null;
-            /** @description `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`. */
-            target: string;
+            /**
+             * @description `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`.
+             *     Left out, the item goes where it belongs.
+             */
+            target?: string | null;
             title?: string | null;
         };
         /** @description A file's content at some point. */
@@ -9705,6 +9740,32 @@ export interface components {
             /** Format: int64 */
             review: number;
         };
+        InboxEntry: {
+            /**
+             * Format: date-time
+             * @description When it arrived.
+             */
+            at: string;
+            /** Format: uuid */
+            id: string;
+            thing: components["schemas"]["InboxThing"];
+        };
+        InboxFeed: {
+            /** @description What Homy accepted by itself in the last days, the latest first. */
+            accepted: components["schemas"]["InboxItem"][];
+            /**
+             * Format: int64
+             * @description Documents waiting or being read, whichever `entries` has.
+             */
+            documents_total: number;
+            /** @description What waits, the latest first. */
+            entries: components["schemas"]["InboxEntry"][];
+            /**
+             * Format: int64
+             * @description Files being read now.
+             */
+            processing: number;
+        };
         InboxForm: {
             /** Format: binary */
             file: string;
@@ -9714,10 +9775,13 @@ export interface components {
             source?: string | null;
         };
         InboxItem: {
+            /** @description Homy accepted it by itself, as the member's threshold lets it. */
+            accepted_by_homy: boolean;
             /** Format: float */
             confidence?: number | null;
             /** Format: date-time */
             created_at: string;
+            edits?: null | components["schemas"]["FileRequest"];
             error?: string | null;
             extraction?: null | components["schemas"]["Extraction"];
             /** @description What the item became: `document` or `invoice`. */
@@ -9728,7 +9792,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             mime: string;
+            /** @description What it didn't find, which lowers the score. */
+            missing: components["schemas"]["Missing"][];
             note: string;
+            /**
+             * Format: int32
+             * @description How sure Homy is of what it read, from 0 (not recognized) to 100.
+             */
+            score: number;
             /** Format: int64 */
             size_bytes: number;
             /** @description `app`, `agent` or `email`. */
@@ -9747,6 +9818,25 @@ export interface components {
         InboxPage: {
             counts: components["schemas"]["InboxCounts"];
             items: components["schemas"]["InboxItem"][];
+        };
+        /** @description A member's own choices for their Inbox. */
+        InboxSettings: {
+            /**
+             * Format: int32
+             * @description Documents at or above this confidence (1 to 100) are accepted without the member; `null`
+             *     lets every document wait.
+             */
+            accept_from?: number | null;
+        };
+        /** @description What an entry is about. */
+        InboxThing: {
+            item: components["schemas"]["InboxItem"];
+            /** @enum {string} */
+            kind: "document";
+        } | {
+            event: components["schemas"]["Event"];
+            /** @enum {string} */
+            kind: "event";
         };
         /** @description The server's version, its database and the last backup made before an update. */
         InstanceAbout: {
@@ -10667,6 +10757,11 @@ export interface components {
              */
             into: string;
         };
+        /**
+         * @description Something a reading should have and doesn't.
+         * @enum {string}
+         */
+        Missing: "kind" | "title" | "date" | "issuer" | "tags" | "amount" | "payee";
         /**
          * @description How a page is rendered.
          * @enum {string}
@@ -21689,6 +21784,67 @@ export interface operations {
             };
         };
     };
+    feed_inbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxFeed"];
+                };
+            };
+        };
+    };
+    get_inbox_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSettings"];
+                };
+            };
+        };
+    };
+    set_inbox_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSettings"];
+                };
+            };
+        };
+    };
     get_item: {
         parameters: {
             query?: never;
@@ -21726,6 +21882,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    edit_inbox_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
             };
         };
     };

@@ -1,4 +1,8 @@
-//! Universal inbox: every incoming file is read, classified and filed (or reviewed).
+//! The Inbox: what arrives in the household and waits for a member's answer. This file has the
+//! incoming files, which are read, classified, then accepted or rejected; [`feed`] lists them with
+//! everything else that waits.
+
+pub mod feed;
 
 use crate::ai::AiDefaults;
 use crate::apps::{self, AppId};
@@ -24,11 +28,7 @@ use uuid::Uuid;
 
 /// Job kind that reads and classifies an inbox item.
 pub const PROCESS_JOB: &str = "inbox.process";
-/// Confidence at or above which a non-money item is filed without review.
-pub const AUTO_FILE_CONFIDENCE: f32 = 0.9;
-/// Kinds that need payment details confirmed (reviewed unless a QR-bill makes them exact).
-pub const MONEY_KINDS: &[&str] = &["invoice", "receipt"];
-pub use crate::reader::{Extraction, Money, PHOTO_KIND};
+pub use crate::reader::{Extraction, Missing, Money, PHOTO_KIND};
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct InboxItem {
@@ -44,6 +44,17 @@ pub struct InboxItem {
     #[schema(value_type = Option<Extraction>)]
     pub extraction: Option<Json<Extraction>>,
     pub confidence: Option<f32>,
+    /// How sure Homy is of what it read, from 0 (not recognized) to 100.
+    #[sqlx(skip)]
+    pub score: u8,
+    /// What it didn't find, which lowers the score.
+    #[sqlx(skip)]
+    pub missing: Vec<Missing>,
+    /// What the member changed; used when the item is accepted.
+    #[schema(value_type = Option<FileRequest>)]
+    pub edits: Option<Json<FileRequest>>,
+    /// Homy accepted it by itself, as the member's threshold lets it.
+    pub accepted_by_homy: bool,
     pub suggested_kind: Option<String>,
     pub error: Option<String>,
     /// What the item became: `document` or `invoice`.
@@ -53,6 +64,15 @@ pub struct InboxItem {
     pub space_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl InboxItem {
+    fn scored(mut self) -> Self {
+        if let Some(x) = &self.extraction {
+            (self.score, self.missing) = x.score();
+        }
+        self
+    }
 }
 
 #[derive(Debug, Default, Serialize, ToSchema)]
@@ -86,11 +106,12 @@ pub struct Incoming {
     pub note: String,
 }
 
-/// Where to file an item. Fields default to what was extracted.
-#[derive(Debug, Default, Deserialize, ToSchema)]
+/// Where to file an item. Fields default to what the member saved, then to what was extracted.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct FileRequest {
     /// `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`.
-    pub target: String,
+    /// Left out, the item goes where it belongs.
+    pub target: Option<String>,
     pub title: Option<String>,
     pub kind: Option<String>,
     pub doc_date: Option<NaiveDate>,
@@ -108,8 +129,95 @@ pub struct FileRequest {
     pub iban: Option<String>,
 }
 
+impl FileRequest {
+    /// This request, with what it leaves out taken from `saved`.
+    fn or(self, saved: FileRequest) -> FileRequest {
+        FileRequest {
+            target: self.target.or(saved.target),
+            title: self.title.or(saved.title),
+            kind: self.kind.or(saved.kind),
+            doc_date: self.doc_date.or(saved.doc_date),
+            tags: self.tags.or(saved.tags),
+            folder_id: self.folder_id.or(saved.folder_id),
+            space: self.space.or(saved.space),
+            payee: self.payee.or(saved.payee),
+            amount_minor: self.amount_minor.or(saved.amount_minor),
+            currency: self.currency.or(saved.currency),
+            due_date: self.due_date.or(saved.due_date),
+            reference: self.reference.or(saved.reference),
+            iban: self.iban.or(saved.iban),
+        }
+    }
+}
+
+/// Where an item belongs: a bill whose amount and payee are known goes to the bills to pay, a
+/// photo to Photos, anything else (a receipt too: it is paid) to Documents.
+fn place(
+    req: &FileRequest,
+    x: &Extraction,
+    mime: &str,
+    apps: apps::AppSet,
+) -> Result<&'static str> {
+    let kind = req.kind.as_deref().unwrap_or(&x.kind);
+    let payee = req.payee.as_deref().unwrap_or(&x.money.payee);
+    let amount = req.amount_minor.is_some_and(|a| a > 0) || x.money.amount > 0.0;
+    if kind == "invoice" && amount && !payee.trim().is_empty() && apps.contains(AppId::Money) {
+        Ok("invoice")
+    } else if kind == PHOTO_KIND
+        && photos::IMAGE_TYPES.contains(&mime)
+        && apps.contains(AppId::Photos)
+    {
+        Ok("photo")
+    } else if apps.contains(AppId::Documents) {
+        Ok("document")
+    } else {
+        Err(Error::Conflict("the documents app is turned off".into()))
+    }
+}
+
+/// A member's own choices for their Inbox.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct InboxSettings {
+    /// Documents at or above this confidence (1 to 100) are accepted without the member; `null`
+    /// lets every document wait.
+    pub accept_from: Option<i16>,
+}
+
+pub async fn settings(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<InboxSettings> {
+    Ok(sqlx::query_as(
+        "SELECT inbox_accept_from AS accept_from FROM household_members
+         WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?
+    .unwrap_or_default())
+}
+
+pub async fn set_settings(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Uuid,
+    s: InboxSettings,
+) -> Result<InboxSettings> {
+    if s.accept_from.is_some_and(|n| !(1..=100).contains(&n)) {
+        return Err(Error::validation("the confidence is 1 to 100"));
+    }
+    sqlx::query(
+        "UPDATE household_members SET inbox_accept_from = $3
+         WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(s.accept_from)
+    .execute(db)
+    .await?;
+    Ok(s)
+}
+
 const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mime, f.size_bytes, \
-     i.extraction, i.confidence, i.suggested_kind, i.error, i.filed_as, i.filed_id, \
+     i.extraction, i.confidence, i.edits, i.accepted_by_homy, i.suggested_kind, i.error, i.filed_as, i.filed_id, \
      i.space_id, i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
 
 pub async fn receive(
@@ -168,6 +276,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
     .bind(v.bind())
     .fetch_optional(db)
     .await?
+    .map(InboxItem::scored)
     .ok_or_else(|| Error::not_found("inbox item"))
 }
 
@@ -214,7 +323,10 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
             _ => {}
         }
     }
-    Ok(InboxPage { items, counts })
+    Ok(InboxPage {
+        items: items.into_iter().map(InboxItem::scored).collect(),
+        counts,
+    })
 }
 
 pub async fn file_content(
@@ -298,7 +410,7 @@ pub async fn process(
         Some(x) => x.kind != PHOTO_KIND,
         None => reading.text().chars().count() >= MIN_TEXT,
     };
-    let mime = if paperwork
+    if paperwork
         && prefs.auto_crop
         && photos::IMAGE_TYPES.contains(&mime.as_str())
         && apps::enabled(db, household_id)
@@ -317,11 +429,8 @@ pub async fn process(
             &filename,
             scan_mode,
         )
-        .await?
-        .unwrap_or(mime)
-    } else {
-        mime
-    };
+        .await?;
+    }
     // Without AI (or a QR-bill) there is nothing to suggest; the text read on this server is read
     // again once the item is filed.
     let Some(x) = reading.extraction else {
@@ -340,45 +449,36 @@ pub async fn process(
     .execute(db)
     .await?;
 
-    // Auto-file only into apps that are on: a QR bill becomes a bill (or a document when
-    // Invoices is off); a confident non-money document goes to Documents.
-    let apps = apps::enabled(db, household_id).await?;
-    let is_qr_bill = x.qr_bill && x.money.amount > 0.0 && !x.money.payee.is_empty();
-    let confident = x.confidence >= AUTO_FILE_CONFIDENCE;
-    let confident_photo = confident
-        && x.kind == PHOTO_KIND
-        && !is_qr_bill
-        && photos::IMAGE_TYPES.contains(&mime.as_str());
-    let confident_document =
-        confident && !MONEY_KINDS.contains(&x.kind.as_str()) && x.kind != PHOTO_KIND;
-    let target = if is_qr_bill && apps.contains(AppId::Money) {
-        Some("invoice")
-    } else if confident_photo && apps.contains(AppId::Photos) {
-        Some("photo")
-    } else if (is_qr_bill || confident_document) && apps.contains(AppId::Documents) {
-        Some("document")
-    } else {
-        None
+    // Accepted without the member only when they said from which confidence. What simple rules
+    // guessed and a bill without its amount or payee always wait.
+    let Some(from) = (match uploader {
+        Some(u) => settings(db, household_id, u).await?.accept_from,
+        None => None,
+    }) else {
+        return Ok(());
     };
-    // A member who reviews everything keeps their items in the Inbox.
-    let target = target.filter(|_| prefs.chat_filing == documents::settings::ChatFiling::Auto);
-    if let Some(target) = target {
-        file(
-            db,
-            &Viewer::system(household_id),
-            id,
-            FileRequest {
-                target: target.into(),
-                ..FileRequest::default()
-            },
-        )
-        .await?;
+    let (score, missing) = x.score();
+    let unpayable = missing.contains(&Missing::Amount) || missing.contains(&Missing::Payee);
+    if x.guessed || unpayable || i16::from(score) < from {
+        return Ok(());
     }
-    Ok(())
+    let system = Viewer::system(household_id);
+    match file(db, &system, id, FileRequest::default()).await {
+        Ok(_) => {
+            sqlx::query("UPDATE inbox_items SET accepted_by_homy = true WHERE id = $1")
+                .bind(id)
+                .execute(db)
+                .await?;
+            Ok(())
+        }
+        // Its app is off, or it was answered meanwhile: it stays as it is.
+        Err(Error::Conflict(_) | Error::Validation(_)) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
-/// Replace an item's photo with a scanned PDF of the page in it; returns the new type, or `None`
-/// when no page outline was found and the photo stays.
+/// Replace an item's photo with a scanned PDF of the page in it. Without a page outline the photo
+/// stays.
 #[allow(clippy::too_many_arguments)]
 async fn scan_photo(
     db: &PgPool,
@@ -390,7 +490,7 @@ async fn scan_photo(
     mime: &str,
     filename: &str,
     mode: crate::scan::Mode,
-) -> Result<Option<String>> {
+) -> Result<()> {
     let m = mime.to_string();
     let pdf = tokio::task::spawn_blocking(move || {
         crate::documents::scans::photo_to_pdf(&bytes, &m, mode)
@@ -398,7 +498,7 @@ async fn scan_photo(
     .await
     .map_err(Error::internal)?;
     let Some(pdf) = pdf else {
-        return Ok(None);
+        return Ok(());
     };
     let (created_by, owner): (Option<Uuid>, Uuid) =
         sqlx::query_as("SELECT created_by, space_id FROM inbox_items WHERE id = $1")
@@ -423,8 +523,7 @@ async fn scan_photo(
         .bind(new_file)
         .execute(db)
         .await?;
-    files::release(db, storage, file_id).await?;
-    Ok(Some(pdf_mime.into()))
+    files::release(db, storage, file_id).await
 }
 
 pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {
@@ -437,8 +536,16 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     let inbox_space = spaces::editable_space(db, v, "inbox_items", id).await?;
     // Whose inbox it is: the owner of its personal space.
     let sender = spaces::kind_of(db, inbox_space).await?.1;
-    let row: (Uuid, String, Option<Json<Extraction>>, String, String) = sqlx::query_as(
-        "SELECT i.file_id, i.status, i.extraction, f.filename, f.mime
+    #[allow(clippy::type_complexity)]
+    let row: (
+        Uuid,
+        String,
+        Option<Json<Extraction>>,
+        String,
+        String,
+        Option<Json<FileRequest>>,
+    ) = sqlx::query_as(
+        "SELECT i.file_id, i.status, i.extraction, f.filename, f.mime, i.edits
          FROM inbox_items i JOIN files f ON f.id = i.file_id
          WHERE i.id = $1 AND i.household_id = $2",
     )
@@ -446,21 +553,26 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     .bind(household_id)
     .fetch_one(db)
     .await?;
-    let (file_id, status, extraction, filename, mime) = row;
+    let (file_id, status, extraction, filename, mime, edits) = row;
     if status == "filed" {
         return Err(Error::Conflict("this item is already filed".into()));
     }
-    if req.target == "photo" {
+    let req = req.or(edits.map(|j| j.0).unwrap_or_default());
+    let x = extraction.map(|j| j.0).unwrap_or_default();
+    let apps = apps::enabled(db, household_id).await?;
+    let target = match req.target.as_deref() {
+        Some(t) => t,
+        None => place(&req, &x, &mime, apps)?,
+    };
+    if target == "photo" {
         return file_photo(db, v, id, sender, file_id, &mime, req.space).await;
     }
-    let x = extraction.map(|j| j.0).unwrap_or_default();
-    let as_invoice = match req.target.as_str() {
+    let as_invoice = match target {
         "document" => false,
         "invoice" => true,
         other => return Err(Error::validation(format!("cannot file as {other}"))),
     };
     // Bills keep their file as a (core) document row; filing a plain document needs Documents.
-    let apps = apps::enabled(db, household_id).await?;
     let app = if as_invoice {
         AppId::Money
     } else {
@@ -680,6 +792,37 @@ async fn file_photo(
     get(db, v, id).await
 }
 
+/// Keep what the member changed, for when they accept the item.
+pub async fn edit(db: &PgPool, v: &Viewer, id: Uuid, edits: FileRequest) -> Result<InboxItem> {
+    spaces::editable_space(db, v, "inbox_items", id).await?;
+    if let Some(t) = &edits.target
+        && !["document", "invoice", "photo"].contains(&t.as_str())
+    {
+        return Err(Error::validation(format!("cannot file as {t}")));
+    }
+    if let Some(k) = &edits.kind
+        && !KINDS.contains(&k.as_str())
+    {
+        return Err(Error::validation(format!("unknown kind {k}")));
+    }
+    if edits.amount_minor.is_some_and(|a| a < 0) {
+        return Err(Error::validation("amount cannot be negative"));
+    }
+    let done = sqlx::query(
+        "UPDATE inbox_items SET edits = $3
+         WHERE id = $1 AND household_id = $2 AND status <> 'filed'",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .bind(Json(&edits))
+    .execute(db)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::Conflict("this item is already filed".into()));
+    }
+    get(db, v, id).await
+}
+
 pub async fn dismiss(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
     let item = get(db, v, id).await?;
     if item.status == "filed" {
@@ -721,4 +864,58 @@ pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Resu
     .await?;
     let (file_id,) = row.ok_or_else(|| Error::not_found("inbox item"))?;
     files::release(db, storage, file_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bill() -> Extraction {
+        Extraction {
+            kind: "invoice".into(),
+            money: Money {
+                payee: "Swisscom".into(),
+                amount: 84.5,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_accepted_item_goes_where_it_belongs() {
+        let all = apps::AppSet::all();
+        let none = FileRequest::default();
+        let at = |r: &FileRequest, x: &Extraction, m: &str| place(r, x, m, all).unwrap();
+        assert_eq!(at(&none, &bill(), "application/pdf"), "invoice");
+        // A bill without its amount, and a receipt, which is paid.
+        let mut x = bill();
+        x.money.amount = 0.0;
+        assert_eq!(at(&none, &x, "application/pdf"), "document");
+        let given = FileRequest {
+            amount_minor: Some(500),
+            ..Default::default()
+        };
+        assert_eq!(at(&given, &x, "application/pdf"), "invoice");
+        let mut receipt = bill();
+        receipt.kind = "receipt".into();
+        assert_eq!(at(&none, &receipt, "image/jpeg"), "document");
+        let photo = Extraction {
+            kind: PHOTO_KIND.into(),
+            ..Default::default()
+        };
+        assert_eq!(at(&none, &photo, "image/jpeg"), "photo");
+        assert_eq!(at(&none, &photo, "application/pdf"), "document");
+        // The member says it is something else.
+        let contract = FileRequest {
+            kind: Some("contract".into()),
+            ..Default::default()
+        };
+        assert_eq!(at(&contract, &bill(), "application/pdf"), "document");
+        // Apps that are off.
+        let no_money = all.without(&["money"]);
+        assert_eq!(place(&none, &bill(), "x", no_money).unwrap(), "document");
+        let neither = all.without(&["money", "documents"]);
+        assert!(place(&none, &bill(), "x", neither).is_err());
+    }
 }

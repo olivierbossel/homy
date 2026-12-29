@@ -107,7 +107,11 @@ function useCalendarMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) 
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationFn: (arg: T) => fn(api, arg),
-    onSuccess: () => qc.invalidateQueries({ queryKey: calendarKeys.all(hid) }),
+    onSuccess: () => {
+      // An answered invitation leaves the Inbox too.
+      void qc.invalidateQueries({ queryKey: ["inbox", hid] });
+      return qc.invalidateQueries({ queryKey: calendarKeys.all(hid) });
+    },
   });
 }
 

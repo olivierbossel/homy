@@ -1,12 +1,4 @@
-import {
-  extractionMoney,
-  formatMoney,
-  inboxTitle,
-  useInbox,
-  useIsGuest,
-  useMe,
-  useTodayCounts,
-} from "@homy/core";
+import { useInboxFeed, useIsGuest, useMe, useTodayCounts } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +7,7 @@ import { VisitorPhotosToday } from "@/apps/photos/visitor-photos";
 import { ApprovalsPanel } from "@/components/approvals";
 import { TodayEmpty, TodayPanel } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDescribe } from "@/routes/inbox/kinds";
 
 function greetingKey(d = new Date()) {
   const h = d.getHours();
@@ -92,42 +85,36 @@ function AppCard({ app }: { app: ReturnType<typeof useApps>[number] }) {
 }
 
 function ReviewList() {
-  const { t, i18n } = useTranslation();
-  const inbox = useInbox("open");
-  const items = inbox.data?.items ?? [];
-  if (inbox.isLoading) return <Skeleton className="h-16 rounded-2xl" />;
-  if (!items.length) return <TodayEmpty text={t("today.reviewEmpty")} />;
+  const { t } = useTranslation();
+  const feed = useInboxFeed();
+  const describe = useDescribe();
+  const entries = feed.data?.entries ?? [];
+  if (feed.isLoading) return <Skeleton className="h-16 rounded-2xl" />;
+  if (!entries.length) return <TodayEmpty text={t("today.reviewEmpty")} />;
   return (
     <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
-      {items.slice(0, 4).map((item) => (
-        <li key={item.id}>
-          <Link
-            to="/inbox"
-            className="flex items-center gap-3 rounded-row px-2 py-2.5 transition-colors hover:bg-accent/60"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{inboxTitle(item)}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {item.status === "processing"
-                  ? t("inbox.processing")
-                  : item.extraction?.summary || t(`inbox.${item.status}`)}
+      {entries.slice(0, 4).map((entry) => {
+        const { title, line, amount } = describe(entry);
+        return (
+          <li key={entry.id}>
+            <Link
+              to="/inbox"
+              className="flex items-center gap-3 rounded-row px-2 py-2.5 transition-colors hover:bg-accent/60"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {line.join(" · ")}
+                </span>
               </span>
-            </span>
-            {extractionMoney(item.extraction).amount > 0 && (
-              <span className="numeral shrink-0 tabular-nums">
-                {formatMoney(
-                  Math.round(extractionMoney(item.extraction).amount * 100),
-                  extractionMoney(item.extraction).currency,
-                  i18n.language,
-                )}
-              </span>
-            )}
-          </Link>
-        </li>
-      ))}
-      {items.length > 4 && (
+              {amount && <span className="numeral shrink-0 tabular-nums">{amount}</span>}
+            </Link>
+          </li>
+        );
+      })}
+      {entries.length > 4 && (
         <li className="px-2 pt-1 text-xs text-muted-foreground">
-          {t("inbox.waiting", { count: items.length })}
+          {t("inbox.waiting", { count: entries.length })}
         </li>
       )}
     </ul>

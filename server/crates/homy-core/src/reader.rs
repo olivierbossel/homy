@@ -106,6 +106,61 @@ pub struct Extraction {
     pub appointments: Vec<Appointment>,
 }
 
+/// Something a reading should have and doesn't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Missing {
+    /// No known type fits it.
+    Kind,
+    Title,
+    Date,
+    Issuer,
+    Tags,
+    Amount,
+    Payee,
+}
+
+/// The most a bill gets while its amount or payee is unknown.
+const UNPAYABLE: u8 = 50;
+
+impl Extraction {
+    /// How sure Homy is of this reading, from 0 to 100, and what lowers it: the reader's own
+    /// confidence, less something for each part it didn't find.
+    pub fn score(&self) -> (u8, Vec<Missing>) {
+        let mut missing = Vec::new();
+        let mut look = |gone: bool, what: Missing, costs: i32| {
+            if gone {
+                missing.push(what);
+            }
+            if gone { costs } else { 0 }
+        };
+        let empty = |s: &str| s.trim().is_empty();
+        let mut lost = look(empty(&self.title), Missing::Title, 10);
+        // A personal photo has no sender, date or tags to find.
+        if self.kind != PHOTO_KIND {
+            lost += look(empty(&self.kind) || self.kind == "other", Missing::Kind, 15);
+            lost += look(self.date().is_none(), Missing::Date, 10);
+            let nobody = empty(&self.issuer) && empty(&self.money.payee);
+            lost += look(nobody, Missing::Issuer, 5);
+            lost += look(self.tags.is_empty(), Missing::Tags, 5);
+        }
+        let mut unpayable = false;
+        if self.kind == "invoice" {
+            unpayable |= look(self.money.amount <= 0.0, Missing::Amount, 1) > 0;
+            unpayable |= look(empty(&self.money.payee), Missing::Payee, 1) > 0;
+        }
+        let sure = (self.confidence.clamp(0.0, 1.0) * 100.0).round() as i32;
+        let mut score = (sure - lost).clamp(0, 100) as u8;
+        if unpayable {
+            score = score.min(UNPAYABLE);
+        } else if self.qr_bill {
+            // Its payment is exact, whatever else is missing.
+            score = score.max(95);
+        }
+        (score, missing)
+    }
+}
+
 /// Most regular payments or appointments read from one document.
 pub const MAX_PER_KIND: usize = 5;
 
@@ -439,7 +494,7 @@ fn base_schema() -> Value {
             "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
             "summary": { "type": "string", "description": "One sentence: what this is and what (if anything) the household must do" },
             "text": { "type": "string", "description": "Full transcription of the text; empty when the text was given to you" },
-            "confidence": { "type": "number", "description": "0-1: how sure you are of kind and key fields" },
+            "confidence": { "type": "number", "description": "0-1: how sure you are of the kind, title, date, tags and other key fields together" },
             "people": { "type": "array", "items": { "type": "string" }, "description": "Household members this document is about (names from the list given), or []" },
             "folder": { "type": "string", "description": "Only when kind is other: the existing folder path from the list given that clearly fits, else empty" },
             "money": {
@@ -1004,6 +1059,49 @@ mod tests {
         assert_eq!(x.issuer, "Électricité Romande SA");
         assert!((x.money.amount - 84.5).abs() < 1e-9);
         assert_eq!(x.confidence, 1.0);
+    }
+
+    #[test]
+    fn the_score_falls_with_what_is_missing() {
+        let full = Extraction {
+            kind: "contract".into(),
+            title: "Lease".into(),
+            issuer: "Régie du Lac".into(),
+            date: "2026-12-01".into(),
+            tags: vec!["home".into()],
+            confidence: 0.92,
+            ..Default::default()
+        };
+        assert_eq!(full.score(), (92, vec![]));
+        let bare = Extraction {
+            date: String::new(),
+            tags: vec![],
+            ..full.clone()
+        };
+        assert_eq!(bare.score(), (77, vec![Missing::Date, Missing::Tags]));
+        // A bill nobody could pay is never sure.
+        let bill = Extraction {
+            kind: "invoice".into(),
+            ..full.clone()
+        };
+        assert_eq!(bill.score(), (50, vec![Missing::Amount, Missing::Payee]));
+        // A QR-bill's payment is exact.
+        let mut qr = Extraction {
+            qr_bill: true,
+            tags: vec![],
+            ..bill
+        };
+        qr.money.amount = 84.5;
+        qr.money.payee = "Swisscom".into();
+        assert_eq!(qr.score(), (95, vec![Missing::Tags]));
+        let photo = Extraction {
+            kind: PHOTO_KIND.into(),
+            title: "Beach".into(),
+            confidence: 0.95,
+            ..Default::default()
+        };
+        assert_eq!(photo.score(), (95, vec![]));
+        assert_eq!(Extraction::default().score().0, 0);
     }
 
     #[test]

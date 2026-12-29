@@ -120,7 +120,7 @@ test("the household's filing settings are for admins; each member keeps their ow
   });
   expect(r.status).toBe(403);
 
-  // Her own preferences, from the Options menu: no folder tree, and her chat documents wait in her Inbox.
+  // Her own preferences, from the Options menu: no folder tree.
   await anaPage.goto("/documents");
   await pageOption(anaPage, "Documents settings");
   await expect(anaPage).toHaveURL(/\/settings\/documents$/);
@@ -129,18 +129,11 @@ test("the household's filing settings are for admins; each member keeps their ow
   });
   await anaSettings.getByRole("switch", { name: "Show the folder tree" }).click();
   await expect(anaPage.getByText("Preferences saved")).toBeVisible();
-  await anaSettings.getByRole("combobox", { name: "Documents I send to the assistant" }).click();
-  // The first change's "Preferences saved" may still show: wait for this one's answer.
-  const saved = anaPage.waitForResponse(
-    (r) => r.request().method() === "PUT" && r.url().endsWith("/api/documents/preferences"),
-  );
-  await anaPage.getByRole("option", { name: "Always wait in my Inbox" }).click();
-  expect((await saved).status()).toBe(200);
   await anaPage.goto("/documents");
   await expect(tree(anaPage)).toHaveCount(0);
   await expect(anaPage.getByRole("button", { name: "Folders" })).toBeVisible();
   const prefs = await api("GET", "/api/documents/preferences", ana.token);
-  expect(prefs.json).toMatchObject({ show_folders: false, chat_filing: "review" });
+  expect(prefs.json).toMatchObject({ show_folders: false });
   // The owner's are untouched.
   await expect(tree(page)).toBeVisible();
 });

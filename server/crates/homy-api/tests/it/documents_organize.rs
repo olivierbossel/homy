@@ -440,11 +440,17 @@ async fn member_preferences_are_their_own(db: PgPool) {
     let ana = ana.json["token"].as_str().unwrap().to_string();
 
     let p = send(&app, "GET", "/api/documents/preferences", Some(&ana), None).await;
-    assert_eq!(p.json["chat_filing"], "auto");
     assert_eq!(p.json["sort"], "date");
-    let r = send(&app, "PUT", "/api/documents/preferences", Some(&ana), Some(json!({
-        "chat_filing": "review", "scan_mode": "bw", "auto_crop": false, "sort": "title", "show_folders": false
-    }))).await;
+    let r = send(
+        &app,
+        "PUT",
+        "/api/documents/preferences",
+        Some(&ana),
+        Some(json!({
+            "scan_mode": "bw", "auto_crop": false, "sort": "title", "show_folders": false
+        })),
+    )
+    .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(r.json["scan_mode"], "bw");
     let mine = send(&app, "GET", "/api/documents/preferences", Some(&t), None).await;
@@ -474,7 +480,8 @@ async fn member_preferences_are_their_own(db: PgPool) {
     assert_eq!(page["mode"], "bw");
     assert_eq!(page["detected"], false);
 
-    // A member who reviews everything keeps a confident document in their Inbox.
+    // The threshold is each member's own: the owner's accepts nothing for Ana.
+    accept_from(&app, &t, Some(50)).await;
     let mut contract = extraction("contract", "Swisscom", &[]);
     contract["confidence"] = json!(0.97);
     let url = fake_ollama(contract).await;

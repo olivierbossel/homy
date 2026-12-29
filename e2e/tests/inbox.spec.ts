@@ -1,4 +1,14 @@
-import { api, household, signedIn, upload } from "./helpers";
+import type { Page } from "@playwright/test";
+import {
+  api,
+  fakeOllama,
+  household,
+  pageOption,
+  signedIn,
+  textPdf,
+  upload,
+  useOllama,
+} from "./helpers";
 import { expect, test } from "./test";
 
 /** A small valid one-page PDF with a line of text. */
@@ -28,7 +38,33 @@ function pdf(text = "Lease agreement") {
 /** The inbox page's own Upload picker (not the dock's camera input). */
 const inboxPicker = 'input[type=file][accept="image/*,application/pdf,text/plain"]';
 
-test("an uploaded PDF waits for review and is filed as a document", async ({ browser }) => {
+/** The row of a document or an invitation. */
+const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
+
+/** Long enough to be read as text; a shorter page is taken for a scan. */
+const LEASE = "Lease agreement for the flat at Rue du Lac 4, from 1 December";
+
+/** What a fake AI reads in every file. */
+const lease = {
+  kind: "contract",
+  title: "Flat lease",
+  issuer: "Régie du Lac",
+  date: "2026-12-01",
+  tags: ["home"],
+  summary: "The lease of the flat.",
+  text: "",
+  confidence: 0.92,
+  people: [],
+  folder: "",
+  money: { payee: "", amount: 0, currency: "", due_date: "", reference: "", iban: "" },
+};
+
+const send = async (token: string, name: string, text = LEASE) => {
+  const file = { name, type: "application/pdf", bytes: pdf(text) };
+  expect((await upload("/api/inbox", token, file)).status).toBe(201);
+};
+
+test("an uploaded PDF is previewed, corrected and accepted", async ({ browser }) => {
   const { owner } = await household();
   await upload(
     "/api/documents",
@@ -39,7 +75,6 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
   await expect(page.getByText("Inbox zero")).toBeVisible();
-
   await page.locator(inboxPicker).setInputFiles({
     name: "lease.pdf",
     mimeType: "application/pdf",
@@ -47,108 +82,236 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   });
   await expect(page.getByText(/1 file sent/)).toBeVisible();
 
-  // Without AI, and too short for the simple rules: it lands for manual review.
-  const row = page.getByRole("button", { name: /lease\.pdf/ });
-  await expect(row).toContainText("To review");
-  await expect(page.getByText("Homy couldn't tell what this is.", { exact: false })).toBeVisible();
+  // Without AI, and too short for the simple rules: nothing is known of it.
+  await expect(row(page, "lease.pdf")).toContainText("Not recognized");
   await expect(page.getByText("1 waiting")).toBeVisible();
+  // Nothing is open until it is clicked.
+  const panel = page.getByRole("complementary", { name: "Preview" });
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: /^lease\.pdf/ }).click();
+  await expect(panel.getByText("Homy couldn't tell what this is.", { exact: false })).toBeVisible();
+  await panel.getByRole("button", { name: "Close the preview" }).click();
+  await expect(panel).toHaveCount(0);
 
-  await page.getByLabel("Title").fill("Flat lease");
-  await page.getByLabel("Type").click();
+  await page.getByRole("button", { name: "Edit: lease.pdf" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Title").fill("Flat lease");
+  await form.getByLabel("Type").click();
   await page.getByRole("option", { name: "Contract" }).click();
-  await expect(page.getByLabel("Type")).toHaveText("Contract");
   // The tags of the other documents are proposed.
-  await page.getByRole("combobox", { name: "Tags" }).fill("log");
+  await form.getByRole("combobox", { name: "Tags" }).fill("log");
   await page.getByRole("option", { name: /^#logement/ }).click();
-  await page.getByRole("button", { name: "File as document" }).click();
-  await expect(page.getByText("Filed in Documents")).toBeVisible();
-  await expect(page.getByText("Inbox zero")).toBeVisible();
+  // Kept for later, the changes show in the list.
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(row(page, "Flat lease")).toContainText("Contract");
 
-  await page.goto("/documents");
-  const doc = page.getByRole("button", { name: /^Flat lease/ });
-  await expect(doc).toBeVisible();
-  await expect(doc).toContainText("Contract");
+  await page.getByRole("button", { name: "Accept: Flat lease" }).click();
+  await expect(page.getByText("Added to Documents")).toBeVisible();
+  await expect(page.getByText("Inbox zero")).toBeVisible();
   const docs = await api("GET", "/api/documents?q=Flat%20lease", owner.token);
-  expect(JSON.stringify(docs.json)).toContain('"kind":"contract"');
-  expect(JSON.stringify(docs.json)).toContain('"tags":["logement"]');
+  expect(docs.json.items[0]).toMatchObject({
+    title: "Flat lease",
+    kind: "contract",
+    tags: ["logement"],
+  });
 });
 
-test("a dismissed item leaves the inbox and nothing is filed", async ({ browser }) => {
+test("rejecting asks first, then deletes the file", async ({ browser }) => {
   const { owner } = await household();
-  await upload("/api/inbox", owner.token, {
-    name: "flyer.pdf",
-    type: "application/pdf",
-    bytes: pdf("Pizza 2 for 1"),
-  });
+  await send(owner.token, "flyer.pdf", "Pizza 2 for 1");
+  await send(owner.token, "coupon.pdf", "Pizza 3 for 1");
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
-  await expect(page.getByRole("button", { name: /flyer\.pdf/ })).toContainText("To review");
-  await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByText("Inbox zero")).toBeVisible();
+  await page.getByRole("button", { name: "Reject: flyer.pdf" }).click();
+  const ask = page.getByRole("dialog", { name: "Reject “flyer.pdf”?" });
+  await expect(ask).toContainText("deleted for good");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(row(page, "flyer.pdf")).toBeVisible();
 
-  await page.goto("/documents");
-  await expect(page.getByText("Nothing filed yet")).toBeVisible();
+  await page.getByRole("button", { name: "Reject: flyer.pdf" }).click();
+  await ask.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByText("Rejected and deleted")).toBeVisible();
+  await expect(row(page, "flyer.pdf")).toHaveCount(0);
+
+  // From the window of the document too.
+  await page.getByRole("button", { name: "Edit: coupon.pdf" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
+  await page
+    .getByRole("dialog", { name: "Reject “coupon.pdf”?" })
+    .getByRole("button", { name: "Reject" })
+    .click();
+  await expect(page.getByText("Inbox zero")).toBeVisible();
+  const all = await api("GET", "/api/inbox?status=all", owner.token);
+  expect(all.json.items).toEqual([]);
+  expect((await api("GET", "/api/documents", owner.token)).json.total).toBe(0);
+});
+
+test("documents above the member's confidence are accepted without them", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const ai = await fakeOllama(JSON.stringify(lease));
+  try {
+    await useOllama(owner.token, ai.url);
+    const page = await signedIn(browser, owner);
+    await page.goto("/inbox");
+    // Nothing is accepted by itself until the member says so.
+    await send(owner.token, "one.pdf");
+    await page.reload();
+    await expect(row(page, "Flat lease").getByTestId("confidence")).toContainText("92% sure");
+
+    await pageOption(page, "Accept automatically…");
+    const settings = page.getByRole("dialog");
+    const auto = settings.getByRole("switch", { name: "Accept without asking me" });
+    await expect(auto).not.toBeChecked();
+    await auto.click();
+    const from = settings.getByRole("slider", { name: "From this confidence" });
+    await expect(from).toHaveAttribute("aria-valuenow", "90");
+    // With the keyboard, higher than what Homy is sure of, then back.
+    await from.press("ArrowRight");
+    await expect
+      .poll(async () => (await api("GET", "/api/inbox/settings", owner.token)).json.accept_from)
+      .toBe(95);
+    await from.press("ArrowLeft");
+    await expect
+      .poll(async () => (await api("GET", "/api/inbox/settings", owner.token)).json.accept_from)
+      .toBe(90);
+    await page.keyboard.press("Escape");
+
+    await send(owner.token, "two.pdf");
+    // Ana's own Inbox keeps everything: the threshold is each member's.
+    await send(members[0].token, "ana.pdf");
+    await page.reload();
+    const accepted = page.getByRole("button", { name: "Accepted by Homy: 1" });
+    await accepted.click();
+    await page.getByRole("link", { name: /^Flat lease/ }).click();
+    await expect(page).toHaveURL(/\/documents/);
+    await expect(page.getByRole("dialog")).toContainText("Flat lease");
+    const hers = await api("GET", "/api/inbox/feed", members[0].token);
+    await expect
+      .poll(async () => (await api("GET", "/api/inbox", members[0].token)).json.counts.review)
+      .toBe(1);
+    expect(hers.json.accepted).toEqual([]);
+  } finally {
+    ai.close();
+  }
 });
 
 test("a member's inbox is their own", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
-  await upload("/api/inbox", owner.token, {
-    name: "owner-bill.pdf",
-    type: "application/pdf",
-    bytes: pdf(),
-  });
+  await send(owner.token, "owner-bill.pdf");
   const page = await signedIn(browser, members[0]);
   await page.goto("/inbox");
   await expect(page.getByText("Inbox zero")).toBeVisible();
   await expect(page.getByText("owner-bill.pdf")).toHaveCount(0);
 });
 
-test("review and file from the bottom sheet on a phone @mobile", async ({ browser }) => {
+test("an invitation is answered in the Inbox, with the keyboard", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  const invite = async (title: string, day: string) => {
+    const r = await api("POST", "/api/events", owner.token, {
+      title,
+      starts_at: `2099-01-${day}T18:00:00Z`,
+      location: "Pully",
+      guests: [{ email: ana.email }],
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    return r.json.id as string;
+  };
+  const dinner = await invite("Dinner", "05");
+  const concert = await invite("Concert", "06");
+  await send(ana.token, "letter.pdf");
+  const page = await signedIn(browser, ana);
+  await page.goto("/inbox");
+
+  // Only one kind at a time, when asked.
+  await page.getByRole("combobox", { name: "Show" }).click();
+  await page.getByRole("option", { name: "Invitations" }).click();
+  await expect(row(page, "letter.pdf")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Dinner/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("complementary", { name: "Preview" })).toContainText("Pully");
+  await page.getByRole("listitem").getByRole("button", { name: "Accept: Dinner" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Dinner")).toHaveCount(0);
+  // The keyboard goes on from the next one.
+  await expect(page.getByRole("button", { name: /^Concert/ })).toBeFocused();
+
+  await page.getByRole("button", { name: "Decline: Concert" }).focus();
+  await page.keyboard.press("Enter");
+  const ask = page.getByRole("dialog", { name: "Decline “Concert”?" });
+  await ask.getByRole("button", { name: "Decline" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Concert")).toHaveCount(0);
+  await expect(row(page, "letter.pdf")).toBeVisible();
+
+  const said = async (id: string) =>
+    (await api("GET", `/api/events/${id}`, owner.token)).json.guests.find(
+      (g: { email: string }) => g.email === ana.email,
+    ).partstat;
+  expect(await said(dinner)).toBe("accepted");
+  expect(await said(concert)).toBe("declined");
+});
+
+test("review in the drawer on a phone, and accept @mobile", async ({ browser }) => {
   const { owner } = await household();
-  await upload("/api/inbox", owner.token, {
-    name: "warranty.pdf",
-    type: "application/pdf",
-    bytes: pdf("Warranty"),
-  });
+  await send(owner.token, "warranty.pdf", "Warranty");
   const page = await signedIn(browser, owner, { viewport: { width: 390, height: 844 } });
   await page.goto("/inbox");
-  await page.getByRole("button", { name: /warranty\.pdf/ }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Homy couldn't tell what this is.", { exact: false })).toBeVisible();
-  await sheet.getByLabel("Title").fill("Fridge warranty");
-  await sheet.getByLabel("Type").click();
+  // The answers are on the row, at its right, large enough for a finger.
+  const reject = row(page, "warranty.pdf").getByRole("button", { name: "Reject: warranty.pdf" });
+  const box = await reject.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: /^warranty\.pdf/ }).click();
+  const drawer = page.getByRole("dialog", { name: "warranty.pdf" });
+  await expect(
+    drawer.getByText("Homy couldn't tell what this is.", { exact: false }),
+  ).toBeVisible();
+  await drawer.getByRole("button", { name: "Edit: warranty.pdf" }).click();
+  const form = page.getByRole("dialog", { name: "Edit before accepting" });
+  await form.getByLabel("Title").fill("Fridge warranty");
+  await form.getByLabel("Type").click();
   await page.getByRole("option", { name: "Warranty" }).click();
-  await sheet.getByRole("button", { name: "File as document" }).click();
-  await expect(page.getByText("Filed in Documents")).toBeVisible();
+  await form.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText("Added to Documents")).toBeVisible();
   await expect(page.getByText("Inbox zero")).toBeVisible();
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(390);
 });
 
-test("without AI, simple rules suggest what a bill says and the member files it", async ({
+test("without AI, simple rules suggest what a bill says and the member accepts it", async ({
   browser,
 }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
   await page.locator(inboxPicker).setInputFiles({
-    name: "bill.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(
-      "Électricité Romande SA\nRue du Lac 4\nLausanne, le 3 mars 2026\nFacture n° 1187\n" +
-        "Total à payer CHF 1'243.15\nPayable jusqu'au 02.04.2026\n",
-    ),
+    name: "bill.pdf",
+    mimeType: "application/pdf",
+    buffer: textPdf([
+      "Electricite Romande SA",
+      "Rue du Lac 4",
+      "Lausanne, le 3 mars 2026",
+      "Facture n 1187",
+      "Total a payer CHF 1'243.15",
+      "Payable jusqu'au 02.04.2026",
+    ]),
   });
-  await expect(page.getByRole("button", { name: /bill\.txt/ })).toContainText("To review");
-  await expect(page.getByText("Read without AI. Check it before you file it.")).toBeVisible();
-  await expect(page.getByText(/1.243\.15/).first()).toBeVisible();
-  await expect(page.getByText("Électricité Romande SA").first()).toBeVisible();
-  await expect(page.getByLabel("Type")).toHaveText("Invoice");
-
-  // With the keyboard, the member files it.
-  await page.getByLabel("Title").fill("Electricity");
+  const bill = page.getByRole("listitem").filter({ hasText: "Invoice" });
+  await expect(bill).toContainText(/1.243\.15/);
+  await bill.getByRole("button", { name: /^Edit/ }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Amount")).toHaveValue("1243.15");
+  await expect(form.getByLabel("Goes to")).toHaveText("Bills to pay");
+  // Without its amount it can't be a bill to pay.
+  await form.getByLabel("Amount").fill("");
+  await expect(form.getByLabel("Goes to")).toHaveText("Documents");
+  await form.getByLabel("Amount").fill("1243.15");
+  await form.getByLabel("Pay to").fill("Romande");
+  // With the keyboard, the member accepts it.
+  await form.getByLabel("Title").fill("Electricity");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Filed in Documents")).toBeVisible();
-  const found = await api("GET", "/api/documents?q=Electricity", owner.token);
-  expect(found.json.items[0].kind).toBe("invoice");
+  await expect(page.getByText("Added to your bills")).toBeVisible();
+  const bills = await api("GET", "/api/invoices", owner.token);
+  expect(JSON.stringify(bills.json)).toContain('"amount_minor":124315');
 });

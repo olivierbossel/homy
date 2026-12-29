@@ -9,7 +9,9 @@ write to it the way they use the Ask bar in the app:
 - "Add milk, eggs and 2 kg of apples to the shopping list."
 - "Put Tom's dentist on 12 January at 2:30 pm."
 - A **photo or PDF** of a bill or letter goes to their inbox. Homy reads it and answers with what
-  it found, for example "Bill: Swisscom, CHF 84.50, due 31.12.2026".
+  it found, for example "Bill: Swisscom, CHF 84.50, due 31.12.2026". It waits there until they
+  accept it, unless they let Homy accept what it is sure of (**Inbox → Options → Accept
+  automatically**).
 
 **Your chat is private.** The household shares one Telegram bot and one WhatsApp number, but
 each member links their own chat. Other members can't read it, and the assistant there acts as

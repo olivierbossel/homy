@@ -47,7 +47,8 @@ imports).
   upload. Behind them are about 330 photos of the last four years (`seed/apps/photo-library.ts`):
   trips with their albums, walks, home. They are downloaded from Lorem Picsum at the first seed and
   kept in `dev/.cache/photos`; without a network the seed goes on without them.
-- **Inbox**: a scanned parking fine and a club registration.
+- **Inbox**: a scanned parking fine, a club registration, and an event Olivier is invited to. Nobody
+  has chosen a confidence, so everything waits.
 - **Storage**: `data-dev/storages/nas` connected as "NAS du salon", with its photos and scans
   imported. A WebDAV storage is added too when `docker compose --profile storage up -d` runs.
 

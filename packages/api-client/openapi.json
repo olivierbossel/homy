@@ -9910,6 +9910,77 @@
         }
       }
     },
+    "/api/inbox/feed": {
+      "get": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "Everything that waits for the member: documents to accept and invitations to answer.",
+        "operationId": "feed_inbox",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxFeed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/settings": {
+      "get": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "My choices for my Inbox.",
+        "operationId": "get_inbox_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "Choose from which confidence my documents are accepted without me; none by default.",
+        "operationId": "set_inbox_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inbox/{id}": {
       "get": {
         "tags": [
@@ -9960,6 +10031,46 @@
         "responses": {
           "204": {
             "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "Keep what the member changed on an item. It is used once the item is accepted.",
+        "operationId": "edit_inbox_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItem"
+                }
+              }
+            }
           }
         }
       }
@@ -10025,7 +10136,7 @@
         "tags": [
           "inbox"
         ],
-        "summary": "File the item (as a document for now). Omitted fields use what was extracted.",
+        "summary": "Accept the item: file it where `target` says, or where it belongs. Omitted fields use what the\nmember saved, then what was extracted.",
         "operationId": "file_item",
         "parameters": [
           {
@@ -23347,14 +23458,6 @@
           }
         }
       },
-      "ChatFiling": {
-        "type": "string",
-        "description": "What happens to photos of documents a member sends in a chat or to the Inbox.",
-        "enum": [
-          "auto",
-          "review"
-        ]
-      },
       "CheckStatus": {
         "type": "string",
         "enum": [
@@ -25180,14 +25283,6 @@
             "description": "Look for each page's outline (off: the whole photo is the page).",
             "default": true
           },
-          "chat_filing": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ChatFiling"
-              }
-            ],
-            "default": "auto"
-          },
           "scan_mode": {
             "oneOf": [
               {
@@ -26113,10 +26208,7 @@
       },
       "FileRequest": {
         "type": "object",
-        "description": "Where to file an item. Fields default to what was extracted.",
-        "required": [
-          "target"
-        ],
+        "description": "Where to file an item. Fields default to what the member saved, then to what was extracted.",
         "properties": {
           "amount_minor": {
             "type": [
@@ -26198,8 +26290,11 @@
             }
           },
           "target": {
-            "type": "string",
-            "description": "`document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`.\nLeft out, the item goes where it belongs."
           },
           "title": {
             "type": [
@@ -27465,6 +27560,63 @@
           }
         }
       },
+      "InboxEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "thing"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it arrived."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thing": {
+            "$ref": "#/components/schemas/InboxThing"
+          }
+        }
+      },
+      "InboxFeed": {
+        "type": "object",
+        "required": [
+          "entries",
+          "documents_total",
+          "processing",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            },
+            "description": "What Homy accepted by itself in the last days, the latest first."
+          },
+          "documents_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documents waiting or being read, whichever `entries` has."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxEntry"
+            },
+            "description": "What waits, the latest first."
+          },
+          "processing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files being read now."
+          }
+        }
+      },
       "InboxForm": {
         "type": "object",
         "required": [
@@ -27501,11 +27653,18 @@
           "filename",
           "mime",
           "size_bytes",
+          "score",
+          "missing",
+          "accepted_by_homy",
           "space_id",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "accepted_by_homy": {
+            "type": "boolean",
+            "description": "Homy accepted it by itself, as the member's threshold lets it."
+          },
           "confidence": {
             "type": [
               "number",
@@ -27516,6 +27675,17 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "edits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileRequest",
+                "description": "What the member changed; used when the item is accepted."
+              }
+            ]
           },
           "error": {
             "type": [
@@ -27557,8 +27727,21 @@
           "mime": {
             "type": "string"
           },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Missing"
+            },
+            "description": "What it didn't find, which lowers the score."
+          },
           "note": {
             "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How sure Homy is of what it read, from 0 (not recognized) to 100.",
+            "minimum": 0
           },
           "size_bytes": {
             "type": "integer",
@@ -27606,6 +27789,63 @@
             }
           }
         }
+      },
+      "InboxSettings": {
+        "type": "object",
+        "description": "A member's own choices for their Inbox.",
+        "properties": {
+          "accept_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Documents at or above this confidence (1 to 100) are accepted without the member; `null`\nlets every document wait."
+          }
+        }
+      },
+      "InboxThing": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A file that arrived: accept, edit or reject it.",
+            "required": [
+              "item",
+              "kind"
+            ],
+            "properties": {
+              "item": {
+                "$ref": "#/components/schemas/InboxItem"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An event the member is invited to.",
+            "required": [
+              "event",
+              "kind"
+            ],
+            "properties": {
+              "event": {
+                "$ref": "#/components/schemas/Event"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "event"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What an entry is about."
       },
       "InstanceAbout": {
         "type": "object",
@@ -30182,6 +30422,19 @@
             "description": "The person the faces join; the merged person goes away."
           }
         }
+      },
+      "Missing": {
+        "type": "string",
+        "description": "Something a reading should have and doesn't.",
+        "enum": [
+          "kind",
+          "title",
+          "date",
+          "issuer",
+          "tags",
+          "amount",
+          "payee"
+        ]
       },
       "Mode": {
         "type": "string",

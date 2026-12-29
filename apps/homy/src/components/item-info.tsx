@@ -62,7 +62,15 @@ export function SmallPreview({
 }
 
 /** The name of what the panel describes, and the button that closes it. */
-export function InfoHeader({ title, onClose }: { title: string; onClose: () => void }) {
+export function InfoHeader({
+  title,
+  closeLabel,
+  onClose,
+}: {
+  title: string;
+  closeLabel?: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="flex items-start gap-2">
@@ -71,7 +79,7 @@ export function InfoHeader({ title, onClose }: { title: string; onClose: () => v
         variant="ghost"
         size="icon"
         className="size-(--control-sm) shrink-0 rounded-full"
-        aria-label={t("docs.closeInfo")}
+        aria-label={closeLabel ?? t("docs.closeInfo")}
         onClick={onClose}
       >
         <X />

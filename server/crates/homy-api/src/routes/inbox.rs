@@ -8,7 +8,10 @@ use axum::{
 use homy_core::{
     Result,
     auth::AuthVia,
-    inbox::{self, FileRequest, InboxItem, InboxPage, InboxQuery, Incoming},
+    inbox::{
+        self, FileRequest, InboxItem, InboxPage, InboxQuery, InboxSettings, Incoming,
+        feed::{self, InboxFeed},
+    },
 };
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -21,7 +24,9 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(upload)
         .routes(routes!(list_inbox))
-        .routes(routes!(get_item, delete_item))
+        .routes(routes!(feed_inbox))
+        .routes(routes!(get_inbox_settings, set_inbox_settings))
+        .routes(routes!(get_item, edit_inbox_item, delete_item))
         .routes(routes!(item_file))
         .routes(routes!(file_item))
         .routes(routes!(dismiss_item))
@@ -77,6 +82,47 @@ async fn list_inbox(
     Ok(Json(inbox::list(&s.db, &a.viewer(), q).await?))
 }
 
+/// Everything that waits for the member: documents to accept and invitations to answer.
+#[utoipa::path(get, path = "/inbox/feed", tag = "inbox",
+    responses((status = 200, body = InboxFeed)))]
+async fn feed_inbox(State(s): State<AppState>, a: Auth) -> Result<Json<InboxFeed>> {
+    Ok(Json(feed::list(&s.db, &a).await?))
+}
+
+/// My choices for my Inbox.
+#[utoipa::path(get, path = "/inbox/settings", tag = "inbox",
+    responses((status = 200, body = InboxSettings)))]
+async fn get_inbox_settings(State(s): State<AppState>, a: Auth) -> Result<Json<InboxSettings>> {
+    Ok(Json(
+        inbox::settings(&s.db, a.household_id, a.user_id).await?,
+    ))
+}
+
+/// Choose from which confidence my documents are accepted without me; none by default.
+#[utoipa::path(put, path = "/inbox/settings", tag = "inbox", request_body = InboxSettings,
+    responses((status = 200, body = InboxSettings)))]
+async fn set_inbox_settings(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<InboxSettings>,
+) -> Result<Json<InboxSettings>> {
+    Ok(Json(
+        inbox::set_settings(&s.db, a.household_id, a.user_id, input).await?,
+    ))
+}
+
+/// Keep what the member changed on an item. It is used once the item is accepted.
+#[utoipa::path(patch, path = "/inbox/{id}", tag = "inbox", request_body = FileRequest,
+    responses((status = 200, body = InboxItem)))]
+async fn edit_inbox_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(req): Json<FileRequest>,
+) -> Result<Json<InboxItem>> {
+    Ok(Json(inbox::edit(&s.db, &a.viewer(), id, req).await?))
+}
+
 #[utoipa::path(get, path = "/inbox/{id}", tag = "inbox", responses((status = 200, body = InboxItem)))]
 async fn get_item(
     State(s): State<AppState>,
@@ -104,7 +150,8 @@ async fn item_file(State(s): State<AppState>, a: Auth, Path(id): Path<Uuid>) -> 
     Ok(super::apps::documents::file_response(f, false))
 }
 
-/// File the item (as a document for now). Omitted fields use what was extracted.
+/// Accept the item: file it where `target` says, or where it belongs. Omitted fields use what the
+/// member saved, then what was extracted.
 #[utoipa::path(post, path = "/inbox/{id}/file", tag = "inbox", request_body = FileRequest,
     responses((status = 200, body = InboxItem)))]
 async fn file_item(

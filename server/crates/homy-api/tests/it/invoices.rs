@@ -242,6 +242,7 @@ async fn invoice_validation(db: PgPool) {
 async fn qr_bill_photo_becomes_an_invoice_without_ai(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[("HOMY_AI_PROVIDER", "off")]);
     let t = owner(&app).await;
+    accept_from(&app, &t, Some(95)).await;
     let item = to_inbox(
         &app,
         &t,

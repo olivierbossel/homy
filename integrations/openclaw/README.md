@@ -10,7 +10,7 @@ then talk to Homy from the chat apps they already use:
 - "What do we still have to pay this month?"
 - "Add milk and eggs to the shopping list."
 - "Put the dentist on 12 January at 14:30 for Tom."
-- *sends a photo of a bill* → it lands in Homy's inbox, is read, and is filed or kept for review.
+- *sends a photo of a bill* → it lands in Homy's inbox, is read, and waits for you to accept it (or is accepted at once, above the confidence you chose).
 
 ## 1. Create a token in Homy
 

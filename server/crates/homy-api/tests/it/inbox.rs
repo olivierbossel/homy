@@ -30,7 +30,7 @@ async fn fake_ollama(extraction: Value) -> String {
 fn extraction(kind: &str, confidence: f64) -> Value {
     json!({
         "kind": kind, "title": "Swisscom – décembre 2026", "date": "2026-12-01",
-        "tags": ["Telecom", "internet"], "summary": "Monthly internet bill, due 31 Dec.",
+        "issuer": "Swisscom", "tags": ["Telecom", "internet"], "summary": "Monthly internet bill, due 31 Dec.",
         "text": "Swisscom SA Facture Total CHF 84.50", "confidence": confidence,
         "money": { "payee": "Swisscom", "amount": 84.5, "currency": "chf", "due_date": "2026-12-31",
                    "reference": "21 00000 00003 13947 14300 09017", "iban": "CH44 3199 9123 0008 8901 2" }
@@ -153,6 +153,7 @@ async fn agent_upload_without_ai_goes_to_review_and_files(db: PgPool) {
 async fn confident_documents_are_filed_automatically(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[]);
     let t = owner(&app).await;
+    accept_from(&app, &t, Some(90)).await;
     use_ollama(&app, &t, &fake_ollama(extraction("contract", 0.95)).await).await;
     let (_, item) = send_file(&app, &t, "scan.png", "image/png", b"\x89PNGfake").await;
     let id = item["id"].as_str().unwrap();
@@ -259,6 +260,7 @@ async fn inbox_is_household_scoped(db: PgPool) {
 async fn photographed_paperwork_is_scanned_into_a_pdf(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[]);
     let t = owner(&app).await;
+    accept_from(&app, &t, Some(90)).await;
     use_ollama(&app, &t, &fake_ollama(extraction("contract", 0.95)).await).await;
     let photo = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -309,4 +311,185 @@ async fn photos_stay_as_sent(db: PgPool) {
     while worker.run_once().await.unwrap() {}
     let r = send(&app, "GET", &format!("/api/inbox/{id}"), Some(&t), None).await;
     assert_eq!(r.json["mime"], "image/jpeg", "{:?}", r.json);
+}
+
+/// Send a file and let Homy read it; the item as the member then sees it.
+async fn read_item(app: &Router, state: &homy_api::state::AppState, t: &str) -> Value {
+    let (status, item) = send_file(app, t, "scan.png", "image/png", b"\x89PNGfake").await;
+    assert_eq!(status, 201, "{item:?}");
+    let worker = homy_api::worker::worker(state);
+    while worker.run_once().await.unwrap() {}
+    let uri = format!("/api/inbox/{}", item["id"].as_str().unwrap());
+    send(app, "GET", &uri, Some(t), None).await.json
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_threshold_decides_what_waits(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    use_ollama(&app, &t, &fake_ollama(extraction("contract", 0.99)).await).await;
+    // Nothing is accepted by itself until the member says so.
+    let r = send(&app, "GET", "/api/inbox/settings", Some(&t), None).await;
+    assert_eq!(r.json, json!({ "accept_from": null }));
+    let item = read_item(&app, &state, &t).await;
+    assert_eq!(
+        (&item["status"], &item["score"]),
+        (&json!("review"), &json!(99))
+    );
+
+    accept_from(&app, &t, Some(100)).await;
+    assert_eq!(read_item(&app, &state, &t).await["status"], "review");
+    accept_from(&app, &t, Some(99)).await;
+    let item = read_item(&app, &state, &t).await;
+    assert_eq!(
+        (&item["status"], &item["accepted_by_homy"]),
+        (&json!("filed"), &json!(true))
+    );
+
+    // It is still told, apart from what waits.
+    let feed = send(&app, "GET", "/api/inbox/feed", Some(&t), None)
+        .await
+        .json;
+    assert_eq!(feed["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(feed["entries"][0]["thing"]["kind"], "document");
+    assert_eq!(feed["accepted"][0]["id"], item["id"]);
+
+    for bad in [0, 101] {
+        let body = json!({ "accept_from": bad });
+        let r = send(&app, "PUT", "/api/inbox/settings", Some(&t), Some(body)).await;
+        assert_eq!(r.status, 400, "{bad}");
+    }
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn bills_follow_the_threshold_once_they_can_be_paid(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    accept_from(&app, &t, Some(40)).await;
+    use_ollama(&app, &t, &fake_ollama(extraction("invoice", 0.97)).await).await;
+    let item = read_item(&app, &state, &t).await;
+    assert_eq!(
+        (&item["status"], &item["filed_as"]),
+        (&json!("filed"), &json!("invoice"))
+    );
+
+    // Without its amount it waits, however low the threshold.
+    let mut unknown = extraction("invoice", 0.97);
+    unknown["money"]["amount"] = json!(0);
+    use_ollama(&app, &t, &fake_ollama(unknown).await).await;
+    let item = read_item(&app, &state, &t).await;
+    assert_eq!(item["status"], "review");
+    assert_eq!(item["score"], 50);
+    assert_eq!(item["missing"], json!(["amount"]));
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn what_simple_rules_guess_always_waits(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[("HOMY_AI_PROVIDER", "off")]);
+    let t = owner(&app).await;
+    accept_from(&app, &t, Some(1)).await;
+    let bill = "Électricité Romande SA\nLausanne, le 3 mars 2026\nFacture n° 1187\n\
+                Total à payer CHF 1'243.15\nPayable jusqu'au 02.04.2026\n";
+    let (_, item) = send_file(&app, &t, "bill.txt", "text/plain", bill.as_bytes()).await;
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+    let uri = format!("/api/inbox/{}", item["id"].as_str().unwrap());
+    let r = send(&app, "GET", &uri, Some(&t), None).await;
+    assert_eq!(r.json["extraction"]["guessed"], true, "{:?}", r.json);
+    assert_eq!(r.json["status"], "review");
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn edits_are_kept_for_accepting_and_rejecting_deletes_the_file(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    use_ollama(&app, &t, &fake_ollama(extraction("invoice", 0.9)).await).await;
+    let item = read_item(&app, &state, &t).await;
+    let uri = format!("/api/inbox/{}", item["id"].as_str().unwrap());
+    let edits = json!({ "title": "Our lease", "kind": "contract", "tags": ["home"] });
+    let r = send(&app, "PATCH", &uri, Some(&t), Some(edits)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["status"], "review");
+    for bad in [
+        json!({"kind": "spaceship"}),
+        json!({"target": "bin"}),
+        json!({"amount_minor": -1}),
+    ] {
+        let r = send(&app, "PATCH", &uri, Some(&t), Some(bad)).await;
+        assert_eq!(r.status, 400, "{:?}", r.json);
+    }
+
+    // Accepted without saying anything more, as from the list.
+    let r = send(
+        &app,
+        "POST",
+        &format!("{uri}/file"),
+        Some(&t),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(
+        (&r.json["filed_as"], &r.json["accepted_by_homy"]),
+        (&json!("document"), &json!(false))
+    );
+    let doc = format!("/api/documents/{}", r.json["filed_id"].as_str().unwrap());
+    let doc = send(&app, "GET", &doc, Some(&t), None).await.json;
+    assert_eq!(
+        (&doc["title"], &doc["kind"]),
+        (&json!("Our lease"), &json!("contract"))
+    );
+    assert_eq!(doc["tags"], json!(["home"]));
+    let r = send(&app, "PATCH", &uri, Some(&t), Some(json!({}))).await;
+    assert_eq!(r.status, 409);
+
+    // A rejected one leaves nothing behind.
+    let item = read_item(&app, &state, &t).await;
+    let files = "SELECT count(*) FROM files";
+    let before: i64 = sqlx::query_scalar(files)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/inbox/{}", item["id"].as_str().unwrap());
+    assert_eq!(send(&app, "DELETE", &uri, Some(&t), None).await.status, 204);
+    let after: i64 = sqlx::query_scalar(files)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(after, before - 1);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn invitations_wait_in_the_feed_of_the_guest(db: PgPool) {
+    let (app, _) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let invite = json!({"role": "member"});
+    let uri = "/api/households/current/invites";
+    let inv = send(&app, "POST", uri, Some(&t), Some(invite)).await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str()).await;
+    let ana = ana.json["token"].as_str().unwrap().to_string();
+    let event = json!({"title": "Dinner", "starts_at": "2099-01-05T18:00:00Z", "guests": [{"email": "ana@example.com"}]});
+    let ev = send(&app, "POST", "/api/events", Some(&t), Some(event)).await;
+    assert_eq!(ev.status, 201, "{:?}", ev.json);
+
+    let entries = async |who: &str| {
+        let r = send(&app, "GET", "/api/inbox/feed", Some(who), None).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+        r.json["entries"].as_array().unwrap().clone()
+    };
+    assert!(entries(&t).await.is_empty());
+    let waiting = entries(&ana).await;
+    assert_eq!(waiting[0]["thing"]["kind"], "event", "{waiting:?}");
+    assert_eq!(waiting[0]["thing"]["event"]["title"], "Dinner");
+    let uri = format!("/api/events/{}/answer", ev.json["id"].as_str().unwrap());
+    let r = send(
+        &app,
+        "POST",
+        &uri,
+        Some(&ana),
+        Some(json!({"answer": "tentative"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert!(entries(&ana).await.is_empty());
 }

@@ -74,8 +74,9 @@ const HIDE = `a[href="/jobs"] { display: none !important }
   *, ::before, ::after { animation-duration: 0s !important; transition: none !important; caret-color: transparent !important }`;
 
 const tab = (name) => (page) => page.getByRole("tab", { name, exact: true }).click();
-/** Headless Chromium has no PDF viewer: the bill's own picture takes its place in the preview. */
+/** The bill opened from the list. Headless Chromium has no PDF viewer: the bill's own picture takes its place in the preview. */
 async function showPdf(page) {
+  await page.locator('button[id^="inbox-"]').first().click();
   await page.locator("iframe").first().waitFor();
   const paper = await browser.newPage({
     viewport: { width: 794, height: 1123 },
