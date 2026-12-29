@@ -518,10 +518,10 @@ search is above the filters. All of it SHALL work with the keyboard.
 - **THEN** all the documents of the folder are listed again
 
 ### Requirement: Document information
-A click on a document of the list SHALL show its information (type, date, folder, space, tags, file, size, date
-added, notes) beside the list, or in a drawer where there is no room, with a button that opens the document. A
-double click SHALL open the document at once. With the keyboard, Space SHALL show the information and Enter
-SHALL open the document.
+A click on a document of the list SHALL show its information (a small preview, type, date, folder, space, tags,
+file, size, date added, notes) beside the list, or in a drawer where there is no room, with a button that opens
+the document. A file that can't be previewed, or is over 20 MB, SHALL show its icon instead. A double click SHALL
+open the document at once. With the keyboard, Space SHALL show the information and Enter SHALL open the document.
 
 #### Scenario: One click
 - **WHEN** a member clicks a document

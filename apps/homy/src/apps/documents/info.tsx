@@ -4,11 +4,13 @@ import {
   folderPath,
   formatBytes,
   formatDate,
+  useDocumentFile,
   useSpaceWord,
 } from "@homy/core";
-import { FileText, X } from "lucide-react";
+import { File as FileIcon, FileText, ImageIcon, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { canPreview, FilePreview } from "@/components/file-preview";
 import { AwaitingMark, useSpaceLabel } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,15 @@ export function useDocumentInfo() {
     },
   };
 }
+
+export function fileIcon(mime: string) {
+  if (mime.startsWith("image/")) return ImageIcon;
+  if (mime === "application/pdf" || mime.startsWith("text/")) return FileText;
+  return FileIcon;
+}
+
+/** A larger file is only fetched once it is opened. */
+const PREVIEW_MAX = 20 * 1024 * 1024;
 
 /** The button of a document in the list. */
 export const rowId = (id: string) => `document-${id}`;
@@ -136,6 +147,28 @@ export function DocumentInfo({
   );
 }
 
+/** The file in small, always in the same room so that nothing moves; its icon when it can't be shown. */
+function SmallPreview({ doc }: { doc: Document }) {
+  const fits = canPreview(doc.mime, doc.filename) && doc.size_bytes <= PREVIEW_MAX;
+  const file = useDocumentFile(doc.id, fits);
+  if (fits && !file.isError)
+    return (
+      <FilePreview
+        key={doc.id}
+        blob={file.data}
+        mime={doc.mime}
+        name={doc.filename}
+        className="h-52 max-h-52"
+      />
+    );
+  const Icon = fileIcon(doc.mime);
+  return (
+    <div className="grid h-52 place-items-center rounded-2xl bg-secondary/60">
+      <Icon className="size-12 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+    </div>
+  );
+}
+
 function Facts({
   doc,
   folders,
@@ -151,6 +184,7 @@ function Facts({
   const date = (iso: string) => formatDate(iso, i18n.language);
   return (
     <>
+      <SmallPreview doc={doc} />
       <Button className="w-full rounded-full" onClick={() => onOpen(doc.id)}>
         <FileText />
         {t("docs.openFile")}

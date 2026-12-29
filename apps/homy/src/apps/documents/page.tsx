@@ -35,7 +35,6 @@ import {
 import {
   ChevronRight,
   Download,
-  File as FileIcon,
   FilePlus2,
   FileText,
   Folder as FolderIcon,
@@ -44,7 +43,6 @@ import {
   FolderOpen,
   FolderPlus,
   History,
-  ImageIcon,
   Languages,
   Loader2,
   NotebookPen,
@@ -110,7 +108,7 @@ import { useUserSettings } from "@/lib/user-settings";
 import { cn } from "@/lib/utils";
 import { DocumentEntries } from "./entries";
 import { FilterPill, TagFilter } from "./filters";
-import { DocumentInfo, rowId, useDocumentInfo } from "./info";
+import { DocumentInfo, fileIcon, rowId, useDocumentInfo } from "./info";
 import { Scanner } from "./scanner";
 import { DocumentTranslation } from "./translation";
 
@@ -124,12 +122,6 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
-}
-
-function fileIcon(mime: string) {
-  if (mime.startsWith("image/")) return ImageIcon;
-  if (mime === "application/pdf" || mime.startsWith("text/")) return FileText;
-  return FileIcon;
 }
 
 /** Whether the member may change what a space holds. */
@@ -875,7 +867,7 @@ function DocumentRow({
                 <span aria-hidden className="hidden sm:inline">
                   ·
                 </span>
-                <span className="hidden tabular-nums sm:inline">
+                <span className="hidden min-w-0 truncate tabular-nums sm:block">
                   {formatBytes(doc.size_bytes, locale)}
                 </span>
               </span>

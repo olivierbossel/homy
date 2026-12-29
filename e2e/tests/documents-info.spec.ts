@@ -27,10 +27,13 @@ test("a click shows a document's information, a double click opens it", async ({
   await row(page, "lease").click();
   await expect(info.getByRole("heading", { name: "lease" })).toBeVisible();
   await expect(info).toContainText("lease.txt");
+  // The file itself, in small.
+  await expect(info.getByText("The lease.txt", { exact: true })).toBeVisible();
   await expect(info).toContainText("#flat");
   await expect(dialog).toHaveCount(0);
   await row(page, "letter").click();
   await expect(info.getByRole("heading", { name: "letter" })).toBeVisible();
+  await expect(info.getByText("The letter.txt", { exact: true })).toBeVisible();
 
   await info.getByRole("button", { name: "Open file" }).click();
   await expect(page.getByRole("dialog", { name: "letter" })).toBeVisible();
@@ -63,6 +66,7 @@ test("on a phone the information is in a drawer @mobile", async ({ browser }) =>
   await row(page, "lease").click();
   const drawer = page.getByRole("dialog", { name: "lease" });
   await expect(drawer).toContainText("#flat");
+  await expect(drawer.getByText("The lease.txt", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("textbox")).toHaveCount(0);
   await drawer.getByRole("button", { name: "Open file" }).click();
   await expect(drawer.getByLabel("Title")).toHaveValue("lease");
