@@ -13641,6 +13641,8 @@ export interface components {
              * @description How many bills matched.
              */
             occurrences: number;
+            /** @description Every payment was of this very amount, as subscriptions are; otherwise they only come close. */
+            same_amount: boolean;
         };
         SubscriptionSummary: {
             /** Format: int64 */

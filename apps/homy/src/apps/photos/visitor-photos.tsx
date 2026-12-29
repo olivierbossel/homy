@@ -94,26 +94,29 @@ function Waiting({ items, each = false }: { items: VisitorPhoto[]; each?: boolea
                     : t("visitors.unnamed")}
                 </span>
               </span>
-              <span className="flex gap-1.5">
-                <Button
-                  size="sm"
-                  className="flex-1"
-                  disabled={decide.isPending}
-                  aria-label={t("visitors.acceptName", { name: p.filename })}
-                  onClick={() => run([p.id], true)}
-                >
-                  {t("visitors.accept")}
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="destructive"
-                  disabled={decide.isPending}
-                  aria-label={t("visitors.declineName", { name: p.filename })}
-                  onClick={() => setDeclining([p.id])}
-                >
-                  <X />
-                </Button>
-              </span>
+              {/* The entry of a single photo has its answers already. */}
+              {!(each && items.length === 1) && (
+                <span className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    disabled={decide.isPending}
+                    aria-label={t("visitors.acceptName", { name: p.filename })}
+                    onClick={() => run([p.id], true)}
+                  >
+                    {t("visitors.accept")}
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="destructive"
+                    disabled={decide.isPending}
+                    aria-label={t("visitors.declineName", { name: p.filename })}
+                    onClick={() => setDeclining([p.id])}
+                  >
+                    <X />
+                  </Button>
+                </span>
+              )}
             </li>
           </ItemMenu>
         ))}

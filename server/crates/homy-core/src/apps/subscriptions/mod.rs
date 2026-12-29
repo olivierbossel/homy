@@ -307,6 +307,8 @@ pub struct SubscriptionSuggestion {
     pub anchor_date: NaiveDate,
     /// How many bills matched.
     pub occurrences: i64,
+    /// Every payment was of this very amount, as subscriptions are; otherwise they only come close.
+    pub same_amount: bool,
 }
 
 /// A suggestion the member doesn't want: the same payee isn't suggested to them again.
@@ -738,6 +740,7 @@ pub async fn suggestions(
             interval: interval.into(),
             anchor_date: last.day,
             occurrences: bills.len() as i64,
+            same_amount: amounts.iter().all(|a| *a == mid),
         });
     }
     out.sort_by(|a, b| b.occurrences.cmp(&a.occurrences).then(a.name.cmp(&b.name)));

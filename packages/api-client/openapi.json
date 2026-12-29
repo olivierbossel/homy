@@ -38564,7 +38564,8 @@
           "currency",
           "interval",
           "anchor_date",
-          "occurrences"
+          "occurrences",
+          "same_amount"
         ],
         "properties": {
           "amount_minor": {
@@ -38590,6 +38591,10 @@
             "type": "integer",
             "format": "int64",
             "description": "How many bills matched."
+          },
+          "same_amount": {
+            "type": "boolean",
+            "description": "Every payment was of this very amount, as subscriptions are; otherwise they only come close."
           }
         }
       },

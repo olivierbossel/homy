@@ -25,6 +25,10 @@ const ACCEPTED_DAYS: i32 = 7;
 /// The most documents in one answer; `documents_total` says how many there are.
 const MAX_DOCUMENTS: i64 = 500;
 
+/// Payments of the same amount before one is worth a question here. The page of subscriptions also
+/// suggests what is less sure, such as fuel or groceries.
+const MIN_PAYMENTS: i64 = 3;
+
 /// What an entry is about.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -171,6 +175,7 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
             subscriptions::suggestions(db, &v, now.date_naive())
                 .await?
                 .into_iter()
+                .filter(|s| s.same_amount && s.occurrences >= MIN_PAYMENTS)
                 .map(|s| InboxEntry {
                     id: stable_id(&["subscription", &s.name.to_lowercase(), &s.currency]),
                     at: s.anchor_date.and_time(NaiveTime::MIN).and_utc().min(now),

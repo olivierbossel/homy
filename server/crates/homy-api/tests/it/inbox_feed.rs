@@ -116,6 +116,22 @@ async fn a_regular_payment_is_suggested_until_the_member_ignores_it(db: PgPool) 
         let r = send(&app, "POST", "/api/invoices", Some(&mom), Some(bill)).await;
         assert_eq!(r.status, 201, "{:?}", r.json);
     }
+    // Fuel comes back too, but never at the same price: the page of subscriptions suggests it, not the Inbox.
+    for (months, amount) in [(1, 8500), (2, 8800), (3, 8300)] {
+        let day = today - chrono::Months::new(months);
+        let bill =
+            json!({"payee": "Shell", "amount_minor": amount, "issue_date": day, "space": "family"});
+        send(&app, "POST", "/api/invoices", Some(&mom), Some(bill)).await;
+    }
+    let r = send(
+        &app,
+        "GET",
+        "/api/subscriptions/suggestions",
+        Some(&mom),
+        None,
+    )
+    .await;
+    assert_eq!(r.json.as_array().unwrap().len(), 2, "{:?}", r.json);
     let found = waiting(&app, &mom, "subscription").await;
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0]["suggestion"]["name"], "Swisscom");

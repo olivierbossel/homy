@@ -128,7 +128,7 @@ while the app is on:
 - documents, photos and links that a child they supervise asks to share (share, keep private);
 - chores a child ticked (approve, reject);
 - photos visitors sent to an album, one entry per album and visitor (accept, decline);
-- what a document they just added could give another app, and regular payments that no subscription follows
+- what a document they just added could give another app, and payments of the same amount that came back at least three times and that no subscription follows
   (add, ignore).
 
 An answer given in the app itself SHALL take the entry out of the Inbox, and the other way round. A click
