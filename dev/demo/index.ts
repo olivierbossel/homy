@@ -713,7 +713,7 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
         time: "14:00",
         file: ["kitchen-sizes.txt", "Door A: 60 × 72 cm\nDoor B: 45 × 72 cm\n"],
       },
-      { title: "Compare the worktops", who: emma, due: 5 },
+      { title: "Compare the worktops", who: emma, due: 5, priority: "medium" },
       { title: "Ask for an electrician's quote", who: emma, due: -3, doneBy: emma },
     ],
     Works: [
@@ -726,7 +726,7 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
           { title: "Pantry", who: emma },
         ],
       },
-      { title: "Book the skip", due: 14 },
+      { title: "Book the skip", due: 14, priority: "low" },
     ],
   });
   await todoList(emma, "Personal", "mine", {

@@ -37,8 +37,8 @@ export function PriorityMark({ value, done }: { value: TodoPriority; done: boole
   return (
     <span className={cn("inline-flex items-center gap-1", !done && COLORS[value])}>
       <Flag className="size-3.5 fill-current" aria-hidden />
-      <span className="sr-only">{t("todo.priority")}</span>
-      {t(`todo.priorities.${value}`)}
+      <span className="sr-only">{t("todo.priority")} </span>
+      <span>{t(`todo.priorities.${value}`)}</span>
     </span>
   );
 }

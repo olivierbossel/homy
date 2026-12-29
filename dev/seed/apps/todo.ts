@@ -90,7 +90,7 @@ export default async function todo(seed: Seed) {
         time: "14:00",
         file: ["mesures-cuisine.txt", "Façade A : 60 × 72 cm\nFaçade B : 45 × 72 cm\n"],
       },
-      { title: "Comparer les plans de travail", who: gisele, due: 5 },
+      { title: "Comparer les plans de travail", who: gisele, due: 5, priority: "medium" },
       { title: "Demander un devis électricité", who: gisele, due: -3, doneBy: gisele },
     ],
     Travaux: [
@@ -113,9 +113,9 @@ export default async function todo(seed: Seed) {
     "": [
       { title: "Arroser les plantes", due: 0, repeat: { every: 3, unit: "day", from: "done" } },
       { title: "Renouveler la carte d’identité", due: -1, priority: "high" },
-      { title: "Prendre rendez-vous chez le dentiste", due: 1 },
+      { title: "Prendre rendez-vous chez le dentiste", due: 1, priority: "medium" },
       { title: "Rendre les livres à la bibliothèque", due: 4 },
-      { title: "Trier les habits d’hiver" },
+      { title: "Trier les habits d’hiver", priority: "low" },
     ],
   });
   const holidays = await todoList(gisele, "Départ en vacances", "family", {

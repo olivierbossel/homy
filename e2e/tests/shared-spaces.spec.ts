@@ -111,7 +111,6 @@ test("a list is shared with one space, then with several", async ({ browser }) =
   expect(await seen()).toEqual([true, false, false]);
 
   // It opens on the space it is in, and takes a second one.
-  await toggleSpace(page, /^Parents/);
   await share();
   await expect(dialog.getByRole("checkbox", { name: "Parents" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Garden" }).check();
