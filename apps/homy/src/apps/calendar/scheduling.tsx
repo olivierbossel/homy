@@ -120,10 +120,13 @@ export function GuestsField({
   const outside = value.some((g) => !isMember(g.email));
 
   return (
-    <div className={`grid content-start gap-2 ${className ?? ""}`}>
+    <div className={`grid grid-cols-[minmax(0,1fr)] content-start gap-2 ${className ?? ""}`}>
       <Label htmlFor={`${id}-guest`}>{t("calendar.guests.title")}</Label>
       {value.length > 0 && (
-        <ul className="grid gap-1" aria-label={t("calendar.guests.title")}>
+        <ul
+          className="grid grid-cols-[minmax(0,1fr)] gap-1"
+          aria-label={t("calendar.guests.title")}
+        >
           {value.map((g) => (
             <ItemMenu
               key={g.email}

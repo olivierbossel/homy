@@ -47,7 +47,7 @@ export function EventDetails({
   const meeting = o.meeting_url;
   const repeat = repeatOf(rrule);
   return (
-    <div className="grid gap-4 text-sm">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 text-sm">
       {calendar && (
         <p className="flex items-center gap-2">
           <ColorSquare color={calendar.color} />

@@ -93,6 +93,12 @@ test("an event opens to be read; Edit changes it, Cancel goes back", async ({ br
   await expect(sheet.getByRole("button", { name: "Save" })).toHaveCount(0);
   expect(await smallControls(page)).toEqual([]);
 
+  // Nothing runs off its side on a small phone.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const body = sheet.locator("[data-slot=dialog-body]");
+  await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // Cancel forgets what was typed.
   await edit.press("Enter");
   await sheet.getByLabel("Title").fill("Violin");
