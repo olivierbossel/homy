@@ -440,6 +440,7 @@ read them in parts.
 An album's menu has **Share link…**. It makes a link that opens the album, with the albums inside it,
 for anyone who has it, without an account. You choose how long it works, a password, whether visitors
 can download, whether to remove where the photos were taken, and whether visitors can add photos.
+Give each link a name to tell them apart: visitors don't see it.
 Theirs wait in the album and on Today until someone who can edit the album accepts them. Find, change
 and stop your links in the album's **Share link…** or in **Settings → Links**.
 

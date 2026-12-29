@@ -156,6 +156,7 @@ function Links({ item }: { item: LinkedItem }) {
                 className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm"
               >
                 <span className="grid min-w-0 flex-1 basis-48">
+                  {l.label && <span className="truncate font-medium">{l.label}</span>}
                   <span className="flex items-center gap-1.5">
                     <ShareStatus link={l} />
                     {l.has_password && (
@@ -239,6 +240,7 @@ function Reach({ albumId }: { albumId: string }) {
 }
 
 interface LinkSettings {
+  label: string | null;
   expires_at?: string | null;
   password?: string | null;
   allow_download: boolean;
@@ -262,6 +264,7 @@ function LinkForm({
 }) {
   const { t } = useTranslation();
   const album = "albumId" in item ? item : null;
+  const [label, setLabel] = useState(link?.label ?? "");
   // `same`: the date the link already has.
   const [expiry, setExpiry] = useState<(typeof EXPIRY)[number] | "same">(
     link?.expires_at ? "same" : "never",
@@ -277,6 +280,7 @@ function LinkForm({
     setBusy(true);
     try {
       await onSave({
+        label: label.trim() || null,
         ...(expiry !== "same" && {
           expires_at:
             expiry === "never"
@@ -288,6 +292,7 @@ function LinkForm({
         ...(album && { strip_location: strip }),
         ...(album?.editable && { allow_uploads: uploads }),
       });
+      setLabel("");
       setPassword("");
     } catch (e) {
       toast.error(errorMessage(e, t));
@@ -332,6 +337,21 @@ function LinkForm({
         void save();
       }}
     >
+      <div className="grid gap-1.5">
+        <Label htmlFor="share-label">{t("shares.label")}</Label>
+        <Input
+          id="share-label"
+          value={label}
+          maxLength={80}
+          autoComplete="off"
+          placeholder={t("shares.labelNone")}
+          aria-describedby="share-label-hint"
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <p id="share-label-hint" className="text-xs text-muted-foreground">
+          {t("shares.labelHint")}
+        </p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <Label htmlFor="share-expiry">{t("shares.expires")}</Label>

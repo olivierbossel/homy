@@ -116,6 +116,7 @@ export default async function files(seed: Seed) {
   await olivier.api.post("/api/files/favorites", { path: "shared/Files/Maison" });
   await olivier.api.post("/api/files/shares", {
     path: "shared/Files/Vacances",
+    label: "Grands-parents",
     allow_download: true,
   });
   seed.log("2 folders and 5 files in shared/Files, a favorite, a share link and a signature");

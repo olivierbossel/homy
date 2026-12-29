@@ -29438,6 +29438,13 @@
             "format": "date-time",
             "description": "When the link stops working; none: until revoked."
           },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the member calls the link, to tell it from the others. Visitors don't see it."
+          },
           "password": {
             "type": [
               "string",
@@ -32244,6 +32251,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the member calls the link; visitors don't see it."
           },
           "last_viewed_at": {
             "type": [
@@ -35977,6 +35991,13 @@
             ],
             "format": "date-time",
             "description": "`null`: until revoked."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` or empty: no name."
           },
           "password": {
             "type": [

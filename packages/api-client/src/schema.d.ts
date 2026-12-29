@@ -10745,6 +10745,8 @@ export interface components {
              * @description When the link stops working; none: until revoked.
              */
             expires_at?: string | null;
+            /** @description What the member calls the link, to tell it from the others. Visitors don't see it. */
+            label?: string | null;
             /** @description Asked before anything is shown. */
             password?: string | null;
             /** @description The file or folder, like `shared/Files/Plans`; or `album_id`. */
@@ -11841,6 +11843,8 @@ export interface components {
             has_password: boolean;
             /** Format: uuid */
             id: string;
+            /** @description What the member calls the link; visitors don't see it. */
+            label?: string | null;
             /** Format: date-time */
             last_viewed_at?: string | null;
             /** @description The member made it. */
@@ -13015,6 +13019,8 @@ export interface components {
              * @description `null`: until revoked.
              */
             expires_at?: string | null;
+            /** @description `null` or empty: no name. */
+            label?: string | null;
             /** @description `null` takes the password away. Visitors give a new one again. */
             password?: string | null;
             strip_location?: boolean | null;

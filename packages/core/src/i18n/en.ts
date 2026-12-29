@@ -2090,6 +2090,9 @@ export const en = {
     action: "Share link…",
     title: "Share “{{name}}”",
     hint: "Anyone with the link sees this item, without an account. Stop the link at any time.",
+    label: "Name of the link",
+    labelHint: "To tell your links apart. Visitors don't see it.",
+    labelNone: "None",
     expires: "Link works",
     never: "Until I stop it",
     inDays_one: "For {{count}} day",
@@ -4069,6 +4072,7 @@ export const en = {
     placesEmpty: "No places yet. Photos taken with location on show here, by city.",
     eventsEmpty: "No events yet. {{count}} or more photos taken close together make an event.",
     makeAlbum: "Make an album",
+    albumGone: "This album isn't there any more, or isn't shared with you.",
     albumMade: "Album “{{name}}” created",
     duplicatesEmpty: "No duplicates: no two photos look the same.",
     duplicatesHint:

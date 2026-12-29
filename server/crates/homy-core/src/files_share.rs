@@ -30,6 +30,8 @@ use uuid::Uuid;
 
 const TOKEN_PREFIX: &str = "hs_";
 const MIN_PASSWORD: usize = 4;
+/// The longest name a member gives a link, in characters.
+const MAX_LABEL: usize = 80;
 /// How many wrong passwords a link takes in a while.
 const MAX_GUESSES: usize = 10;
 const GUESSES_FOR: Duration = Duration::from_secs(5 * 60);
@@ -42,6 +44,8 @@ pub struct NewShare {
     pub path: String,
     /// An album of Photos, instead of `path`.
     pub album_id: Option<Uuid>,
+    /// What the member calls the link, to tell it from the others. Visitors don't see it.
+    pub label: Option<String>,
     /// When the link stops working; none: until revoked.
     pub expires_at: Option<DateTime<Utc>>,
     /// Asked before anything is shown.
@@ -57,6 +61,10 @@ pub struct NewShare {
 /// A change to a link: what is left out stays as it is.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct UpdateShare {
+    /// `null` or empty: no name.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub label: Option<Option<String>>,
     /// `null`: until revoked.
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<DateTime<Utc>>)]
@@ -76,6 +84,8 @@ pub struct ShareLink {
     pub id: Uuid,
     /// The item's name.
     pub name: String,
+    /// What the member calls the link; visitors don't see it.
+    pub label: Option<String>,
     /// Where the item is now, when the member sees it.
     pub path: Option<String>,
     pub folder: bool,
@@ -112,6 +122,7 @@ struct Row {
     item_kind: String,
     item_id: Uuid,
     name: String,
+    label: Option<String>,
     token_hash: Vec<u8>,
     token_sealed: Vec<u8>,
     expires_at: Option<DateTime<Utc>>,
@@ -126,7 +137,7 @@ struct Row {
     created_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "id, household_id, created_by, item_kind, item_id, name, token_hash, \
+const COLUMNS: &str = "id, household_id, created_by, item_kind, item_id, name, label, token_hash, \
      token_sealed, expires_at, password_hash, allow_download, allow_uploads, strip_location, status, \
      revoked_at, views, last_viewed_at, created_at";
 
@@ -186,6 +197,17 @@ fn check_expiry(at: Option<DateTime<Utc>>) -> Result<()> {
     Ok(())
 }
 
+/// A link's name, `None` when it is empty.
+fn clean_label(label: Option<&str>) -> Result<Option<String>> {
+    let label = label.map(str::trim).filter(|l| !l.is_empty());
+    if label.is_some_and(|l| l.chars().count() > MAX_LABEL) {
+        return Err(Error::validation(format!(
+            "Use at most {MAX_LABEL} characters for the link's name."
+        )));
+    }
+    Ok(label.map(String::from))
+}
+
 /// The hash of a password, `None` when it is empty.
 fn password_hash(password: Option<&str>) -> Result<Option<String>> {
     let password = password.map(str::trim).filter(|p| !p.is_empty());
@@ -235,6 +257,7 @@ pub async fn create(
     let strip_location = input.strip_location.unwrap_or(false);
     check_album_options(db, &viewer, kind, item, allow_uploads, strip_location).await?;
     check_expiry(input.expires_at)?;
+    let label = clean_label(input.label.as_deref())?;
     let password = password_hash(input.password.as_deref())?;
     let status = if spaces::needs_approval(db, ctx.household_id, ctx.user_id).await? {
         "pending"
@@ -246,8 +269,8 @@ pub async fn create(
     sqlx::query(
         "INSERT INTO file_shares (id, household_id, created_by, item_kind, item_id, name,
             token_hash, token_sealed, expires_at, password_hash, allow_download, status,
-            allow_uploads, strip_location)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+            allow_uploads, strip_location, label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(id)
     .bind(ctx.household_id)
@@ -263,6 +286,7 @@ pub async fn create(
     .bind(status)
     .bind(allow_uploads)
     .bind(strip_location)
+    .bind(label)
     .execute(db)
     .await?;
     one(db, key, ctx, public_url, id).await
@@ -313,6 +337,10 @@ pub async fn update(
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("link"))?;
+    let label = match &input.label {
+        Some(l) => clean_label(l.as_deref())?,
+        None => old.label.clone(),
+    };
     let expires_at = match input.expires_at {
         Some(at) => {
             check_expiry(at)?;
@@ -355,7 +383,7 @@ pub async fn update(
         && spaces::needs_approval(db, ctx.household_id, ctx.user_id).await?;
     sqlx::query(
         "UPDATE file_shares SET expires_at = $2, password_hash = $3, allow_download = $4,
-                allow_uploads = $5, strip_location = $6,
+                allow_uploads = $5, strip_location = $6, label = $8,
                 status = CASE WHEN $7 THEN 'pending' ELSE status END
          WHERE id = $1",
     )
@@ -366,6 +394,7 @@ pub async fn update(
     .bind(allow_uploads)
     .bind(strip_location)
     .bind(asks)
+    .bind(label)
     .execute(db)
     .await?;
     one(db, key, ctx, public_url, id).await
@@ -484,6 +513,7 @@ async fn links(
                 .as_ref()
                 .and_then(|t| t.path().last().cloned())
                 .unwrap_or(r.name),
+            label: r.label,
             expires_at: r.expires_at,
             has_password: r.password_hash.is_some(),
             allow_download: r.allow_download,
@@ -795,6 +825,7 @@ mod tests {
             item_kind: "file".into(),
             item_id: Uuid::nil(),
             name: "a".into(),
+            label: None,
             token_hash: vec![1, 2, 3],
             token_sealed: vec![],
             expires_at: None,

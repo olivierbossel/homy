@@ -57,7 +57,7 @@ export function LinksSettings() {
           >
             <span className="grid min-w-0 flex-1 gap-0.5">
               <span className="flex items-center gap-2">
-                <span className="truncate font-medium">{l.name}</span>
+                <span className="truncate font-medium">{l.label ?? l.name}</span>
                 <ShareStatus link={l} />
                 {l.has_password && (
                   <Lock
@@ -67,7 +67,9 @@ export function LinksSettings() {
                 )}
               </span>
               <span className="truncate text-xs text-muted-foreground">
-                {l.album_id ? t("shares.album") : (l.path ?? "—")}
+                {l.album_id
+                  ? [t("shares.album"), l.label && l.name].filter(Boolean).join(" · ")
+                  : (l.path ?? (l.label ? l.name : "—"))}
                 {!l.mine && ` · ${t("shares.by", { name: l.created_by_name })}`}
                 {" · "}
                 {l.expires_at

@@ -2144,6 +2144,9 @@ export const fr: Messages = {
     action: "Lien de partage…",
     title: "Partager « {{name}} »",
     hint: "Toute personne ayant le lien voit cet élément, sans compte. Arrêtez le lien quand vous voulez.",
+    label: "Nom du lien",
+    labelHint: "Pour distinguer vos liens. Les visiteurs ne le voient pas.",
+    labelNone: "Aucun",
     expires: "Durée du lien",
     never: "Jusqu'à ce que je l'arrête",
     inDays_one: "{{count}} jour",
@@ -4162,6 +4165,7 @@ export const fr: Messages = {
     eventsEmpty:
       "Pas encore d’événements. {{count}} photos ou plus prises à peu d’intervalle forment un événement.",
     makeAlbum: "Créer un album",
+    albumGone: "Cet album n'existe plus, ou n'est pas partagé avec vous.",
     albumMade: "Album « {{name}} » créé",
     duplicatesEmpty: "Aucun doublon : aucune photo n’en ressemble à une autre.",
     duplicatesHint:
