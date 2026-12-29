@@ -91,6 +91,7 @@ test("share an album with a password, with the keyboard, and browse it as a visi
   await expect(page.getByRole("tab", { name: "In Homy" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "In Homy" }).focus();
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "By link" })).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = shareWindow(page, "Wedding");
   await expect(dialog.getByTestId("link-reach")).toContainText("It shows 3 photos.");
