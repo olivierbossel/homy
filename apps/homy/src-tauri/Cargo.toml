@@ -43,6 +43,13 @@ tauri-plugin-barcode-scanner = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# No debug info, as in server/Cargo.toml.
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -28,6 +28,13 @@ toml_edit = "0.23"
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 
 # Small, as in apps/homy.
+# No debug info, as in server/Cargo.toml.
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -1,7 +1,7 @@
 {
   "main": "main",
   "folder": ".claude/worktrees",
-  "worktrees": 4,
+  "worktrees": 3,
   "places": 2,
   "keepFree": 25,
   "presets": ["pnpm"],

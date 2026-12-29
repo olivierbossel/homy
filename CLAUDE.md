@@ -63,8 +63,13 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   it cleans every checkout (main and worktrees), skipping targets cargo is building; `forklift` empties free
   worktrees below 25 GB, and `forklift clean --all` removes them. A full disk
   stops OrbStack, and with it Postgres for every session.
-- Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
+- Keep the build small: debug builds carry no debug info (`server/Cargo.toml`), and the API's
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
+  Panics and failed tests still name their file and line, backtraces only their functions. When you need
+  the lines of the callers, for one run (it compiles Homy's crates again):
+  `CARGO_PROFILE_DEV_DEBUG=line-tables-only RUST_BACKTRACE=1 pnpm server:related <name>`.
+- `landing` and `full` build without the incremental cache (`checkEnv`, `forklift guide caches`): 2.4 GB less each,
+  for a slower build when a landing changes the server.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
 - Keep screenshots, logs and scratch files in the session scratchpad, not in the repo.
