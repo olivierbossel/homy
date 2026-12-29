@@ -119,6 +119,9 @@ test("browse the household's files in every view, preview them and download a se
   await view(page, "List");
 
   // Esc stops the selecting that Ctrl or Cmd + click started: a click opens again.
+  // Once the menu of the views is gone: until then the key is the menu's.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await pane.focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
