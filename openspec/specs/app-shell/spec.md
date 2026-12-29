@@ -202,11 +202,10 @@ where it is.
 
 ### Requirement: Keyboard shortcuts
 Pressing `g` then a module's letter SHALL open that module (`t` Today, `i` Inbox, `f` Files, `m`
-Money, `d` Documents, `c` Calendar, `o` Contacts, `s` Shopping, `p` Photos, `r` Chores), `g j`
-Jobs, `g l` Shared, `g ,` Settings and `g h` Household settings. `?` SHALL list the shortcuts, including the letters of the
-apps that are on; a page with shortcuts of its own (Files) SHALL show its own list instead.
-Shortcuts SHALL NOT fire while the member types in a field or while a dialog, menu or popover is
-open.
+Money, `d` Documents, `c` Calendar, `o` Contacts, `s` Shopping, `k` Todo, `p` Photos, `r` Chores),
+`g j` Jobs, `g l` Shared, `g ,` Settings and `g h` Household settings. `?` SHALL list the shortcuts
+of the apps that are on. Shortcuts SHALL NOT fire while the member types in a field or while a
+dialog, menu or popover is open.
 
 #### Scenario: Jump to the Inbox
 - **WHEN** a member presses `g` then `i`
@@ -215,6 +214,10 @@ open.
 #### Scenario: Typing is not a shortcut
 - **WHEN** a member types "gi" in a field
 - **THEN** nothing but the field changes
+
+#### Scenario: A page with shortcuts of its own
+- **WHEN** a member presses `?` on Files
+- **THEN** its own list is shown instead
 
 ### Requirement: Context menus from the keyboard
 Shift+F10 or the Menu key SHALL open the context menu of the item that has focus, as a right click

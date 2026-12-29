@@ -9,7 +9,7 @@ each member chooses which spaces their apps show.
 ### Requirement: Personal and Family spaces
 Every item SHALL belong to exactly one space of its household: the Family space (every member),
 one member's personal space, or a shared space of chosen members. Documents, folders, files,
-events, calendars, shopping lists, inbox items, photos, albums, accounts, savings goals, address
+events, calendars, shopping lists, todo lists, inbox items, photos, albums, accounts, savings goals, address
 books, contacts, bills and subscriptions SHALL all follow this rule.
 
 #### Scenario: Existing items keep their visibility

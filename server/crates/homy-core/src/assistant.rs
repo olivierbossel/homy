@@ -1020,11 +1020,11 @@ mod tests {
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
         // overview, list_spaces and share_item, then the apps'.
-        assert_eq!(t.len(), 34);
+        assert_eq!(t.len(), 40);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 3);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 21);
+        assert_eq!(read_only.len(), 23);
         assert!(read_only.iter().all(|t| t.name != "share_item"));
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
