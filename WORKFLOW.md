@@ -23,8 +23,8 @@ worklane give                       # after stopping what you started there
 - Work that must wait: commit it, then `worklane give --keep`. `worklane take` with the same name continues it.
 - Read `pnpm e2e:related --list` when a small change asks for many tests: find the file that asks, and report it or repair
   the choice as a task of its own. Add a test by hand when your change reaches something that the list doesn't show.
-- After landing, start `pnpm e2e:full --due` in the background and go on. If the last one failed (`--status`), repair that
-  before the next feature.
+- After landing, start `worklane full --due` in the background and go on. When the last one failed (`worklane status`),
+  only its repair lands (`worklane land --fix`).
 - Start one test run at a time in a worktree. If a command waits for its turn, let it wait.
 - Never make a test pass by raising its timeout, retrying it or skipping it. Find the cause.
 - Read the result, not only the exit code: a run that reports no passed test tested nothing.

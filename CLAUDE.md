@@ -111,7 +111,7 @@ Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and
   code isn't run again. `worklane land` runs the same on top of `main`, then moves `main`.
 - Without `worklane` (a contributor's computer, CI), the same commands work by themselves.
 - `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
-  `test:full` is `pnpm e2e:full`, which covers both. Details in `e2e/README.md`.
+  `worklane full` runs everything of both on `main`. Details in `e2e/README.md`.
 - While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
   whose other features compile the outside libraries again.
 - Server changes: finish the batch of edits, then run `pnpm server:check` once, rather than lint, `gen:api`
@@ -139,8 +139,8 @@ Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and
   - `**TASK COMPLETED**`: always the last line, for any task, in a worktree or not. Everything the user
     asked for is done, tested if it needs to be, committed and merged if it changed files, and nothing
     is lost if the session is cleared. Never write it while something is left, waiting or failing, or
-    while a question to the user is open: say what is left instead. The daily `pnpm e2e:full --due`
-    doesn't hold it back: the next session reads its result with `pnpm e2e:full --status`.
+    while a question to the user is open: say what is left instead. The daily `worklane full --due`
+    doesn't hold it back: the next session reads its result with `worklane status`.
 
 ## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in

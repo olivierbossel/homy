@@ -17,7 +17,8 @@
     },
     "unit": {
       "run": "pnpm test",
-      "inputs": ["."]
+      "inputs": ["."],
+      "after": ["typecheck"]
     },
     "server": {
       "run": "pnpm server:check",
@@ -26,7 +27,16 @@
     "browser": {
       "run": "pnpm e2e:related",
       "queued": true
+    },
+    "server-all": {
+      "run": "HOMY_HEAVY_LAST=1 pnpm server:related --all",
+      "queued": true
+    },
+    "browser-all": {
+      "run": "HOMY_HEAVY_LAST=1 E2E_WORKERS=2 pnpm e2e:related --all",
+      "queued": true
     }
   },
-  "check": ["lint", "typecheck", "unit", "server", "browser"]
+  "check": ["lint", "typecheck", "unit", "server", "browser"],
+  "full": ["lint", "typecheck", "unit", "server-all", "browser-all"]
 }
