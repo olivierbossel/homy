@@ -77,6 +77,8 @@ export function ShareBooksDialog({
   const [password, setPassword] = useState("");
   const [download, setDownload] = useState(true);
   const [notes, setNotes] = useState(false);
+  // Visitors only look, unless the member says otherwise each time.
+  const [edit, setEdit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<string | null>(null);
 
@@ -87,6 +89,7 @@ export function ShareBooksDialog({
     setPassword("");
     setDownload(true);
     setNotes(false);
+    setEdit(false);
     setMade(null);
   }, [initial]);
 
@@ -106,6 +109,7 @@ export function ShareBooksDialog({
         password: password.trim() || null,
         allow_download: download,
         include_notes: notes,
+        allow_edit: edit && editable,
       });
       setMade(link.id);
       setPassword("");
@@ -116,6 +120,7 @@ export function ShareBooksDialog({
       setBusy(false);
     }
   };
+  const editable = books.some((b) => picked.includes(b.id) && !b.read_only);
   const live = (links.data ?? []).filter((l) => l.status !== "revoked");
 
   return (
@@ -192,6 +197,23 @@ export function ShareBooksDialog({
             </Label>
             <Switch id={`${ids}-notes`} checked={notes} onCheckedChange={setNotes} />
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="grid gap-1">
+              <Label variant="choice" htmlFor={`${ids}-edit`}>
+                {t("contacts.links.edit")}
+              </Label>
+              <p id={`${ids}-edit-hint`} className="text-xs text-muted-foreground">
+                {t("contacts.links.editHint")}
+              </p>
+            </div>
+            <Switch
+              id={`${ids}-edit`}
+              aria-describedby={`${ids}-edit-hint`}
+              checked={edit && editable}
+              disabled={!editable}
+              onCheckedChange={setEdit}
+            />
+          </div>
           {live.length > 0 && (
             <section aria-labelledby={`${ids}-links`} className="grid gap-2">
               <h3 id={`${ids}-links`} className="text-sm font-medium">
@@ -260,6 +282,7 @@ function LinkRows({ links, made }: { links: ContactShareLink[]; made?: string | 
                 t("shares.views", { count: l.views }),
                 !l.allow_download && t("shares.viewOnly"),
                 l.include_notes && t("contacts.links.withNotes"),
+                l.allow_edit && t("contacts.links.canEdit"),
               ]
                 .filter(Boolean)
                 .join(" · ")}

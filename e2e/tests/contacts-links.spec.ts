@@ -128,3 +128,103 @@ test("a child's link to address books waits until a guardian approves it", async
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "Léa Morel" })).toBeVisible();
 });
+
+test("visitors add, change and delete contacts only when the link lets them", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const { owner } = await household([]);
+  const school = await book(owner, "School", "family");
+  await contact(owner, school, {
+    given_name: "Léa",
+    family_name: "Morel",
+    notes: "Owes us a cake",
+    tags: ["parents"],
+  });
+  await contact(owner, school, { given_name: "Paul", family_name: "Favre" });
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  const dialog = page.getByRole("dialog", { name: "Share address books" });
+  const make = async () => {
+    await row(page, "School").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Share by link…" }).click();
+  };
+  const option = dialog.getByRole("switch", { name: "Let people add, change and delete" });
+
+  // Off at first: this link only shows.
+  await make();
+  await expect(option).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Create and copy link" }).click();
+  const made = dialog.getByTestId("contact-links").getByRole("listitem");
+  await expect(made).toHaveCount(1);
+  await expect(made.getByText("People can make changes")).toHaveCount(0);
+  // Turned on for the next one, by keyboard.
+  await option.focus();
+  await page.keyboard.press("Space");
+  await expect(option).toBeChecked();
+  await dialog.getByRole("button", { name: "Create and copy link" }).click();
+  await expect(made).toHaveCount(2);
+  await expect(made.getByText("People can make changes")).toHaveCount(1);
+  // The next time the dialog opens, it is off again.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await make();
+  await expect(option).not.toBeChecked();
+
+  const links = (await api("GET", "/api/contact-shares", owner.token)).json as {
+    token: string;
+    allow_edit: boolean;
+  }[];
+  const tokenOf = (edit: boolean) => links.find((l) => l.allow_edit === edit)?.token;
+  const visitor = await (await browser.newContext()).newPage();
+  const list = visitor.getByTestId("shared-contacts");
+
+  // The one that only shows.
+  await visitor.goto(`/c/${tokenOf(false)}`);
+  await list.getByRole("button", { name: "Léa Morel" }).click();
+  const card = visitor.getByRole("dialog", { name: "Léa Morel" });
+  await expect(card.getByRole("link", { name: "Save contact" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(visitor.getByRole("button", { name: "New contact" })).toHaveCount(0);
+
+  // The other one: add, with the keyboard alone.
+  await visitor.goto(`/c/${tokenOf(true)}`);
+  await visitor.getByRole("button", { name: "New contact" }).press("Enter");
+  const form = visitor.getByRole("dialog", { name: "New contact" });
+  await expect(form.getByLabel("First name")).toBeFocused();
+  await visitor.keyboard.type("Nina");
+  await visitor.keyboard.press("Tab");
+  await visitor.keyboard.type("Rey");
+  // Nothing of the household's own.
+  await expect(form.getByLabel("Notes")).toHaveCount(0);
+  await expect(form.getByLabel("Groups")).toHaveCount(0);
+  await visitor.keyboard.press("Enter");
+  await expect(visitor.getByRole("dialog", { name: "Nina Rey" })).toBeVisible();
+  await visitor.keyboard.press("Escape");
+  await expect(list.getByRole("button")).toHaveCount(3);
+
+  // Change, from the contact.
+  await list.getByRole("button", { name: "Léa Morel" }).click();
+  await card.getByRole("button", { name: "Edit" }).click();
+  await card.getByRole("button", { name: "Add phone", exact: false }).click();
+  await card.getByLabel("Phone numbers 1", { exact: true }).fill("+41 79 000 11 22");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("link", { name: "+41 79 000 11 22" })).toBeVisible();
+  await visitor.keyboard.press("Escape");
+
+  // Delete, from the context menu, once asked.
+  await list.getByRole("button", { name: "Paul Favre" }).click({ button: "right" });
+  await visitor.getByRole("menuitem", { name: "Delete" }).click();
+  await visitor
+    .getByRole("dialog", { name: "Delete “Paul Favre”?" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(list.getByRole("button")).toHaveText([/Léa Morel/, /Nina Rey/]);
+
+  // The household has the changes, and kept what the visitor didn't see.
+  const all = (await api("GET", `/api/contacts?address_book_id=${school}`, owner.token)).json;
+  expect(all.map((c: { name: string }) => c.name)).toEqual(["Léa Morel", "Nina Rey"]);
+  expect(all[0]).toMatchObject({ notes: "Owes us a cake", tags: ["parents"] });
+  expect(all[0].phones[0].value).toBe("+41 79 000 11 22");
+});

@@ -2154,6 +2154,66 @@
             "description": ""
           }
         }
+      },
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Add a contact through a link that allows it.",
+        "operationId": "add_contact_link_contact",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedContactInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
       }
     },
     "/api/c/{token}/contacts.vcf": {
@@ -2225,6 +2285,126 @@
         }
       }
     },
+    "/api/c/{token}/contacts/{id}": {
+      "delete": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Delete a contact through a link that allows it.",
+        "operationId": "delete_contact_link_contact",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Change a contact through a link that allows it.",
+        "operationId": "update_contact_link_contact",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedContactInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/c/{token}/contacts/{id}/photo": {
       "get": {
         "tags": [
@@ -2280,6 +2460,128 @@
             "description": ""
           },
           "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Set the photo of a contact through a link that allows it (at most 25 MB).",
+        "operationId": "set_contact_link_photo",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedContact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Remove the photo of a contact through a link that allows it.",
+        "operationId": "delete_contact_link_photo",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedContact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
             "description": ""
           },
           "404": {
@@ -21679,6 +21981,7 @@
           "has_password",
           "allow_download",
           "include_notes",
+          "allow_edit",
           "views",
           "created_at",
           "created_by",
@@ -21696,6 +21999,10 @@
           },
           "allow_download": {
             "type": "boolean"
+          },
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may add, change and delete contacts."
           },
           "created_at": {
             "type": "string",
@@ -28750,6 +29057,13 @@
             ],
             "description": "Visitors may save the contacts as vCard files. Default: yes."
           },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may add, change and delete contacts. Default: no."
+          },
           "expires_at": {
             "type": [
               "string",
@@ -32375,9 +32689,14 @@
         "description": "An address book seen through a link.",
         "required": [
           "id",
-          "name"
+          "name",
+          "can_edit"
         ],
         "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "Visitors may add, change and delete its contacts."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -32395,7 +32714,14 @@
           "address_book_id",
           "kind",
           "name",
+          "prefix",
+          "given_name",
+          "middle_name",
+          "family_name",
+          "suffix",
           "nickname",
+          "phonetic_given",
+          "phonetic_family",
           "organization",
           "department",
           "job_title",
@@ -32442,6 +32768,12 @@
               "$ref": "#/components/schemas/Labeled"
             }
           },
+          "family_name": {
+            "type": "string"
+          },
+          "given_name": {
+            "type": "string"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -32452,6 +32784,9 @@
           "kind": {
             "type": "string",
             "description": "`person` or `organization`."
+          },
+          "middle_name": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -32472,12 +32807,21 @@
               "$ref": "#/components/schemas/Labeled"
             }
           },
+          "phonetic_family": {
+            "type": "string"
+          },
+          "phonetic_given": {
+            "type": "string"
+          },
           "photo_etag": {
             "type": [
               "string",
               "null"
             ],
             "description": "Changes when the photo does; `None` without a photo."
+          },
+          "prefix": {
+            "type": "string"
           },
           "profiles": {
             "type": "array",
@@ -32491,8 +32835,181 @@
               "$ref": "#/components/schemas/Related"
             }
           },
+          "suffix": {
+            "type": "string"
+          },
           "urls": {
             "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          }
+        }
+      },
+      "SharedContactInput": {
+        "type": "object",
+        "description": "What a visitor writes of a contact. A field left out stays as it is; lists replace the whole\nlist, and `birthday: null` clears it.",
+        "properties": {
+          "address_book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The book a new contact goes to: one of the link's. A contact keeps its book afterwards."
+          },
+          "addresses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PostalAddress"
+            }
+          },
+          "birthday": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactDate"
+            }
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emails": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "family_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "given_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "middle_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Built from the other names when empty."
+          },
+          "nickname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Left out by the server unless the link includes notes."
+          },
+          "organization": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phones": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "phonetic_family": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phonetic_given": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profiles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactProfile"
+            }
+          },
+          "related": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Related"
+            }
+          },
+          "suffix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "urls": {
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/Labeled"
             }
@@ -32505,6 +33022,7 @@
         "required": [
           "locked",
           "allow_download",
+          "include_notes",
           "books"
         ],
         "properties": {
@@ -32525,6 +33043,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "include_notes": {
+            "type": "boolean",
+            "description": "Visitors see (and, where they may, write) the contacts' notes."
           },
           "locked": {
             "type": "boolean",

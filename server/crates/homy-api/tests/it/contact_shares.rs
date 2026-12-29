@@ -296,3 +296,179 @@ async fn who_makes_sees_and_stops_links(db: PgPool) {
     ok(&app, "POST", &uri, &mom, Some(yes)).await;
     assert_eq!(visit(&app, &base).await.0, 200);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn visitors_change_contacts_only_where_a_link_lets_them(db: PgPool) {
+    let app = test_app(db.clone());
+    let mom = owner(&app).await;
+    let school = book(&app, &mom, "School", "family").await;
+    let club = book(&app, &mom, "Club", "mine").await;
+    let private = book(&app, &mom, "Private", "mine").await;
+    let secret = contact(
+        &app,
+        &mom,
+        json!({"name": "Doctor", "address_book_id": private}),
+    )
+    .await;
+    let secret = secret["id"].as_str().unwrap();
+    let bea = contact(
+        &app,
+        &mom,
+        json!({"given_name": "Bea", "family_name": "Morel", "address_book_id": school,
+               "notes": "owes us money", "tags": ["parents"], "favorite": true,
+               "related": [{"label": "friend", "name": "Doctor", "contact_id": secret}]}),
+    )
+    .await;
+    let bea = bea["id"].as_str().unwrap();
+    let call = |method: &'static str, uri: String, body: Option<Value>| {
+        let app = app.clone();
+        async move {
+            let r = send(&app, method, &uri, None, body).await;
+            (r.status, r.json)
+        }
+    };
+
+    // Off by default: a link only shows.
+    let both = json!({"address_book_ids": [school, club]});
+    let (_, link) = share(&app, &mom, both).await;
+    assert_eq!(link["allow_edit"], false);
+    let base = format!("/api/c/{}", link["token"].as_str().unwrap());
+    let (_, info) = visit(&app, &base).await;
+    assert_eq!(info["books"][0]["can_edit"], false);
+    let one = format!("{base}/contacts/{bea}");
+    let zed = json!({"name": "Zed"});
+    let r = call("POST", format!("{base}/contacts"), Some(zed.clone())).await;
+    assert_eq!(r.0, 403, "{r:?}");
+    let r = call("PATCH", one.clone(), Some(zed.clone())).await;
+    assert_eq!(r.0, 403, "{r:?}");
+    assert_eq!(call("DELETE", one.clone(), None).await.0, 403);
+    assert_eq!(call("DELETE", format!("{one}/photo"), None).await.0, 403);
+
+    // On: change, without losing what the visitor doesn't see or being able to set it.
+    let body = json!({"address_book_ids": [school, club], "allow_edit": true});
+    let (s, link) = share(&app, &mom, body).await;
+    assert_eq!((s, &link["allow_edit"]), (201, &json!(true)));
+    let base = format!("/api/c/{}", link["token"].as_str().unwrap());
+    let one = format!("{base}/contacts/{bea}");
+    let (_, info) = visit(&app, &base).await;
+    assert_eq!(info["books"][1]["can_edit"], true);
+    let (s, shown) = call(
+        "PATCH",
+        one.clone(),
+        Some(
+            json!({"given_name": "Béa", "phones": [{"label": "mobile", "value": "079"}],
+                    "notes": "hacked", "tags": [], "favorite": false,
+                    "related": [{"label": "friend", "name": "Doctor"},
+                                {"label": "", "name": "Eve", "contact_id": secret}]}),
+        ),
+    )
+    .await;
+    assert_eq!(s, 200, "{shown:?}");
+    assert_eq!(shown["name"], "Béa Morel");
+    assert_eq!(shown["notes"], "");
+    assert!(shown.get("tags").is_none());
+    let real = ok(&app, "GET", &format!("/api/contacts/{bea}"), &mom, None).await;
+    assert_eq!(real["name"], "Béa Morel");
+    assert_eq!(real["phones"][0]["value"], "079");
+    assert_eq!(real["notes"], "owes us money");
+    assert_eq!(real["tags"], json!(["parents"]));
+    assert_eq!(real["favorite"], true);
+    assert_eq!(real["related"][0]["contact_id"], json!(secret));
+    assert_eq!(real["related"][1]["contact_id"], Value::Null);
+
+    // Add, to a book of the link only.
+    let add = format!("{base}/contacts");
+    let (s, new) = call(
+        "POST",
+        add.clone(),
+        Some(json!({"name": "Zed", "address_book_id": club})),
+    )
+    .await;
+    assert_eq!(s, 201, "{new:?}");
+    assert_eq!(new["address_book_id"], json!(club));
+    let other = json!({"name": "Zed", "address_book_id": private});
+    assert_eq!(call("POST", add.clone(), Some(other)).await.0, 404);
+    assert_eq!(call("POST", add.clone(), Some(json!({}))).await.0, 400);
+
+    // Nothing of another book, even by its id; a contact can't leave its book.
+    let out = format!("{base}/contacts/{secret}");
+    assert_eq!(call("PATCH", out.clone(), Some(zed.clone())).await.0, 404);
+    assert_eq!(call("DELETE", out.clone(), None).await.0, 404);
+    assert_eq!(call("DELETE", format!("{out}/photo"), None).await.0, 404);
+    let moved = json!({"name": "Zed", "address_book_id": private});
+    let new = format!("{base}/contacts/{}", new["id"].as_str().unwrap());
+    let (_, kept) = call("PATCH", new.clone(), Some(moved)).await;
+    assert_eq!(kept["address_book_id"], json!(club));
+
+    // Delete.
+    assert_eq!(call("DELETE", new.clone(), None).await.0, 204);
+    assert_eq!(call("DELETE", new, None).await.0, 404);
+    let (_, list) = visit(&app, &add).await;
+    assert_eq!(names(&list), ["Béa Morel"]);
+
+    // A read-only book stays so, and can't be the only one of a link that lets people change it.
+    sqlx::query("UPDATE address_books SET read_only = true WHERE id = $1::uuid")
+        .bind(&school)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(call("DELETE", one.clone(), None).await.0, 403);
+    let (_, info) = visit(&app, &base).await;
+    assert_eq!(info["books"][0]["can_edit"], false);
+    assert_eq!(info["books"][1]["can_edit"], true);
+    let body = json!({"address_book_ids": [school], "allow_edit": true});
+    assert_eq!(share(&app, &mom, body).await.0, 400);
+    sqlx::query("UPDATE address_books SET read_only = false")
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // A stopped link changes nothing any more.
+    let uri = format!("/api/contact-shares/{}", link["id"].as_str().unwrap());
+    ok(&app, "DELETE", &uri, &mom, None).await;
+    assert_eq!(call("DELETE", one, None).await.0, 404);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_password_and_the_creators_rights_guard_changes(db: PgPool) {
+    let app = test_app(db.clone());
+    let mom = owner(&app).await;
+    let (ana, ana_id) = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let people = json!({"name": "Parents", "members": [{"user_id": ana_id, "role": "edit"}]});
+    let space = ok(&app, "POST", "/api/spaces", &mom, Some(people)).await;
+    let school = book(&app, &mom, "School", space["id"].as_str().unwrap()).await;
+    let (s, link) = share(
+        &app,
+        &ana,
+        json!({"address_book_ids": [school], "allow_edit": true, "include_notes": true,
+               "password": "cake4all"}),
+    )
+    .await;
+    assert_eq!(s, 201, "{link:?}");
+    let base = format!("/api/c/{}", link["token"].as_str().unwrap());
+    let zed = json!({"name": "Zed", "notes": "Room 12"});
+    let uri = format!("{base}/contacts");
+    let r = send(&app, "POST", &uri, None, Some(zed.clone())).await;
+    assert_eq!(r.status, 401);
+    let pw = json!({"password": "cake4all"});
+    let r = send(&app, "POST", &format!("{base}/unlock"), None, Some(pw)).await;
+    let grant = r.json["grant"].as_str().unwrap().to_string();
+    let uri = format!("{uri}?grant={grant}");
+    let r = send(&app, "POST", &uri, None, Some(zed.clone())).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    // Notes go with the link that includes them.
+    assert_eq!(r.json["notes"], "Room 12");
+
+    // The creator can only read the space now: so can the visitors.
+    sqlx::query(
+        "UPDATE space_members m SET role = 'read' FROM users u
+         WHERE u.id = m.user_id AND u.email = 'ana@example.com'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let (_, info) = visit(&app, &format!("{base}?grant={grant}")).await;
+    assert_eq!(info["books"][0]["can_edit"], false, "{info:?}");
+    let r = send(&app, "POST", &uri, None, Some(zed)).await;
+    assert_eq!(r.status, 403);
+}

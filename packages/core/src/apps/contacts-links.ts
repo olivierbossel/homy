@@ -10,6 +10,7 @@ export type ContactShareLink = Schemas["ContactShareLink"];
 export type NewContactShare = Schemas["NewContactShare"];
 export type SharedContactsInfo = Schemas["SharedContactsInfo"];
 export type SharedContact = Schemas["SharedContact"];
+export type SharedContactInput = Schemas["SharedContactInput"];
 
 /** The member's links to address books (a manager's: the whole household's with `all`). */
 export function useContactShares(all = false, enabled = true) {
@@ -69,7 +70,7 @@ export function contactShareUrl(
 export function sharedContactsUrl(
   base: string,
   token: string,
-  what: "" | "unlock" | "contacts" | "contacts.vcf" | `contacts/${string}/photo` = "",
+  what: "" | "unlock" | "contacts" | "contacts.vcf" | `contacts/${string}` = "",
   query: { grant?: string | null; contact?: string; book?: string; v?: string } = {},
 ): string {
   const q = new URLSearchParams();
@@ -109,6 +110,37 @@ export function useSharedContactsUnlock(token: string) {
         body: JSON.stringify({ password }),
       })
     ).grant;
+}
+
+/** Add, change and delete the contacts of a link that allows it. */
+export function useSharedContactsOps(token: string, grant: string | null) {
+  const base = useShareBase();
+  const qc = useQueryClient();
+  const call = async <T>(what: `contacts/${string}` | "contacts", init: RequestInit) => {
+    try {
+      return await visit<T>(sharedContactsUrl(base, token, what, { grant }), init);
+    } finally {
+      // Also after a refusal: the link may have changed since it was opened.
+      await qc.invalidateQueries({ queryKey: ["shared-contacts", token] });
+    }
+  };
+  const json = (method: string, body: SharedContactInput): RequestInit => ({
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return {
+    add: (body: SharedContactInput) => call<SharedContact>("contacts", json("POST", body)),
+    change: (id: string, body: SharedContactInput) =>
+      call<SharedContact>(`contacts/${id}`, json("PATCH", body)),
+    remove: (id: string) => call<null>(`contacts/${id}`, { method: "DELETE" }),
+    setPhoto: (id: string, file: Blob) => {
+      const form = new FormData();
+      form.append("file", file, "photo");
+      return call<SharedContact>(`contacts/${id}/photo`, { method: "PUT", body: form });
+    },
+    removePhoto: (id: string) => call<SharedContact>(`contacts/${id}/photo`, { method: "DELETE" }),
+  };
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

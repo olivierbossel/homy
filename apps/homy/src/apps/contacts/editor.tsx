@@ -9,7 +9,7 @@ import {
   type PostalAddress,
   PROFILE_SERVICES,
   type Related,
-  useAddressBooks,
+  type SharedContact,
   useContacts,
   useCreateContact,
   useDefaultSpace,
@@ -64,7 +64,7 @@ export function useLabelText() {
 const PREFIX = /^(dr|dre|prof|me|mme|mr|mrs|ms|m)\.?$/i;
 
 /** Names for the form: a contact saved with a display name only is split into parts. */
-function nameParts(c: Contact | undefined) {
+function nameParts(c: Editable | undefined) {
   const p = {
     prefix: c?.prefix ?? "",
     given_name: c?.given_name ?? "",
@@ -81,7 +81,11 @@ function nameParts(c: Contact | undefined) {
   return p;
 }
 
-type Form = Omit<NewContact, "address_book_id" | "space"> & {
+/** What the form edits: a member's contact, or a visitor's, which has less. */
+type Editable = Omit<SharedContact, "address_book_id"> &
+  Partial<Pick<Contact, "tags" | "favorite" | "user_id">>;
+
+export type Form = Omit<NewContact, "address_book_id" | "space"> & {
   kind: string;
   emails: Labeled[];
   phones: Labeled[];
@@ -93,7 +97,7 @@ type Form = Omit<NewContact, "address_book_id" | "space"> & {
   tags: string[];
 };
 
-function initial(c: Contact | undefined): Form {
+function initial(c: Editable | undefined): Form {
   return {
     kind: c?.kind ?? "person",
     name: c?.kind === "organization" ? c.name : "",
@@ -119,6 +123,9 @@ function initial(c: Contact | undefined): Form {
   };
 }
 
+type SetField = <K extends keyof Form>(k: K, v: Form[K]) => void;
+
+/** A member's contact: its book, and what the household keeps about it. */
 export function ContactForm({
   contact,
   bookId,
@@ -136,28 +143,10 @@ export function ContactForm({
   const del = useDeleteContact();
   const setPhoto = useSetContactPhoto();
   const delPhoto = useDeleteContactPhoto();
-  const books = useAddressBooks().data;
   const writable = useWritableBooks();
   const own = useOwnership();
-  const members = useMembers().data ?? [];
-  const [confirm, setConfirm] = useState(false);
-  const [f, setF] = useState<Form>(() => initial(contact));
-  const [more, setMore] = useState(
-    () => !!(contact?.prefix || contact?.middle_name || contact?.suffix || contact?.nickname),
-  );
   const [book, setBook] = useState("");
-  const [photo, setPhotoFile] = useState<File | null>(null);
-  const [dropPhoto, setDropPhoto] = useState(false);
-  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : undefined), [photo]);
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
-  const fileRef = useRef<HTMLInputElement>(null);
   const space = useDefaultSpace();
-  const onError = (e: unknown) => toast.error(errorMessage(e, t));
 
   // New contacts go to the book shown alone, else the default book of the space new items go to.
   useEffect(() => {
@@ -168,16 +157,149 @@ export function ContactForm({
       writable[0];
     if (pick) setBook(pick.id);
   }, [contact, book, bookId, writable, own, space]);
-  const bookOf = books?.find((b) => b.id === (contact?.address_book_id ?? book));
+
+  return (
+    <ContactFields
+      contact={contact}
+      photoId={contact?.id}
+      beside={(f, set) =>
+        !contact ? (
+          <BookPicker value={book} onChange={setBook} />
+        ) : (
+          <div className="flex items-end gap-2 pb-3">
+            <Checkbox
+              id={`${ids}-fav`}
+              checked={!!f.favorite}
+              onCheckedChange={(c) => set("favorite", c === true)}
+            />
+            <Label variant="choice" htmlFor={`${ids}-fav`}>
+              {t("contacts.favorite")}
+            </Label>
+          </div>
+        )
+      }
+      household={(f, set) => (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MemberField
+            value={f.user_id ?? null}
+            onChange={(v) => set("user_id", v)}
+            contact={contact}
+            bookId={contact?.address_book_id ?? book}
+          />
+          <TagsField value={f.tags} onChange={(v) => set("tags", v)} />
+        </div>
+      )}
+      onSave={async (body, photo) => {
+        let saved = contact
+          ? await update.mutateAsync({ id: contact.id, ...body })
+          : await create.mutateAsync({ ...body, address_book_id: book || null });
+        if (photo === "remove") {
+          if (saved.photo_etag) saved = await delPhoto.mutateAsync(saved.id);
+        } else if (photo) saved = await setPhoto.mutateAsync({ id: saved.id, file: photo });
+        onDone(saved);
+      }}
+      onDelete={async () => {
+        if (contact) await del.mutateAsync(contact.id);
+        onDone(null);
+      }}
+      onCancel={() => onDone(contact ?? null)}
+    />
+  );
+}
+
+/** The household member a contact is. */
+function MemberField({
+  value,
+  onChange,
+  contact,
+  bookId,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  contact: Contact | undefined;
+  bookId: string;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const members = useMembers().data ?? [];
   // Members already linked to another contact of this book.
   const taken = new Set(
-    (useContacts({ bookId: bookOf?.id }).data ?? [])
+    (useContacts({ bookId: bookId || undefined }).data ?? [])
       .filter((c) => c.user_id && c.id !== contact?.id)
       .map((c) => c.user_id),
   );
+  return (
+    <div className="grid content-start gap-2">
+      <Label htmlFor={id}>{t("contacts.member.label")}</Label>
+      <Select value={value ?? "none"} onValueChange={(v) => onChange(v === "none" ? null : v)}>
+        <SelectTrigger id={id} className="w-full min-w-0">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{t("contacts.member.none")}</SelectItem>
+          {members.map((m) => (
+            <SelectItem
+              key={m.user_id}
+              value={m.user_id}
+              disabled={taken.has(m.user_id) && m.user_id !== value}
+            >
+              {m.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">{t("contacts.member.hint")}</p>
+    </div>
+  );
+}
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
-  const busy = create.isPending || update.isPending || setPhoto.isPending;
+/** The fields of a contact, for a member or a visitor: what is saved, and how, is the caller's. */
+export function ContactFields({
+  contact,
+  photoId,
+  photoUrl,
+  notes = true,
+  beside,
+  household,
+  onSave,
+  onDelete,
+  onCancel,
+}: {
+  contact: Editable | undefined;
+  /** The contact whose photo a member sees. */
+  photoId?: string;
+  /** The photo of a visitor's contact. */
+  photoUrl?: string;
+  /** Without them, the contact's notes stay as they are and the form doesn't say so. */
+  notes?: boolean;
+  /** Next to the kind: the book of a new contact, for instance. */
+  beside?: (f: Form, set: SetField) => ReactNode;
+  /** What only the household sees. */
+  household?: (f: Form, set: SetField) => ReactNode;
+  /** `photo`: a new one, or that the current one goes. What it throws is shown. */
+  onSave: (body: Form, photo: File | "remove" | null) => Promise<void>;
+  onDelete: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState<Form>(() => initial(contact));
+  const [more, setMore] = useState(
+    () => !!(contact?.prefix || contact?.middle_name || contact?.suffix || contact?.nickname),
+  );
+  const [photo, setPhotoFile] = useState<File | null>(null);
+  const [dropPhoto, setDropPhoto] = useState(false);
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : undefined), [photo]);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
+  const fileRef = useRef<HTMLInputElement>(null);
+  const set: SetField = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   const submit = async () => {
     const person = f.kind === "person";
@@ -202,15 +324,13 @@ export function ContactForm({
       related: f.related.filter((x) => x.name.trim()),
       birthday: f.birthday || null,
     };
+    setBusy(true);
     try {
-      let saved = contact
-        ? await update.mutateAsync({ id: contact.id, ...body })
-        : await create.mutateAsync({ ...body, address_book_id: book || null });
-      if (photo) saved = await setPhoto.mutateAsync({ id: saved.id, file: photo });
-      else if (dropPhoto && saved.photo_etag) saved = await delPhoto.mutateAsync(saved.id);
-      onDone(saved);
+      await onSave(body, photo ?? (dropPhoto ? "remove" : null));
     } catch (e) {
-      onError(e);
+      toast.error(errorMessage(e, t));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -246,7 +366,7 @@ export function ContactForm({
           <div className="flex items-center gap-4">
             <Avatar
               c={{
-                id: contact?.id,
+                id: photoId,
                 name:
                   f.kind === "person"
                     ? [f.given_name, f.family_name].filter(Boolean).join(" ") || "?"
@@ -255,7 +375,7 @@ export function ContactForm({
                 photo_etag: dropPhoto ? null : contact?.photo_etag,
               }}
               size="xl"
-              preview={preview}
+              preview={preview ?? (dropPhoto ? undefined : photoUrl)}
             />
             <div className="flex flex-wrap gap-2">
               <input
@@ -314,20 +434,7 @@ export function ContactForm({
                 </SelectContent>
               </Select>
             </div>
-            {!contact ? (
-              <BookPicker value={book} onChange={setBook} />
-            ) : (
-              <div className="flex items-end gap-2 pb-3">
-                <Checkbox
-                  id={`${ids}-fav`}
-                  checked={!!f.favorite}
-                  onCheckedChange={(c) => set("favorite", c === true)}
-                />
-                <Label variant="choice" htmlFor={`${ids}-fav`}>
-                  {t("contacts.favorite")}
-                </Label>
-              </div>
-            )}
+            {beside?.(f, set)}
 
             {f.kind === "person" ? (
               <>
@@ -394,43 +501,19 @@ export function ContactForm({
           <DateRows items={f.dates} onChange={(v) => set("dates", v)} />
           <RelatedRows items={f.related} onChange={(v) => set("related", v)} />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid content-start gap-2">
-              <Label htmlFor={`${ids}-member`}>{t("contacts.member.label")}</Label>
-              <Select
-                value={f.user_id ?? "none"}
-                onValueChange={(v) => set("user_id", v === "none" ? null : v)}
-              >
-                <SelectTrigger id={`${ids}-member`} className="w-full min-w-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{t("contacts.member.none")}</SelectItem>
-                  {members.map((m) => (
-                    <SelectItem
-                      key={m.user_id}
-                      value={m.user_id}
-                      disabled={taken.has(m.user_id) && m.user_id !== f.user_id}
-                    >
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">{t("contacts.member.hint")}</p>
-            </div>
-            <TagsField value={f.tags} onChange={(v) => set("tags", v)} />
-          </div>
+          {household?.(f, set)}
 
-          <div className="grid content-start gap-2">
-            <Label htmlFor={`${ids}-notes`}>{t("contacts.notes")}</Label>
-            <Textarea
-              id={`${ids}-notes`}
-              value={f.notes ?? ""}
-              onChange={(e) => set("notes", e.target.value)}
-              className="min-h-20 rounded-xl"
-            />
-          </div>
+          {notes && (
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-notes`}>{t("contacts.notes")}</Label>
+              <Textarea
+                id={`${ids}-notes`}
+                value={f.notes ?? ""}
+                onChange={(e) => set("notes", e.target.value)}
+                className="min-h-20 rounded-xl"
+              />
+            </div>
+          )}
         </form>
       </DialogBody>
       <DialogActions>
@@ -445,12 +528,7 @@ export function ContactForm({
             <span className="max-sm:sr-only">{t("contacts.delete")}</span>
           </Button>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 rounded-full px-5"
-          onClick={() => onDone(contact ?? null)}
-        >
+        <Button type="button" variant="ghost" className="h-11 rounded-full px-5" onClick={onCancel}>
           {t("contacts.cancel")}
         </Button>
         <Button
@@ -464,36 +542,58 @@ export function ContactForm({
         </Button>
       </DialogActions>
 
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("contacts.deleteConfirm", { name: contact?.name ?? "" })}</DialogTitle>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
-              {t("contacts.cancel")}
-            </Button>
-            <Button
-              variant="destructive"
-              className="rounded-full"
-              disabled={del.isPending}
-              onClick={() =>
-                contact &&
-                del.mutate(contact.id, {
-                  onSuccess: () => {
-                    setConfirm(false);
-                    onDone(null);
-                  },
-                  onError,
-                })
-              }
-            >
-              {t("contacts.delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteContact
+        name={confirm ? (contact?.name ?? "") : null}
+        onClose={() => setConfirm(false)}
+        onDelete={onDelete}
+      />
     </>
+  );
+}
+
+/** Asks before a contact is deleted; open while there is a `name`. */
+export function ConfirmDeleteContact({
+  name,
+  onClose,
+  onDelete,
+}: {
+  name: string | null;
+  onClose: () => void;
+  onDelete: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={name !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("contacts.deleteConfirm", { name: name ?? "" })}</DialogTitle>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>
+            {t("contacts.cancel")}
+          </Button>
+          <Button
+            variant="destructive"
+            className="rounded-full"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onDelete();
+                onClose();
+              } catch (e) {
+                toast.error(errorMessage(e, t));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t("contacts.delete")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

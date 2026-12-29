@@ -181,12 +181,20 @@ test("a visitor's link to contacts is comfortable @mobile", async ({ browser }) 
   const books = await api("GET", "/api/contact-books", owner.token);
   const share = await api("POST", "/api/contact-shares", owner.token, {
     address_book_ids: books.json.map((b: { id: string }) => b.id),
+    allow_edit: true,
   });
   expect(share.status, JSON.stringify(share.json)).toBe(201);
   const page = await (await browser.newContext()).newPage();
   await page.goto(`/c/${share.json.token}`);
   const list = page.getByTestId("shared-contacts");
   await expect(list.getByRole("button").first()).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+  await list.getByRole("button").first().click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Edit" })).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Save" })).toBeVisible();
   expect(await smallControls(page)).toEqual([]);
   expect(await sideways(page)).toBe(0);
 });

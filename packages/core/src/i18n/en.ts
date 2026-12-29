@@ -3781,6 +3781,12 @@ export const en = {
       pick: "Pick at least one address book.",
       existing: "Your links to address books",
       withNotes: "With notes",
+      edit: "Let people add, change and delete contacts",
+      editHint:
+        "Anyone with the link can then change these address books, and deleted contacts don't come back. A password makes it safer.",
+      open: "Open",
+      canEdit: "People can make changes",
+      deleted: "Contact deleted",
       count_one: "{{count}} contact",
       count_other: "{{count}} contacts",
       save: "Save contact",

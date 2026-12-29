@@ -3862,6 +3862,12 @@ export const fr: Messages = {
       pick: "Choisissez au moins un carnet.",
       existing: "Vos liens vers des carnets",
       withNotes: "Avec les notes",
+      edit: "Permettre d’ajouter, de modifier et de supprimer des contacts",
+      editHint:
+        "Toute personne ayant le lien peut alors modifier ces carnets, et un contact supprimé ne revient pas. Un mot de passe est plus sûr.",
+      open: "Ouvrir",
+      canEdit: "Modifications permises",
+      deleted: "Contact supprimé",
       count_one: "{{count}} contact",
       count_other: "{{count}} contacts",
       save: "Enregistrer le contact",

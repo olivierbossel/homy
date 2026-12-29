@@ -8,13 +8,16 @@ import {
   useShareBase,
   useSharedContacts,
   useSharedContactsInfo,
+  useSharedContactsOps,
   useSharedContactsUnlock,
 } from "@homy/core";
 import { useParams } from "@tanstack/react-router";
-import { Download, Link2Off, Lock, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Download, Link2Off, Lock, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { AuthLayout, FieldError } from "@/components/auth-layout";
+import { ItemMenu } from "@/components/item-menu";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,10 +42,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { Avatar } from "./avatar";
 import { ContactDetails, contactSubtitle } from "./card";
+import { ConfirmDeleteContact, ContactFields } from "./editor";
 
 /**
  * What a link to address books shows to anyone holding it, without an account: its contacts, to
- * search, read and (when the link allows it) save. A link with a password asks for it first.
+ * search, read and (when the link allows it) save, add, change and delete. A link with a password asks for it first.
  */
 export function SharedContactsPage() {
   const { t } = useTranslation();
@@ -143,7 +147,16 @@ function SharedList({
   const list = useSharedContacts(token, grant);
   const [q, setQ] = useState("");
   const [book, setBook] = useState<string | null>(null);
-  const [open, setOpen] = useState<SharedContact | null>(null);
+  const ops = useSharedContactsOps(token, grant);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // A contact's id, or "new".
+  const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<SharedContact | null>(null);
+  const editable = info.books.filter((b) => b.can_edit);
+  const canEdit = (c: SharedContact) => editable.some((b) => b.id === c.address_book_id);
+  const byId = (id: string | null) => list.data?.find((c) => c.id === id);
+  const open = byId(openId);
+  const edited = byId(editing);
   const found = useMemo(() => findSharedContacts(list.data ?? [], q, book), [list.data, q, book]);
   const letters = useMemo(() => {
     const map = new Map<string, SharedContact[]>();
@@ -175,20 +188,28 @@ function SharedList({
               </p>
             )}
           </div>
-          {info.allow_download && !!list.data?.length && (
-            <Button asChild>
-              <a
-                href={sharedContactsUrl(base, token, "contacts.vcf", {
-                  grant,
-                  book: book ?? undefined,
-                })}
-                title={t("contacts.links.saveHint")}
-              >
-                <Download />
-                {t("contacts.links.saveAll")}
-              </a>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {info.allow_download && !!list.data?.length && (
+              <Button asChild variant={editable.length > 0 ? "outline" : "default"}>
+                <a
+                  href={sharedContactsUrl(base, token, "contacts.vcf", {
+                    grant,
+                    book: book ?? undefined,
+                  })}
+                  title={t("contacts.links.saveHint")}
+                >
+                  <Download />
+                  {t("contacts.links.saveAll")}
+                </a>
+              </Button>
+            )}
+            {editable.length > 0 && (
+              <Button onClick={() => setEditing("new")}>
+                <Plus />
+                {t("contacts.new")}
+              </Button>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 basis-56">
@@ -239,21 +260,43 @@ function SharedList({
                 <ul className="grid">
                   {cs.map((c) => (
                     <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => setOpen(c)}
-                        className="flex w-full min-w-0 items-center gap-3 rounded-row px-3 py-2.5 text-left transition hover:bg-accent"
+                      <ItemMenu
+                        actions={[
+                          {
+                            label: t("contacts.links.open"),
+                            icon: UserRound,
+                            onSelect: () => setOpenId(c.id),
+                          },
+                          canEdit(c) && {
+                            label: t("contacts.edit"),
+                            icon: Pencil,
+                            onSelect: () => setEditing(c.id),
+                          },
+                          canEdit(c) && {
+                            label: t("contacts.delete"),
+                            icon: Trash2,
+                            destructive: true,
+                            separated: true,
+                            onSelect: () => setDeleting(c),
+                          },
+                        ]}
                       >
-                        <Avatar c={{ name: c.name, kind: c.kind }} preview={photo(c)} />
-                        <span className="grid min-w-0 flex-1">
-                          <span className="truncate font-medium">{c.name}</span>
-                          <span className="truncate text-sm text-muted-foreground">
-                            {[c.job_title, c.organization].filter(Boolean).join(" · ") ||
-                              c.phones[0]?.value ||
-                              c.emails[0]?.value}
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(c.id)}
+                          className="flex w-full min-w-0 items-center gap-3 rounded-row px-3 py-2.5 text-left transition hover:bg-accent"
+                        >
+                          <Avatar c={{ name: c.name, kind: c.kind }} preview={photo(c)} />
+                          <span className="grid min-w-0 flex-1">
+                            <span className="truncate font-medium">{c.name}</span>
+                            <span className="truncate text-sm text-muted-foreground">
+                              {[c.job_title, c.organization].filter(Boolean).join(" · ") ||
+                                c.phones[0]?.value ||
+                                c.emails[0]?.value}
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+                      </ItemMenu>
                     </li>
                   ))}
                 </ul>
@@ -269,7 +312,7 @@ function SharedList({
           })}
         </p>
       )}
-      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+      <Dialog open={!!open && !editing} onOpenChange={(o) => !o && setOpenId(null)}>
         {open && (
           <DialogContent size="lg">
             <DialogHeader>
@@ -289,24 +332,152 @@ function SharedList({
             <DialogBody>
               <ContactDetails c={open} />
             </DialogBody>
-            {info.allow_download && (
+            {(info.allow_download || canEdit(open)) && (
               <DialogFooter>
-                <Button asChild>
-                  <a
-                    href={sharedContactsUrl(base, token, "contacts.vcf", {
-                      grant,
-                      contact: open.id,
-                    })}
-                  >
-                    <Download />
-                    {t("contacts.links.save")}
-                  </a>
-                </Button>
+                {canEdit(open) && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive sm:mr-auto"
+                      onClick={() => setDeleting(open)}
+                    >
+                      <Trash2 />
+                      {t("contacts.delete")}
+                    </Button>
+                    <Button variant="outline" onClick={() => setEditing(open.id)}>
+                      <Pencil />
+                      {t("contacts.edit")}
+                    </Button>
+                  </>
+                )}
+                {info.allow_download && (
+                  <Button asChild>
+                    <a
+                      href={sharedContactsUrl(base, token, "contacts.vcf", {
+                        grant,
+                        contact: open.id,
+                      })}
+                    >
+                      <Download />
+                      {t("contacts.links.save")}
+                    </a>
+                  </Button>
+                )}
               </DialogFooter>
             )}
           </DialogContent>
         )}
       </Dialog>
+      <Dialog
+        open={editing === "new" || !!edited}
+        onOpenChange={(o) => {
+          if (!o) setEditing(null);
+        }}
+      >
+        {(editing === "new" || edited) && (
+          <DialogContent size="xl">
+            <DialogHeader>
+              <DialogTitle className="pr-8 text-xl leading-tight font-medium">
+                {edited?.name ?? t("contacts.new")}
+              </DialogTitle>
+            </DialogHeader>
+            <VisitorForm
+              key={editing}
+              contact={edited}
+              books={editable}
+              book={book}
+              notes={info.include_notes}
+              photoUrl={edited && photo(edited)}
+              ops={ops}
+              onDone={(id) => {
+                setEditing(null);
+                setOpenId(id);
+              }}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
+      <ConfirmDeleteContact
+        name={deleting?.name ?? null}
+        onClose={() => setDeleting(null)}
+        onDelete={async () => {
+          if (deleting) await ops.remove(deleting.id);
+          setOpenId(null);
+          toast.success(t("contacts.links.deleted"));
+        }}
+      />
     </div>
+  );
+}
+
+/** Add or change a contact, with the fields a visitor sees. */
+function VisitorForm({
+  contact,
+  books,
+  book,
+  notes,
+  photoUrl,
+  ops,
+  onDone,
+}: {
+  contact: SharedContact | undefined;
+  /** Those the visitor may change. */
+  books: SharedContactsInfo["books"];
+  /** The one the list shows alone. */
+  book: string | null;
+  notes: boolean;
+  photoUrl?: string;
+  ops: ReturnType<typeof useSharedContactsOps>;
+  /** With the contact to show, if any. */
+  onDone: (id: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [to, setTo] = useState(() => (books.find((b) => b.id === book) ?? books[0])?.id ?? "");
+  // Added, but its photo was refused: saving again changes it rather than adding it twice.
+  const [added, setAdded] = useState<string | null>(null);
+  return (
+    <ContactFields
+      contact={contact}
+      photoUrl={photoUrl}
+      notes={notes}
+      beside={() =>
+        !contact &&
+        books.length > 1 && (
+          <div className="grid content-start gap-2">
+            <Label htmlFor={id}>{t("contacts.books.book")}</Label>
+            <Select value={to} onValueChange={setTo}>
+              <SelectTrigger id={id} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {books.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )
+      }
+      onSave={async ({ tags, favorite, user_id, ...body }, photo) => {
+        const known = contact?.id ?? added;
+        const saved = known
+          ? await ops.change(known, body)
+          : await ops.add({ ...body, address_book_id: to });
+        setAdded(saved.id);
+        if (photo === "remove") {
+          if (saved.photo_etag) await ops.removePhoto(saved.id);
+        } else if (photo) await ops.setPhoto(saved.id, photo);
+        onDone(saved.id);
+      }}
+      onDelete={async () => {
+        if (contact) await ops.remove(contact.id);
+        toast.success(t("contacts.links.deleted"));
+        onDone(null);
+      }}
+      onCancel={() => onDone(contact?.id ?? null)}
+    />
   );
 }

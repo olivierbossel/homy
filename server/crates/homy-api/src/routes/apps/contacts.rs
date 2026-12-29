@@ -17,7 +17,9 @@ use homy_core::{
         self, Contact, ContactActivity, ContactDuplicates, ContactQuery, ContactTarget,
         MergeContacts, NewContact, UpdateContact, VcardImportResult,
         books::{self, AddressBook, NewAddressBook, UpdateAddressBook},
-        shares::{self, ContactShareLink, NewContactShare, SharedBook, SharedContact},
+        shares::{
+            self, ContactShareLink, NewContactShare, SharedBook, SharedContact, SharedContactInput,
+        },
     },
     households::Role,
 };
@@ -35,8 +37,17 @@ pub fn router() -> OpenApiRouter<AppState> {
             delete_contact_photo
         ))
         .layer(DefaultBodyLimit::disable());
+    // A visitor's photo: what a phone takes, no more.
+    let visitor_photo = OpenApiRouter::new()
+        .routes(routes!(
+            contact_link_photo,
+            set_contact_link_photo,
+            delete_contact_link_photo
+        ))
+        .layer(DefaultBodyLimit::max(VISITOR_PHOTO_BYTES + 64 * 1024));
     OpenApiRouter::new()
         .merge(uploads)
+        .merge(visitor_photo)
         .routes(routes!(list_books, create_book))
         .routes(routes!(update_book, delete_book))
         .routes(routes!(list_contacts, create_contact))
@@ -60,10 +71,16 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(decide_contact_share))
         .routes(routes!(contact_link_info))
         .routes(routes!(contact_link_unlock))
-        .routes(routes!(contact_link_contacts))
-        .routes(routes!(contact_link_photo))
+        .routes(routes!(contact_link_contacts, add_contact_link_contact))
+        .routes(routes!(
+            update_contact_link_contact,
+            delete_contact_link_contact
+        ))
         .routes(routes!(contact_link_vcard))
 }
+
+/// The largest photo a visitor may send.
+const VISITOR_PHOTO_BYTES: usize = 25 * 1024 * 1024;
 
 fn manager(a: &Auth) -> bool {
     a.role >= Role::Admin
@@ -545,6 +562,8 @@ pub struct SharedContactsInfo {
     pub locked: bool,
     /// The contacts can be saved as vCard files.
     pub allow_download: bool,
+    /// Visitors see (and, where they may, write) the contacts' notes.
+    pub include_notes: bool,
     pub expires_at: Option<chrono::DateTime<Utc>>,
     /// Its address books (none while locked).
     pub books: Vec<SharedBook>,
@@ -565,6 +584,7 @@ async fn contact_link_info(
     Ok(Json(SharedContactsInfo {
         locked: o.locked,
         allow_download: o.allow_download,
+        include_notes: o.include_notes,
         expires_at: o.expires_at,
         books: o.books(),
     }))
@@ -592,6 +612,85 @@ async fn contact_link_contacts(
 ) -> Result<Json<Vec<SharedContact>>> {
     let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
     Ok(Json(o.contacts(&s.db).await?))
+}
+
+/// Add a contact through a link that allows it.
+#[utoipa::path(post, path = "/c/{token}/contacts", tag = "share", params(ContactLinkParams),
+    request_body = SharedContactInput,
+    responses((status = 201, body = SharedContact), (status = 400), (status = 401),
+        (status = 403), (status = 404)))]
+async fn add_contact_link_contact(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ContactLinkParams>,
+    Json(input): Json<SharedContactInput>,
+) -> Result<(StatusCode, Json<SharedContact>)> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(o.add(&s.db, input).await?)))
+}
+
+/// Change a contact through a link that allows it.
+#[utoipa::path(patch, path = "/c/{token}/contacts/{id}", tag = "share",
+    params(ContactLinkParams), request_body = SharedContactInput,
+    responses((status = 200, body = SharedContact), (status = 400), (status = 401),
+        (status = 403), (status = 404)))]
+async fn update_contact_link_contact(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<ContactLinkParams>,
+    Json(input): Json<SharedContactInput>,
+) -> Result<Json<SharedContact>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok(Json(o.change(&s.db, id, input).await?))
+}
+
+/// Delete a contact through a link that allows it.
+#[utoipa::path(delete, path = "/c/{token}/contacts/{id}", tag = "share",
+    params(ContactLinkParams),
+    responses((status = 204), (status = 401), (status = 403), (status = 404)))]
+async fn delete_contact_link_contact(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<ContactLinkParams>,
+) -> Result<StatusCode> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    o.remove(&s.db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Set the photo of a contact through a link that allows it (at most 25 MB).
+#[utoipa::path(put, path = "/c/{token}/contacts/{id}/photo", tag = "share",
+    params(ContactLinkParams),
+    request_body(content = PhotoForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = SharedContact), (status = 401), (status = 403),
+        (status = 404)))]
+async fn set_contact_link_photo(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<ContactLinkParams>,
+    form: Multipart,
+) -> Result<Json<SharedContact>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    o.check_contact(&s.db, id).await?;
+    let max = s.config.max_upload_bytes.min(VISITOR_PHOTO_BYTES as _);
+    let up = crate::routes::upload::read(form, max).await?;
+    let mime = up.mime.clone().unwrap_or_default();
+    let photo = Some((up.bytes.to_vec(), mime.as_str()));
+    Ok(Json(o.set_photo(&s.db, id, photo).await?))
+}
+
+/// Remove the photo of a contact through a link that allows it.
+#[utoipa::path(delete, path = "/c/{token}/contacts/{id}/photo", tag = "share",
+    params(ContactLinkParams),
+    responses((status = 200, body = SharedContact), (status = 401), (status = 403),
+        (status = 404)))]
+async fn delete_contact_link_photo(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<ContactLinkParams>,
+) -> Result<Json<SharedContact>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok(Json(o.set_photo(&s.db, id, None).await?))
 }
 
 /// The photo of a contact of a link.
