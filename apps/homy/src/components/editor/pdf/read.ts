@@ -7,9 +7,17 @@ pdfjs.GlobalWorkerOptions.workerSrc = worker;
 // Served from the app itself (`pdfAssets` in vite.config.ts): fonts, and what reads scanned pages.
 const from = (folder: string) => new URL(`/pdfjs/${folder}/`, window.location.href).href;
 
+/** One worker reads every PDF: each new one would load and start the whole reader again. */
+let shared: InstanceType<typeof pdfjs.PDFWorker> | undefined;
+const reader = () => {
+  if (!shared || shared.destroyed) shared = new pdfjs.PDFWorker();
+  return shared;
+};
+
 /** Open a PDF to show it. The bytes are copied: the reader takes them away to its worker. */
 export const readPdf = (bytes: Uint8Array) =>
   pdfjs.getDocument({
+    worker: reader(),
     data: bytes.slice(),
     cMapUrl: from("cmaps"),
     standardFontDataUrl: from("standard_fonts"),
