@@ -34096,9 +34096,6 @@
               "null"
             ]
           },
-          "important": {
-            "type": "boolean"
-          },
           "parent_id": {
             "type": [
               "string",
@@ -34106,6 +34103,16 @@
             ],
             "format": "uuid",
             "description": "Makes it a sub-task of that task."
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoPriority"
+              }
+            ]
           },
           "repeat": {
             "oneOf": [
@@ -38133,7 +38140,6 @@
         "required": [
           "id",
           "title",
-          "important",
           "done",
           "description",
           "comments",
@@ -38182,9 +38188,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "important": {
-            "type": "boolean"
-          },
           "parent_id": {
             "type": [
               "string",
@@ -38192,6 +38195,16 @@
             ],
             "format": "uuid",
             "description": "The task it is a sub-task of."
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoPriority"
+              }
+            ]
           },
           "section_id": {
             "type": [
@@ -39553,6 +39566,15 @@
           }
         }
       },
+      "TodoPriority": {
+        "type": "string",
+        "description": "How much a task matters. Kept as a number, so that the database sorts them.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
       "TodoRepeat": {
         "type": "object",
         "description": "How often a task comes back.",
@@ -39735,7 +39757,6 @@
           "list_id",
           "title",
           "description",
-          "important",
           "position",
           "comment_count",
           "attachment_count",
@@ -39802,9 +39823,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "important": {
-            "type": "boolean"
-          },
           "list_id": {
             "type": "string",
             "format": "uuid"
@@ -39820,6 +39838,17 @@
           "position": {
             "type": "integer",
             "format": "int32"
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoPriority",
+                "description": "`null` while nobody gave it one."
+              }
+            ]
           },
           "repeat": {
             "oneOf": [
@@ -42270,7 +42299,7 @@
       },
       "UpdateTodoTask": {
         "type": "object",
-        "description": "What to change; `null` empties the person, the day, the time and the repeat.",
+        "description": "What to change; `null` empties the priority, the person, the day, the time and the repeat.",
         "properties": {
           "assignee_id": {
             "type": [
@@ -42299,10 +42328,14 @@
               "null"
             ]
           },
-          "important": {
-            "type": [
-              "boolean",
-              "null"
+          "priority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoPriority"
+              }
             ]
           },
           "repeat": {

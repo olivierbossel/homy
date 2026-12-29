@@ -62,8 +62,8 @@ export function Choice({
   label: string;
   hint: string;
   value: string;
-  /** Value, label, and whether the option can't be picked. */
-  options: [string, string, boolean?][];
+  /** Value, label, whether the option can't be picked, and what is shown before the label. */
+  options: [string, string, boolean?, ReactNode?][];
   disabled: boolean;
   onChange: (v: string) => void;
 }) {
@@ -76,8 +76,9 @@ export function Choice({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {options.map(([v, l, off]) => (
-            <SelectItem key={v} value={v} disabled={off}>
+          {options.map(([v, l, off, mark]) => (
+            <SelectItem key={v} value={v} textValue={l} disabled={off}>
+              {mark}
               {l}
             </SelectItem>
           ))}

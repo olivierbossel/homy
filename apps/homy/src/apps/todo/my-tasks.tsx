@@ -11,7 +11,7 @@ import {
   useMyTodos,
   useUpdateTodoTask,
 } from "@homy/core";
-import { Check, Expand, Flag, SquareCheckBig, Trash2 } from "lucide-react";
+import { Check, Expand, SquareCheckBig, Trash2 } from "lucide-react";
 import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { AddTask, TaskRow } from "./parts";
+import { usePriorityAction } from "./priority";
 
 /** What the member has to do, from every list, by when it is due. */
 export function MyTasks({
@@ -51,6 +52,7 @@ export function MyTasks({
   const add = useAddTodoTasks();
   const create = useCreateTodoList();
   const update = useUpdateTodoTask();
+  const priority = usePriorityAction();
   const del = useDeleteTodoTask();
   const [picked, setPicked] = useState<string | null>(null);
   const editable = lists.filter((l) => l.can_edit);
@@ -76,12 +78,8 @@ export function MyTasks({
         icon: SquareCheckBig,
         onSelect: () => onList(task.list_id),
       },
-      editable && {
-        label: t("todo.important"),
-        icon: Flag,
-        checked: task.important,
-        onSelect: () => update.mutate({ id: task.id, important: !task.important }, { onError }),
-      },
+      editable &&
+        priority(task, (priority) => update.mutate({ id: task.id, priority }, { onError })),
       editable && {
         label: t("todo.delete"),
         icon: Trash2,

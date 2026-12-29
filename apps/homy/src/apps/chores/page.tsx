@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { PageHeader, PlaceMenu } from "@/components/page-bar";
+import { MemberItem } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -407,9 +408,7 @@ function ChoreDialog({ chore, onClose }: { chore: Chore | null; onClose: () => v
                   {members
                     .filter((m) => m.profile !== "guest")
                     .map((m) => (
-                      <SelectItem key={m.user_id} value={m.user_id}>
-                        {m.name}
-                      </SelectItem>
+                      <MemberItem key={m.user_id} userId={m.user_id} name={m.name} />
                     ))}
                 </SelectContent>
               </Select>

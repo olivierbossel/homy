@@ -25,6 +25,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { FolderField } from "@/components/folder-picker";
+import { MemberItem } from "@/components/person";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -322,9 +323,7 @@ function ImportDialog({
                       {members.data
                         ?.filter((m) => m.profile !== "guest")
                         .map((m) => (
-                          <SelectItem key={m.user_id} value={m.user_id}>
-                            {m.name}
-                          </SelectItem>
+                          <MemberItem key={m.user_id} userId={m.user_id} name={m.name} />
                         ))}
                     </SelectContent>
                   </Select>

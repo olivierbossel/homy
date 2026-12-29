@@ -56,12 +56,69 @@ test("a gift list shared by Mom and Léa stays hidden from Dad", async ({ browse
   await menu(momPage).getByRole("menuitem", { name: "Share…" }).click();
   await momPage
     .getByRole("dialog")
-    .getByRole("button", { name: /Everyone/ })
+    .getByRole("button", { name: /^Spaces/ })
     .click();
+  await momPage.getByRole("dialog").getByRole("checkbox", { name: "Family" }).check();
   await momPage.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(momPage.getByText("Now visible to Everyone")).toBeVisible();
   await dadPage.goto("/shopping");
   await expect(dadPage.getByRole("button", { name: /Gifts for Dad/ })).toBeVisible();
+});
+
+test("a list is shared with one space, then with several", async ({ browser }) => {
+  const { owner: mom, members } = await household([
+    { name: "Marc Keller" },
+    { name: "Léa Keller" },
+    { name: "Tom Keller" },
+  ]);
+  const [dad, lea, tom] = members;
+  for (const [name, who] of [
+    ["Parents", dad],
+    ["Garden", lea],
+  ] as const) {
+    const body = { name, members: [{ user_id: who?.id, role: "edit" }] };
+    expect((await api("POST", "/api/spaces", mom.token, body)).status).toBeLessThan(300);
+  }
+  await api("POST", "/api/shopping/lists", mom.token, { name: "Groceries" });
+  const list = (await api("POST", "/api/shopping/lists", mom.token, { name: "Tools" })).json;
+  /** Whether each of the others sees the list. */
+  const seen = () =>
+    Promise.all(
+      [dad, lea, tom].map(
+        async (m) =>
+          (await api("GET", `/api/shopping/lists/${list.id}/items`, m?.token)).status === 200,
+      ),
+    );
+
+  const page = await signedIn(browser, mom);
+  await page.goto("/shopping");
+  const dialog = page.getByRole("dialog");
+  const share = async () => {
+    await page.getByRole("button", { name: /^Tools/ }).click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "Share…" }).click();
+  };
+  await share();
+  await expect(dialog.getByRole("button", { name: /^Only me/, pressed: true })).toBeVisible();
+  // With the keyboard: nothing is picked for the member.
+  await dialog.getByRole("button", { name: /^Spaces/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Parents" }).focus();
+  await page.keyboard.press("Space");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Now visible to Parents")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect(await seen()).toEqual([true, false, false]);
+
+  // It opens on the space it is in, and takes a second one.
+  await toggleSpace(page, /^Parents/);
+  await share();
+  await expect(dialog.getByRole("checkbox", { name: "Parents" })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Garden" }).check();
+  await expect(dialog.getByText(/for everyone in those you picked: /)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Now visible to (Parents, Garden|Garden, Parents)$/)).toBeVisible();
+  expect(await seen()).toEqual([true, true, false]);
 });
 
 test("a shared space is renamed and made read-only for one person", async ({ browser }) => {

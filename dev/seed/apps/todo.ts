@@ -12,7 +12,7 @@ interface Task {
   who?: Who;
   due?: number;
   time?: string;
-  important?: boolean;
+  priority?: "low" | "medium" | "high";
   repeat?: { every: number; unit: "day" | "week" | "month" | "year"; from?: "due" | "done" };
   /** A text file on it. */
   file?: [string, string];
@@ -39,7 +39,7 @@ export async function todoList(
           assignee_id: t.who?.id,
           due_date: t.due === undefined ? undefined : day(t.due),
           due_time: t.time,
-          important: t.important,
+          priority: t.priority,
           repeat: t.repeat,
           ...more,
         },
@@ -74,7 +74,7 @@ export default async function todo(seed: Seed) {
         title: "Choisir la date des travaux",
         who: olivier,
         due: 2,
-        important: true,
+        priority: "high",
         comments: [
           [gisele, "Plutôt pendant les vacances scolaires ?"],
           [olivier, "Oui, je demande au menuisier."],
@@ -112,14 +112,14 @@ export default async function todo(seed: Seed) {
   await todoList(gisele, "Personnel", "mine", {
     "": [
       { title: "Arroser les plantes", due: 0, repeat: { every: 3, unit: "day", from: "done" } },
-      { title: "Renouveler la carte d’identité", due: -1, important: true },
+      { title: "Renouveler la carte d’identité", due: -1, priority: "high" },
       { title: "Prendre rendez-vous chez le dentiste", due: 1 },
       { title: "Rendre les livres à la bibliothèque", due: 4 },
       { title: "Trier les habits d’hiver" },
     ],
   });
   const holidays = await todoList(gisele, "Départ en vacances", "family", {
-    "": [{ title: "Vérifier les passeports", important: true }],
+    "": [{ title: "Vérifier les passeports", priority: "high" }],
     "La veille": [
       { title: "Vider le frigo" },
       {

@@ -40,7 +40,11 @@ test("a member invites people, who answer in Homy or from the email", async ({ b
   await sheet.getByRole("combobox", { name: "Calendar" }).click();
   await page.getByRole("option", { name: "Personal" }).click();
   const guests = sheet.getByPlaceholder("Add people by email");
-  await guests.fill(ana.email);
+  // Ana is offered by her name, with her picture, and picked with the keyboard.
+  await guests.fill("ana");
+  await expect(sheet.or(page).getByRole("option", { name: /^Ana Keller/ })).toBeVisible();
+  await expect(page.getByRole("option").locator('[data-slot="avatar"]')).toHaveText("AK");
+  await guests.press("ArrowDown");
   await guests.press("Enter");
   await guests.fill(outside);
   await sheet.getByRole("button", { name: "Invite" }).click();

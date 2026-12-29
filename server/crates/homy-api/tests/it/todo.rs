@@ -132,11 +132,19 @@ async fn sections_tasks_and_their_order(db: PgPool) {
 
     let many = json!({"tasks": [
         {"title": "A", "section_id": garden}, {"title": "B", "section_id": garden},
-        {"title": "C", "due_date": "2030-01-05", "due_time": "14:00", "important": true},
+        {"title": "C", "due_date": "2030-01-05", "due_time": "14:00", "priority": "high"},
     ]});
     let added = ok(&app, &mom, 201, "POST", &add, many).await;
     assert_eq!(added[2]["due_time"], "14:00:00");
     let [a, b, c] = [&added[0], &added[1], &added[2]].map(id);
+    assert_eq!(added[2]["priority"], "high");
+    assert_eq!(added[0]["priority"], json!(null));
+    // Kept when something else changes, taken away with null.
+    let path = format!("/todo/tasks/{c}");
+    let r = ok(&app, &mom, 200, "PATCH", &path, json!({"title": "C"})).await;
+    assert_eq!(r["priority"], "high");
+    let r = ok(&app, &mom, 200, "PATCH", &path, json!({"priority": null})).await;
+    assert_eq!(r["priority"], json!(null));
     let path = format!("/todo/tasks/{b}/move");
     let to = json!({"section_id": garden, "before": a});
     ok(&app, &mom, 200, "POST", &path, to).await;
@@ -516,20 +524,32 @@ async fn my_tasks(db: PgPool) {
     task(&app, &mom, &own, json!({"title": "Step", "parent_id": t})).await;
     let dated = json!({"title": "Dated step", "parent_id": t, "due_date": "2030-01-02"});
     task(&app, &mom, &own, dated).await;
-    for (title, who, important) in [
-        ("Plain", json!(mom.id), false),
-        ("Urgent", json!(mom.id), true),
-        ("Dad's", json!(dad.id), false),
-        ("Nobody's", json!(null), false),
+    for (title, who, priority) in [
+        ("Plain", json!(mom.id), json!(null)),
+        ("Can wait", json!(mom.id), json!("low")),
+        ("Soon", json!(mom.id), json!("medium")),
+        ("Urgent", json!(mom.id), json!("high")),
+        ("Dad's", json!(dad.id), json!(null)),
+        ("Nobody's", json!(null), json!(null)),
     ] {
-        let t = json!({"title": title, "assignee_id": who, "important": important, "due_date": "2030-01-03"});
+        let t = json!({"title": title, "assignee_id": who, "priority": priority, "due_date": "2030-01-03"});
         task(&app, &mom, &family, t).await;
     }
     let r = ok(&app, &mom, 200, "GET", "/todo/mine", json!(null)).await;
-    assert_eq!(titles(&r), ["Dated step", "Urgent", "Plain", "Someday"]);
+    assert_eq!(
+        titles(&r),
+        [
+            "Dated step",
+            "Urgent",
+            "Soon",
+            "Can wait",
+            "Plain",
+            "Someday"
+        ]
+    );
     assert_eq!(r[0]["parent_title"], "Someday");
     assert_eq!(
-        (&r[3]["subtasks"], &r[3]["subtasks_done"]),
+        (&r[5]["subtasks"], &r[5]["subtasks_done"]),
         (&json!(2), &json!(0))
     );
     let r = ok(&app, &dad, 200, "GET", "/todo/mine", json!(null)).await;
@@ -622,12 +642,20 @@ async fn tools(db: PgPool) {
     assert!(e.contains("which list"), "{e}");
 
     let task = json!({"title": "Book train", "list": "trip", "assignee": "dad", "due": "2030-01-01",
-        "time": "9:00", "important": true});
+        "time": "9:00", "priority": "high"});
     let r = tool(&mom, "add_todo", task).await.unwrap();
     let id = r["added"][0]["id"].clone();
     let r = tool(&dad, "my_todos", json!({})).await.unwrap();
     assert_eq!(r["tasks"][0]["title"], "Book train");
     assert_eq!(r["tasks"][0]["time"], "09:00");
+    assert_eq!(r["tasks"][0]["priority"], "high");
+    for (to, now) in [("low", json!("low")), ("none", json!(null))] {
+        let change = json!({"id": id, "priority": to});
+        let r = tool(&mom, "update_todo", change).await.unwrap();
+        assert_eq!(r["updated"]["priority"], now);
+    }
+    let urgent = json!({"id": id, "priority": "urgent"});
+    tool(&mom, "update_todo", urgent).await.unwrap_err();
     let part = json!({"title": "Seats", "sub_task_of": id});
     tool(&dad, "add_todo", part).await.unwrap();
     tool(&dad, "comment_todo", json!({"id": id, "comment": "Window"}))

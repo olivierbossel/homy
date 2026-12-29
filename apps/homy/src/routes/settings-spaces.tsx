@@ -24,7 +24,6 @@ import {
   Upload,
   UserMinus,
   UserPlus,
-  UserRound,
   Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -36,6 +35,7 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
+import { MemberPicture } from "@/components/person";
 import { IconPicker, SpaceBadge } from "@/components/space-look";
 import { CreateSpaceDialog, spaceLabel, useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -224,7 +224,9 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
         label: t("spaces.addMember"),
         icon: UserPlus,
         items: outside.map((m) => ({
+          id: m.user_id,
           label: m.name,
+          mark: <MemberPicture userId={m.user_id} name={m.name} />,
           onSelect: () =>
             setMember.mutate({ id: space.id, userId: m.user_id, role: "edit" }, { onError }),
         })),
@@ -267,7 +269,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
         <ul aria-label={t("spaces.members")} className="grid gap-1">
           {space.members.map((m) => (
             <li key={m.user_id} className="flex min-h-11 items-center gap-3 px-1">
-              <UserRound className="size-4 text-muted-foreground" aria-hidden />
+              <MemberPicture userId={m.user_id} name={m.name} />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {m.name}
                 {m.user_id === me && ` (${t("spaces.you")})`}

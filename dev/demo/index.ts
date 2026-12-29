@@ -698,7 +698,7 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
         title: "Choose the dates of the works",
         who: tom,
         due: 2,
-        important: true,
+        priority: "high",
         comments: [
           [emma, "During the school holidays?"],
           [tom, "Yes, I'll ask the carpenter."],
@@ -731,7 +731,7 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
   });
   await todoList(emma, "Personal", "mine", {
     "": [
-      { title: "Renew the passport", due: 1, important: true },
+      { title: "Renew the passport", due: 1, priority: "high" },
       { title: "Water the plants", due: 0, repeat: { every: 3, unit: "day", from: "done" } },
       { title: "Book the dentist", due: 3 },
       { title: "Take the books back to the library", due: 4 },

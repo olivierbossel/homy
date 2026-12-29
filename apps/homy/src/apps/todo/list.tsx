@@ -21,7 +21,6 @@ import {
   ChevronDown,
   CopyPlus,
   Expand,
-  Flag,
   FolderInput,
   Pencil,
   Plus,
@@ -40,6 +39,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { AddTask, TaskRow } from "./parts";
+import { usePriorityAction } from "./priority";
 
 /** What a dragged task carries, so that nothing else takes it. */
 const TASK_DRAG = "application/x-homy-todo";
@@ -76,6 +76,7 @@ export function ListView({
   const add = useAddTodoTasks();
   const move = useMoveTodoTask();
   const update = useUpdateTodoTask();
+  const priority = usePriorityAction();
   const del = useDeleteTodoTask();
   const moveSection = useMoveTodoSection();
   const deleteSection = useDeleteTodoSection();
@@ -116,12 +117,8 @@ export function ListView({
           onSelect: () => onTick(task, openSubtasks),
         },
       { label: t("itemMenu.open"), icon: Expand, onSelect: () => onOpen(task.id) },
-      editable && {
-        label: t("todo.important"),
-        icon: Flag,
-        checked: task.important,
-        onSelect: () => update.mutate({ id: task.id, important: !task.important }, { onError }),
-      },
+      editable &&
+        priority(task, (priority) => update.mutate({ id: task.id, priority }, { onError })),
       movable && { label: t("todo.moveUp"), icon: ArrowUp, separated: true, ...step(-1) },
       movable && { label: t("todo.moveDown"), icon: ArrowDown, ...step(1) },
       movable &&

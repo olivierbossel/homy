@@ -20,6 +20,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { MemberItem, MemberPicture } from "@/components/person";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,13 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label, Legend } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
@@ -337,9 +332,7 @@ export function SharedExpenseDialog({ tx, onClose }: { tx?: Transaction; onClose
               </SelectTrigger>
               <SelectContent>
                 {members.map((m) => (
-                  <SelectItem key={m.user_id} value={m.user_id}>
-                    {m.name}
-                  </SelectItem>
+                  <MemberItem key={m.user_id} userId={m.user_id} name={m.name} />
                 ))}
               </SelectContent>
             </Select>
@@ -360,6 +353,7 @@ export function SharedExpenseDialog({ tx, onClose }: { tx?: Transaction; onClose
                   htmlFor={`${ids}-split-${m.user_id}`}
                   className="font-normal"
                 >
+                  <MemberPicture userId={m.user_id} name={m.name} />
                   {m.name}
                 </Label>
               </div>

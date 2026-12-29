@@ -1,4 +1,4 @@
-import { api, household, type Member, signedIn } from "./helpers";
+import { API_URL, api, household, type Member, png, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** The round box of a task. */
@@ -10,7 +10,7 @@ const task = (page: Page, name: string) =>
 const field = (page: Page) => page.getByRole("textbox", { name: "Add a task", exact: true });
 const openTask = (page: Page, name: string) =>
   task(page, name)
-    .getByRole("button", { name: new RegExp(`^(Important )?${name}`) })
+    .getByRole("button", { name: new RegExp(`^${name}`) })
     .click();
 
 async function made(path: string, m: Member, body: object) {
@@ -61,7 +61,9 @@ test("a list with sections: add, plan, split and complete tasks", async ({ brows
   await dialog.getByRole("combobox", { name: "Assigned to" }).click();
   await page.getByRole("option", { name: "Ana Keller" }).click();
   await dialog.getByLabel("Due date").fill(day(0));
-  await dialog.getByRole("switch", { name: "Important" }).click();
+  await dialog.getByRole("combobox", { name: "Priority" }).click();
+  await expect(page.getByRole("option")).toHaveText(["None", "Low", "Medium", "High"]);
+  await page.getByRole("option", { name: "High" }).click();
   for (const name of ["Oak", "Stone"]) {
     await dialog.getByRole("textbox", { name: "Add a sub-task" }).fill(name);
     await dialog.getByRole("textbox", { name: "Add a sub-task" }).press("Enter");
@@ -76,7 +78,7 @@ test("a list with sections: add, plan, split and complete tasks", async ({ brows
   const row = task(page, "Compare worktops");
   for (const text of [/today/i, "Ana Keller", "1 of 2", "1 comment"])
     await expect(row).toContainText(text);
-  await expect(row.getByRole("img", { name: "Important" })).toBeVisible();
+  await expect(row.getByText("High", { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /^Kitchen/ }).click();
   await openTask(page, "Compare worktops");
@@ -218,6 +220,7 @@ test("my tasks by date, and what is due on Today", async ({ browser }) => {
     "Today · 1",
     "Later · 1",
     "No date · 1",
+    "To-do lists",
   ]);
 });
 
@@ -290,6 +293,71 @@ test("everything with the keyboard alone", async ({ browser }) => {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Space");
   await expect(tick(page, "Fix the door")).toHaveCount(0);
+});
+
+test("people have their picture, and lists stand beside the tasks", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }, { name: "Max Keller" }]);
+  const [ana] = members;
+  const list = await made("/api/todo/lists", owner, { name: "Party", space: "family" });
+  await made("/api/todo/lists", owner, { name: "Errands" });
+  await made(`/api/todo/lists/${list.id}/tasks`, owner, {
+    tasks: [{ title: "Bake a cake" }, { title: "Buy candles", priority: "low" }],
+  });
+  // Ana's contact card has a photo.
+  const book = (await api("GET", "/api/contact-books", owner.token)).json.find(
+    (b: { space_id: string }) => b.space_id === list.space_id,
+  );
+  const card = await made("/api/contacts", owner, {
+    name: "Ana Keller",
+    address_book_id: book.id,
+    user_id: ana.id,
+  });
+  const page = await signedIn(browser, owner);
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(png())], { type: "image/png" }), "ana.png");
+  const put = await fetch(`${API_URL}/api/contacts/${card.id}/photo`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${owner.token}` },
+    body: form,
+  });
+  expect(put.status).toBeLessThan(300);
+
+  await page.goto("/todo");
+  const panel = page.getByRole("navigation", { name: "To-do lists" });
+  await expect(panel.getByRole("button", { name: "My tasks" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(panel.locator("[data-space-group]")).toHaveText([
+    /^Mine.*Errands/,
+    /^Family.*Party/,
+  ]);
+  await panel.getByRole("button", { name: "More actions: Errands" }).click();
+  await page.getByRole("menuitem", { name: "Rename list" }).click();
+  await page.keyboard.press("Escape");
+  await panel.getByRole("button", { name: /^Party/ }).click();
+  await expect(task(page, "Buy candles").getByText("Low", { exact: true })).toBeVisible();
+
+  // The priority from the menu, with the keyboard.
+  await task(page, "Bake a cake").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Priority" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menuitemcheckbox", { name: "None" })).toBeChecked();
+  await page.getByRole("menuitemcheckbox", { name: "Medium" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(task(page, "Bake a cake").getByText("Medium", { exact: true })).toBeVisible();
+
+  await openTask(page, "Bake a cake");
+  const who = page.getByRole("dialog").getByRole("combobox", { name: "Assigned to" });
+  await who.click();
+  const option = (name: string) => page.getByRole("option", { name });
+  await expect(option("Ana Keller").locator("img")).toBeVisible();
+  await expect(option("Max Keller").locator('[data-slot="avatar"]')).toHaveText("MK");
+  await expect(option("Nobody").locator('[data-slot="avatar"]')).toHaveCount(0);
+  await page.keyboard.type("ana");
+  await page.keyboard.press("Enter");
+  await expect(who).toContainText("Ana Keller");
+  await expect(who.locator("img")).toBeVisible();
 });
 
 test("on a phone @mobile", async ({ browser }) => {

@@ -2,7 +2,9 @@
 
 use super::comments::{self, TodoCommentBody};
 use super::repeat::TodoRepeat;
-use super::tasks::{self, MyTodo, NewTodoTask, NewTodoTasks, TodoTask, UpdateTodoTask};
+use super::tasks::{
+    self, MyTodo, NewTodoTask, NewTodoTasks, TodoPriority, TodoTask, UpdateTodoTask,
+};
 use super::{NewTodoList, TodoList, TodoPerson, detail, lists};
 use crate::assistant::{
     ToolCtx, date_schema, new_item_space_schema, obj, parse, parse_id, parse_time, spec, tool_space,
@@ -70,7 +72,7 @@ pub fn tools() -> Vec<ToolSpec> {
                     "section": {"type": "string", "description": "A section of the list"},
                     "sub_task_of": {"type": "string", "description": "Id of the task it is a part of"},
                     "description": {"type": "string"},
-                    "important": {"type": "boolean"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high"]},
                     "assignee": assignee,
                     "due": date_schema(),
                     "time": time,
@@ -89,7 +91,7 @@ pub fn tools() -> Vec<ToolSpec> {
                     "done": {"type": "boolean"},
                     "title": {"type": "string"},
                     "description": {"type": "string"},
-                    "important": {"type": "boolean"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high", "none"]},
                     "assignee": assignee,
                     "due": {"type": "string", "description": "YYYY-MM-DD, or none"},
                     "time": time,
@@ -127,7 +129,7 @@ struct AddInput {
     section: Option<String>,
     sub_task_of: Option<String>,
     description: Option<String>,
-    important: Option<bool>,
+    priority: Option<TodoPriority>,
     assignee: Option<String>,
     due: Option<String>,
     time: Option<String>,
@@ -140,7 +142,7 @@ struct UpdateInput {
     done: Option<bool>,
     title: Option<String>,
     description: Option<String>,
-    important: Option<bool>,
+    priority: Option<String>,
     assignee: Option<String>,
     due: Option<String>,
     time: Option<String>,
@@ -215,8 +217,8 @@ fn task_json(t: &TodoTask) -> Value {
     if !t.description.is_empty() {
         o["description"] = json!(t.description);
     }
-    if t.important {
-        o["important"] = json!(true);
+    if let Some(p) = t.priority {
+        o["priority"] = json!(p);
     }
     if let Some(n) = &t.assignee_name {
         o["assignee"] = json!(n);
@@ -368,7 +370,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let task = NewTodoTask {
                 title: i.title,
                 description: i.description.unwrap_or_default(),
-                important: i.important.unwrap_or_default(),
+                priority: i.priority,
                 section_id,
                 parent_id: parent,
                 assignee_id,
@@ -391,6 +393,11 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 Some(w) => Some(pick_person(ctx, &d.people, w)?),
                 None => None,
             };
+            let priority = match named(i.priority.as_deref()) {
+                Some("none") => Some(None),
+                Some(p) => Some(Some(parse::<TodoPriority>(json!(p))?)),
+                None => None,
+            };
             let due_date = match named(i.due.as_deref()) {
                 Some("none") => Some(None),
                 Some(d) => Some(Some(day(d)?)),
@@ -403,7 +410,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let mut t = d.task;
             if i.title.is_some()
                 || i.description.is_some()
-                || i.important.is_some()
+                || priority.is_some()
                 || assignee_id.is_some()
                 || due_date.is_some()
                 || due_time.is_some()
@@ -412,7 +419,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 let change = UpdateTodoTask {
                     title: i.title,
                     description: i.description,
-                    important: i.important,
+                    priority,
                     assignee_id,
                     due_date,
                     due_time,

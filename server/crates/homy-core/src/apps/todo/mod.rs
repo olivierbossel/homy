@@ -269,8 +269,8 @@ pub async fn copy_list(
              FROM todo_sections x JOIN s ON s.id = x.id
          )
          INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
-             description, important, position, created_by)
-         SELECT t.new, x.household_id, $2, s.new, p.new, x.title, x.description, x.important,
+             description, priority, position, created_by)
+         SELECT t.new, x.household_id, $2, s.new, p.new, x.title, x.description, x.priority,
                 x.position, $3
          FROM todo_tasks x JOIN t ON t.id = x.id
               LEFT JOIN s ON s.id = x.section_id LEFT JOIN t p ON p.id = x.parent_id",

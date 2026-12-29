@@ -307,6 +307,13 @@ export function useContactPhoto(id: string | null, etag: string | null | undefin
   });
 }
 
+/** The photo of a member: the one of a contact card that is theirs. Nothing while Contacts is off. */
+export function useMemberPhoto(userId: string) {
+  const cards = useContacts({}, useAppEnabled("contacts")).data;
+  const card = cards?.find((c) => c.user_id === userId && c.photo_etag);
+  return useContactPhoto(card?.id ?? null, card?.photo_etag);
+}
+
 export function useSetContactPhoto() {
   return useContactMutation(async (api, { id, file }: { id: string; file: Blob }) => {
     const form = new FormData();

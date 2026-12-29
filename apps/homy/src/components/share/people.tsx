@@ -1,6 +1,7 @@
 import {
   filesRoot,
   type Space,
+  type SpaceInfo,
   useFilesOps,
   useMe,
   useMembers,
@@ -8,12 +9,15 @@ import {
   useSpaceByWord,
   useSpaceFor,
   useSpaceOf,
+  useSpaces,
+  useSpaceWord,
 } from "@homy/core";
 import { cn } from "cn";
-import { UserRound, UsersRound } from "lucide-react";
+import { Layers, UserRound, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { MemberPicture } from "@/components/person";
 import { SpaceIcon } from "@/components/space-look";
 import { useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -22,7 +26,21 @@ import { Legend } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import type { SharedWith } from "./store";
 
-type Audience = "mine" | "family" | "some";
+type Audience = "mine" | "people" | "spaces";
+
+const firstName = (name: string) => name.split(" ")[0] ?? name;
+
+/** Homy made the space for the people someone picked: it has their names. */
+const isForPeople = (s: SpaceInfo) =>
+  !s.name ||
+  s.name
+    .split(/, | & /)
+    .sort()
+    .join() ===
+    s.members
+      .map((m) => firstName(m.name))
+      .sort()
+      .join();
 
 /**
  * Put an item in a space (`folder`: that space's place in Files, or a folder of it, for what is in
@@ -85,7 +103,7 @@ function WhoSees({ name, item }: { name: string; item: SharedWith }) {
   );
 }
 
-/** Pick who sees an item: only me, everyone, or some people. */
+/** Pick who sees an item: only me, some people, or those of some spaces. */
 function PickPeople({
   name,
   item,
@@ -105,26 +123,56 @@ function PickPeople({
   const [moving, setMoving] = useState(false);
   const note = useMoveNote()(item);
   const [audience, setAudience] = useState<Audience>(
-    ownership === "family" ? "family" : ownership === "shared" ? "some" : "mine",
+    ownership === "family"
+      ? "spaces"
+      : ownership === "shared"
+        ? space && isForPeople(space)
+          ? "people"
+          : "spaces"
+        : "mine",
   );
   const [picked, setPicked] = useState<string[]>(
     ownership === "shared" && space
       ? space.members.map((m) => m.user_id).filter((id) => id !== me)
       : [],
   );
+  const nameOf = useSpaceName();
+  const audienceOf = useAudience();
+  const wordOf = useSpaceWord();
+  // Family first, then the others the member may put something in.
+  const spaces = (useSpaces().data ?? [])
+    .filter((s) => s.kind !== "personal" && (s.role === "edit" || s.id === space?.id))
+    .sort((a, b) => Number(b.kind === "family") - Number(a.kind === "family"));
+  const [ticked, setTicked] = useState<string[] | null>(
+    space && space.kind !== "personal" ? [space.id] : null,
+  );
+  // With one space there is nothing to choose.
+  const chosen = spaces.filter((s) => (ticked ? ticked.includes(s.id) : spaces.length === 1));
+  // An item is in one space: for several, the one of everyone in them.
+  const family = chosen.find((s) => s.kind === "family");
+  const together = [
+    ...new Map(chosen.flatMap((s) => s.members).map((m) => [m.user_id, m.name])).entries(),
+  ].filter(([id]) => id !== me);
+  const missing = audience === "people" ? !picked.length : audience === "spaces" && !chosen.length;
   const busy = spaceFor.isPending || moving;
-  const names = members.filter((m) => picked.includes(m.user_id)).map((m) => m.name.split(" ")[0]);
+  const names = members.filter((m) => picked.includes(m.user_id)).map((m) => firstName(m.name));
 
   const submit = async () => {
     setMoving(true);
     try {
-      let target: Space = audience;
+      if (missing) return;
+      let target: Space = "mine";
       // A child's private file stays the child's, like every other item (the server does it).
       let folder =
-        audience === "mine" && ownership === "other" ? space?.folder : byWord(audience)?.folder;
-      if (audience === "some") {
-        if (picked.length === 0) return;
-        const theirs = await spaceFor.mutateAsync(picked);
+        audience === "mine" && ownership === "other" ? space?.folder : byWord("mine")?.folder;
+      const one = family ?? (chosen.length === 1 ? chosen[0] : undefined);
+      if (audience === "spaces" && one) {
+        target = wordOf(one.id);
+        folder = one.folder;
+      } else if (audience !== "mine") {
+        const theirs = await spaceFor.mutateAsync(
+          audience === "people" ? picked : together.map(([id]) => id),
+        );
         target = theirs.id;
         folder = theirs.folder;
       }
@@ -139,9 +187,11 @@ function PickPeople({
               who:
                 audience === "mine"
                   ? t("spaces.you")
-                  : audience === "family"
-                    ? t("spaces.everyone")
-                    : names.join(", "),
+                  : audience === "people"
+                    ? names.join(", ")
+                    : family
+                      ? t("spaces.everyone")
+                      : chosen.map(nameOf).join(", "),
             }),
       );
       onClose();
@@ -154,13 +204,13 @@ function PickPeople({
 
   const options: { key: Audience; hint: string }[] = [
     { key: "mine", hint: t("spaces.onlyMeHint") },
-    { key: "family", hint: t("spaces.everyoneHint") },
-    { key: "some", hint: t("spaces.someMembersHint") },
+    { key: "people", hint: t("spaces.someMembersHint") },
+    { key: "spaces", hint: t("spaces.someSpacesHint") },
   ];
   const labels: Record<Audience, string> = {
     mine: t("spaces.onlyMe"),
-    family: t("spaces.everyone"),
-    some: t("spaces.someMembers"),
+    people: t("spaces.someMembers"),
+    spaces: t("spaces.someSpaces"),
   };
 
   return (
@@ -191,14 +241,12 @@ function PickPeople({
                 : "ring-border hover:bg-secondary/60",
             )}
           >
-            {key === "some" ? (
-              ownership === "shared" ? (
-                <SpaceIcon space={space} className="size-4" />
-              ) : (
-                <UsersRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              )
+            {key === "people" ? (
+              <UsersRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            ) : key === "spaces" ? (
+              <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             ) : (
-              <SpaceIcon space={byWord(key)} slot className="size-4" />
+              <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             )}
             <span className="grid">
               <span className="text-sm font-medium">{labels[key]}</span>
@@ -207,7 +255,7 @@ function PickPeople({
           </button>
         ))}
       </fieldset>
-      {audience === "some" && (
+      {audience === "people" && (
         <fieldset className="grid gap-1">
           <Legend>{t("spaces.members")}</Legend>
           {members.map((m) => {
@@ -225,7 +273,7 @@ function PickPeople({
                     setPicked((p) => (c ? [...p, m.user_id] : p.filter((x) => x !== m.user_id)))
                   }
                 />
-                <UserRound className="size-4 text-muted-foreground" aria-hidden />
+                <MemberPicture userId={m.user_id} name={m.name} />
                 <span className="text-sm">{m.name}</span>
               </label>
             );
@@ -235,11 +283,61 @@ function PickPeople({
           )}
         </fieldset>
       )}
+      {audience === "spaces" && (
+        <fieldset className="grid gap-1">
+          <Legend>{t("spaces.title")}</Legend>
+          {spaces.map((s) => {
+            const id = `share-${s.id}`;
+            return (
+              <div
+                key={s.id}
+                className="flex min-h-11 items-center gap-3 rounded-row px-2 hover:bg-secondary/60"
+              >
+                <Checkbox
+                  id={id}
+                  checked={chosen.includes(s)}
+                  aria-describedby={`${id}-who`}
+                  onCheckedChange={(c) =>
+                    setTicked(
+                      spaces
+                        .filter((x) => (x.id === s.id ? c === true : chosen.includes(x)))
+                        .map((x) => x.id),
+                    )
+                  }
+                />
+                <label
+                  htmlFor={id}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2"
+                >
+                  <SpaceIcon space={s} className="size-4" />
+                  <span className="text-sm">{nameOf(s)}</span>
+                </label>
+                <span
+                  id={`${id}-who`}
+                  className="min-w-0 truncate text-right text-xs text-muted-foreground"
+                >
+                  {audienceOf(s)}
+                </span>
+              </div>
+            );
+          })}
+          {chosen.length === 0 && (
+            <p className="text-xs text-muted-foreground">{t("spaces.pickSpaces")}</p>
+          )}
+          {chosen.length > 1 && !family && (
+            <p className="text-xs text-muted-foreground">
+              {t("spaces.severalSpaces", {
+                names: together.map(([, name]) => firstName(name)).join(", "),
+              })}
+            </p>
+          )}
+        </fieldset>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
           {t("spaces.cancel")}
         </Button>
-        <Button type="submit" disabled={busy || (audience === "some" && picked.length === 0)}>
+        <Button type="submit" disabled={busy || missing}>
           {t("spaces.save")}
         </Button>
       </div>

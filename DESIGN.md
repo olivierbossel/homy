@@ -275,6 +275,8 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 
 **The Red Means Gone Rule.** Every action that takes something away is Brick, wherever it stands: delete, remove, reject, decline, refuse, revoke, disconnect, leave, empty, stop. It is Brick at rest, not only under the pointer, and before the question that confirms it as well as inside. What only closes or puts off stays neutral: Cancel, Close, Not now, Dismiss, Sign out. Brick also means an error or the highest priority, never decoration. One scale uses red too: how sure Homy is of a document (`.confidence`), from red (30% and under) through amber to green (90% and over), always with its number.
 
+**The Face First Rule.** Wherever a member picks a person (a select, a checkbox, a menu, the suggestions of a field), the person's picture stands at the left of their name, 24px and round, also once they are picked. It is the photo of the contact card that is theirs, or their initials. Never a name alone, never a generic icon.
+
 **The Content First Rule.** The accent belongs to the content, never to the navigation. The sidebar has no background, border, shadow or dividing line; its current page is a Nav Fill with Ink text. If the eye lands on the navigation before the page, the navigation is too loud.
 
 **The Ink Pill Rule.** Inside a page, selection is an ink pill, never an ember fill or an underline. Tabs, page sections, folder trees and the primary button share it. The navigation doesn't use it (Content First Rule).

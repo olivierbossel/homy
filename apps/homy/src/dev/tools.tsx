@@ -1,17 +1,10 @@
 // The Dev button and its simulated devices. Development only: main.tsx loads this module behind
 // `import.meta.env.DEV`, so it is never in a build. English only, for the same reason.
 import { useApi, useCurrentHousehold, useHomy, useMe, useMembers, useSession } from "@homy/core";
-import {
-  Archive,
-  Columns2,
-  FlaskConical,
-  Mail,
-  Play,
-  TriangleAlert,
-  UserRound,
-} from "lucide-react";
+import { Archive, Columns2, FlaskConical, Mail, Play, TriangleAlert } from "lucide-react";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MemberPicture } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -333,7 +326,7 @@ function Tools({ who }: { who: Simulation }) {
                   )
                 }
               >
-                <UserRound /> {m.name}
+                <MemberPicture userId={m.user_id} name={m.name} /> {m.name}
                 <span className="ml-auto text-xs text-muted-foreground">
                   {m.profile === "adult" ? m.role : m.profile}
                 </span>

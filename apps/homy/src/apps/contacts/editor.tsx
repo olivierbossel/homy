@@ -24,6 +24,7 @@ import { Camera, ChevronDown, Loader2, Plus, Trash2, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { MemberItem } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -238,13 +239,12 @@ function MemberField({
         <SelectContent>
           <SelectItem value="none">{t("contacts.member.none")}</SelectItem>
           {members.map((m) => (
-            <SelectItem
+            <MemberItem
               key={m.user_id}
-              value={m.user_id}
+              userId={m.user_id}
+              name={m.name}
               disabled={taken.has(m.user_id) && m.user_id !== value}
-            >
-              {m.name}
-            </SelectItem>
+            />
           ))}
         </SelectContent>
       </Select>

@@ -19,6 +19,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { MemberItem } from "@/components/person";
 import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,12 +41,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { useLeaving } from "@/lib/motion";
 import { Files } from "./files";
 import { AddTask, TaskRow, Tick, useDraft, useTicking } from "./parts";
+import { PriorityField } from "./priority";
 import { RepeatField } from "./repeat";
 
 const NOBODY = "nobody";
@@ -209,9 +210,7 @@ function Detail({
                 <SelectContent>
                   <SelectItem value={NOBODY}>{t("todo.nobody")}</SelectItem>
                   {people.map((p) => (
-                    <SelectItem key={p.user_id} value={p.user_id}>
-                      {p.name}
-                    </SelectItem>
+                    <MemberItem key={p.user_id} userId={p.user_id} name={p.name} />
                   ))}
                 </SelectContent>
               </Select>
@@ -256,14 +255,11 @@ function Detail({
             )}
           </div>
         )}
-        <Label variant="choice">
-          <Switch
-            checked={task.important}
-            disabled={locked}
-            onCheckedChange={(important) => change({ important })}
-          />
-          {t("todo.important")}
-        </Label>
+        <PriorityField
+          value={task.priority ?? null}
+          locked={locked}
+          onChange={(priority) => change({ priority })}
+        />
         {(!locked || task.description) && (
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-text`}>{t("todo.description")}</Label>

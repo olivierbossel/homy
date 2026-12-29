@@ -9,8 +9,8 @@ import { Loader2, Send, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ContactPicture, PersonInput } from "@/components/person";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -63,6 +63,12 @@ export function EmailPanel({
   const contactsOn = useAppEnabled("contacts");
   const words = draft.trim();
   const found = useContacts({ q: words }, contactsOn && words.length > 1).data;
+
+  const people = (found ?? []).flatMap((c) =>
+    c.emails
+      .filter((m) => !to.includes(m.value))
+      .map((m) => ({ value: m.value, name: c.name, picture: <ContactPicture contact={c} /> })),
+  );
 
   /** Take what is typed as addresses; what isn't one stays in the field. */
   const take = (text: string): string[] | null => {
@@ -140,41 +146,28 @@ export function EmailPanel({
             ))}
           </ul>
         )}
-        <Input
+        <PersonInput
           ref={field}
           id={`${id}-to`}
           type="text"
           inputMode="email"
-          autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          list={`${id}-people`}
+          label={t("nav.contacts")}
+          people={people}
           value={draft}
           placeholder="ana@example.com"
           aria-describedby={`${id}-to-hint`}
-          onChange={(e) => {
-            const text = e.target.value;
-            // A comma or a space ends an address; so does picking a contact.
-            if (/[,;\s]$/.test(text) || found?.some((c) => c.emails.some((m) => m.value === text)))
-              take(text);
-            else setDraft(text);
-          }}
+          // A comma or a space ends an address.
+          onChange={(text) => (/[,;\s]$/.test(text) ? take(text) : setDraft(text))}
+          onPick={take}
           onBlur={() => words && isEmailAddress(words) && take(draft)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || !words || e.nativeEvent.isComposing) return;
-            e.preventDefault();
+          onEnter={(key) => {
+            if (key !== "Enter" || !words) return false;
             take(draft);
+            return true;
           }}
         />
-        <datalist id={`${id}-people`}>
-          {found?.flatMap((c) =>
-            c.emails.map((m) => (
-              <option key={`${c.id}-${m.value}`} value={m.value}>
-                {c.name}
-              </option>
-            )),
-          )}
-        </datalist>
         <p id={`${id}-to-hint`} className="text-xs text-muted-foreground">
           {t("shares.emailToHint")}
         </p>

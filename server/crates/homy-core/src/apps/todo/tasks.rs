@@ -24,6 +24,16 @@ const MAX_ADDED: usize = 100;
 /// Tasks on a list, sub-tasks and completed ones included.
 const MAX_TASKS: i64 = 5_000;
 
+/// How much a task matters. Kept as a number, so that the database sorts them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[repr(i16)]
+pub enum TodoPriority {
+    Low = 1,
+    Medium = 2,
+    High = 3,
+}
+
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct TodoTask {
     pub id: Uuid,
@@ -33,7 +43,8 @@ pub struct TodoTask {
     pub parent_id: Option<Uuid>,
     pub title: String,
     pub description: String,
-    pub important: bool,
+    /// `null` while nobody gave it one.
+    pub priority: Option<TodoPriority>,
     /// Who does it; `null` means nobody in particular.
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
@@ -87,8 +98,7 @@ pub struct NewTodoTask {
     pub title: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub important: bool,
+    pub priority: Option<TodoPriority>,
     pub section_id: Option<Uuid>,
     /// Makes it a sub-task of that task.
     pub parent_id: Option<Uuid>,
@@ -105,12 +115,14 @@ pub struct NewTodoTasks {
     pub tasks: Vec<NewTodoTask>,
 }
 
-/// What to change; `null` empties the person, the day, the time and the repeat.
+/// What to change; `null` empties the priority, the person, the day, the time and the repeat.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct UpdateTodoTask {
     pub title: Option<String>,
     pub description: Option<String>,
-    pub important: Option<bool>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<TodoPriority>)]
+    pub priority: Option<Option<TodoPriority>>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub assignee_id: Option<Option<Uuid>>,
@@ -143,7 +155,7 @@ pub struct TodoDone {
 }
 
 const SELECT: &str = "SELECT t.id, t.list_id, t.section_id, t.parent_id, t.title, t.description,
-        t.important, t.assignee_id, a.name AS assignee_name, t.due_date, t.due_time, t.repeat,
+        t.priority, t.assignee_id, a.name AS assignee_name, t.due_date, t.due_time, t.repeat,
         t.position, t.completed_at, d.name AS completed_by_name, t.created_at,
         (SELECT count(*) FROM todo_comments c WHERE c.task_id = t.id) AS comment_count,
         (SELECT count(*) FROM todo_attachments f WHERE f.task_id = t.id) AS attachment_count";
@@ -258,7 +270,7 @@ pub async fn mine(db: &PgPool, v: &Viewer) -> Result<Vec<MyTodo>> {
            AND (t.assignee_id = $3
                 OR (t.assignee_id IS NULL AND l.space_id = $4
                     AND (t.parent_id IS NULL OR t.due_date IS NOT NULL)))
-         ORDER BY t.due_date NULLS LAST, t.important DESC, t.due_time NULLS LAST,
+         ORDER BY t.due_date NULLS LAST, t.priority DESC NULLS LAST, t.due_time NULLS LAST,
                   lower(l.name), t.position, t.created_at, t.id",
         Viewer::sql("l.space_id", 2)
     ))
@@ -392,7 +404,7 @@ pub(super) async fn add_by(
         }
         sqlx::query(
             "INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
-                 description, important, assignee_id, due_date, due_time, created_by, repeat,
+                 description, priority, assignee_id, due_date, due_time, created_by, repeat,
                  repeat_day, position)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                  CASE WHEN $13 IS NOT NULL THEN extract(day FROM $10)::smallint END,
@@ -407,7 +419,7 @@ pub(super) async fn add_by(
         .bind(t.parent_id)
         .bind(clean_title(&t.title)?)
         .bind(clean_description(&t.description)?)
-        .bind(t.important)
+        .bind(t.priority)
         .bind(t.assignee_id)
         .bind(t.due_date)
         .bind(t.due_time)
@@ -450,7 +462,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
     let mut tx = db.begin().await?;
     sqlx::query(
         "UPDATE todo_tasks SET title = coalesce($2, title), description = coalesce($3, description),
-                important = coalesce($4, important),
+                priority = CASE WHEN $10 THEN $4 ELSE priority END,
                 assignee_id = CASE WHEN $5 THEN $6 ELSE assignee_id END,
                 due_date = $7, due_time = $8, repeat = $9,
                 -- The 31st stays the 31st after a shorter month, until another day is picked.
@@ -469,12 +481,13 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
             .map(clean_description)
             .transpose()?,
     )
-    .bind(input.important)
+    .bind(input.priority.flatten())
     .bind(input.assignee_id.is_some())
     .bind(input.assignee_id.flatten())
     .bind(due_date)
     .bind(due_time)
     .bind(repeat.map(Json))
+    .bind(input.priority.is_some())
     .execute(&mut *tx)
     .await?;
     if let Some(who) = input.assignee_id.filter(|who| *who != cur.assignee_id) {

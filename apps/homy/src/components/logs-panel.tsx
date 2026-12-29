@@ -17,6 +17,7 @@ import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { MemberItem } from "@/components/person";
 import { focusMain } from "@/components/shell/keyboard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ function Pick({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; person?: boolean }[];
   onChange: (value: string) => void;
 }) {
   return (
@@ -79,11 +80,15 @@ function Pick({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
+        {options.map((o) =>
+          o.person ? (
+            <MemberItem key={o.value} userId={o.value} name={o.label} />
+          ) : (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ),
+        )}
       </SelectContent>
     </Select>
   );
@@ -285,7 +290,7 @@ function InstancePicks({ choice, set }: Picks) {
         onChange={(member) => set({ member })}
         options={[
           { value: ALL, label: t("logs.everyone") },
-          ...users.map((u) => ({ value: u.id, label: u.name })),
+          ...users.map((u) => ({ value: u.id, label: u.name, person: true })),
         ]}
       />
     </>
@@ -302,7 +307,7 @@ function MemberPick({ choice, set }: Picks) {
       onChange={(member) => set({ member })}
       options={[
         { value: ALL, label: t("logs.everyone") },
-        ...members.map((m) => ({ value: m.user_id, label: m.name })),
+        ...members.map((m) => ({ value: m.user_id, label: m.name, person: true })),
       ]}
     />
   );

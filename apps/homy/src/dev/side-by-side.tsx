@@ -1,6 +1,8 @@
 // Several members on one page, each in a frame signed in as them (see simulation.ts).
+
 import { useCurrentHousehold, useMembers, useSession } from "@homy/core";
 import { useState } from "react";
+import { MemberPicture } from "@/components/person";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIdentity } from "./api";
 import { frameName } from "./simulation";
@@ -45,6 +47,7 @@ export function SideBySide() {
       >
         {members.map((m) => (
           <ToggleGroupItem key={m.user_id} value={m.user_id} className="px-3">
+            <MemberPicture userId={m.user_id} name={m.name} />
             {m.name}
           </ToggleGroupItem>
         ))}

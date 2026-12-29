@@ -103,9 +103,9 @@ pub(super) async fn make_next(
     };
     let id = new_id();
     sqlx::query(
-        "INSERT INTO todo_tasks (id, household_id, list_id, section_id, title, description, important,
+        "INSERT INTO todo_tasks (id, household_id, list_id, section_id, title, description, priority,
              assignee_id, due_date, due_time, repeat, repeat_day, position, created_by)
-         SELECT $2, household_id, list_id, section_id, title, description, important, assignee_id,
+         SELECT $2, household_id, list_id, section_id, title, description, priority, assignee_id,
                 $3, due_time, repeat, repeat_day, position, created_by
          FROM todo_tasks WHERE id = $1",
     )
@@ -115,9 +115,9 @@ pub(super) async fn make_next(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO todo_tasks (id, household_id, list_id, parent_id, title, description, important,
+        "INSERT INTO todo_tasks (id, household_id, list_id, parent_id, title, description, priority,
              assignee_id, due_date, due_time, position, created_by)
-         SELECT gen_random_uuid(), household_id, list_id, $2, title, description, important,
+         SELECT gen_random_uuid(), household_id, list_id, $2, title, description, priority,
                 assignee_id, due_date + $3::int, due_time, position, created_by
          FROM todo_tasks WHERE parent_id = $1",
     )
@@ -151,7 +151,8 @@ pub(super) async fn take_back(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<(
     sqlx::query(
         "DELETE FROM todo_tasks n USING todo_tasks t
          WHERE t.id = $1 AND n.id = t.next_id AND n.completed_at IS NULL AND n.list_id = t.list_id
-           AND (n.title, n.description, n.important, n.due_date) = (t.title, t.description, t.important, t.next_due)
+           AND (n.title, n.description, n.due_date) = (t.title, t.description, t.next_due)
+           AND n.priority IS NOT DISTINCT FROM t.priority
            AND n.assignee_id IS NOT DISTINCT FROM t.assignee_id
            AND n.due_time IS NOT DISTINCT FROM t.due_time
            AND n.repeat IS NOT DISTINCT FROM t.repeat

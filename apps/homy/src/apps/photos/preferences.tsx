@@ -10,7 +10,7 @@ import {
   useSetPhotoPreferences,
 } from "@homy/core";
 import { Plus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/errors";
-import { personName } from "./insights";
+import { FaceCrop, personName } from "./insights";
 
 const NONE = "none";
 const DEFAULT = "default";
@@ -60,11 +60,19 @@ export function PhotoPreferencesPanel() {
   const householdSpace =
     household?.default_space === "mine" ? t("photoPrefs.startMine") : t("photoPrefs.startFamily");
   const me = mine.me;
-  const whoOptions: [string, string][] = [
+  const whoOptions: [string, string, boolean?, ReactNode?][] = [
     [NONE, t("photoPrefs.whoNone")],
-    ...people.map(
-      (x) => [x.id, x.name || t("photoPrefs.whoUnnamed", { count: x.photos })] as [string, string],
-    ),
+    ...people.map((x): (typeof whoOptions)[number] => [
+      x.id,
+      x.name || t("photoPrefs.whoUnnamed", { count: x.photos }),
+      false,
+      <FaceCrop
+        key={x.id}
+        photoId={x.cover_photo_id}
+        box={x.cover_box}
+        className="size-6 shrink-0"
+      />,
+    ]),
   ];
   if (me && !people.some((x) => x.id === me)) whoOptions.push([me, t("photoPrefs.whoKeptOut")]);
 

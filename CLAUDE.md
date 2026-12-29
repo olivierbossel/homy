@@ -153,6 +153,9 @@ The rules at the end of this file ("Working with others in this repository") hol
 - Destructive actions are red, always (DESIGN.md → The Red Means Gone Rule): whatever deletes, removes, rejects,
   declines, revokes, disconnects, leaves or stops. `variant="destructive"` or `"destructive-ghost"` on a `Button`,
   `destructive: true` in a menu, never `text-destructive` by hand. Cancel, Close and Dismiss stay neutral.
+- Picking a person always shows their picture before their name (DESIGN.md → The Face First Rule), with
+  `components/person.tsx`: `MemberItem` in a `Select`, `MemberPicture` beside a checkbox or as the `mark` of a menu
+  entry, `PersonInput` for a field that suggests people. Never a `datalist`, which can't show pictures.
 - Simple first (DESIGN.md): controls are at least 40px (44px on touch) through the size tokens
   (`--control`, `--control-sm`, `--control-xs`), a page header shows one main action in words and
   puts the rest in its Options menu (`PageMenu`), and one click opens. A new page joins the list in

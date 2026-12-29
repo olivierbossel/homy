@@ -12020,12 +12020,12 @@ export interface components {
             /** Format: date */
             due_date?: string | null;
             due_time?: string | null;
-            important?: boolean;
             /**
              * Format: uuid
              * @description Makes it a sub-task of that task.
              */
             parent_id?: string | null;
+            priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
             /** Format: uuid */
             section_id?: string | null;
@@ -13528,12 +13528,12 @@ export interface components {
             files: components["schemas"]["SharedTodoFile"][];
             /** Format: uuid */
             id: string;
-            important: boolean;
             /**
              * Format: uuid
              * @description The task it is a sub-task of.
              */
             parent_id?: string | null;
+            priority?: null | components["schemas"]["TodoPriority"];
             /** Format: uuid */
             section_id?: string | null;
             title: string;
@@ -14053,6 +14053,11 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /**
+         * @description How much a task matters. Kept as a number, so that the database sorts them.
+         * @enum {string}
+         */
+        TodoPriority: "low" | "medium" | "high";
         /** @description How often a task comes back. */
         TodoRepeat: {
             /**
@@ -14143,7 +14148,6 @@ export interface components {
             due_time?: string | null;
             /** Format: uuid */
             id: string;
-            important: boolean;
             /** Format: uuid */
             list_id: string;
             /**
@@ -14153,6 +14157,7 @@ export interface components {
             parent_id?: string | null;
             /** Format: int32 */
             position: number;
+            priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
             /** Format: uuid */
             section_id?: string | null;
@@ -14818,7 +14823,7 @@ export interface components {
             /** @description `null` takes the password away. Visitors give a new one again. */
             password?: string | null;
         };
-        /** @description What to change; `null` empties the person, the day, the time and the repeat. */
+        /** @description What to change; `null` empties the priority, the person, the day, the time and the repeat. */
         UpdateTodoTask: {
             /** Format: uuid */
             assignee_id?: string | null;
@@ -14829,7 +14834,7 @@ export interface components {
              */
             due_date?: string | null;
             due_time?: string | null;
-            important?: boolean | null;
+            priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
             title?: string | null;
         };

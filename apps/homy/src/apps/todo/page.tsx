@@ -56,6 +56,7 @@ import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { ListView } from "./list";
+import { ListsPanel } from "./lists-panel";
 import { MessagesDialog } from "./messages";
 import { MyTasks } from "./my-tasks";
 import { useTicking } from "./parts";
@@ -173,7 +174,7 @@ export function TodoPage() {
   ];
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <PageHeader
         title={t("nav.todo")}
         subtitle={
@@ -218,7 +219,11 @@ export function TodoPage() {
         ]}
       />
 
-      <nav className="relative flex gap-2 overflow-x-auto px-1 pb-1" aria-label={t("todo.lists")}>
+      {/* Where the panel has no room beside the tasks, the lists are a row above them. */}
+      <nav
+        className="relative flex gap-2 overflow-x-auto px-1 pb-1 lg:hidden"
+        aria-label={t("todo.lists")}
+      >
         {places.map((p) => (
           <ItemMenu
             key={p.id ?? "mine"}
@@ -256,27 +261,39 @@ export function TodoPage() {
         ))}
       </nav>
 
-      {!listId ? (
-        <MyTasks
+      <div className="grid gap-(--gutter) lg:grid-cols-[1.7fr_1fr]">
+        <div className="grid min-w-0 content-start gap-(--gutter)">
+          {!listId ? (
+            <MyTasks
+              lists={all}
+              field={field}
+              onTick={ticking.tick}
+              onOpen={setTaskId}
+              onList={setListId}
+            />
+          ) : detail.data && detail.data.list.id === listId ? (
+            <ListView
+              key={listId}
+              detail={detail.data}
+              listActions={listActions(detail.data.list)}
+              onTick={ticking.tick}
+              onOpen={setTaskId}
+              onSection={(s) => setSection({ listId, section: s })}
+              onStart={() => setNaming({ list: null, from: detail.data.list })}
+            />
+          ) : (
+            <Skeleton className="h-64 rounded-3xl" />
+          )}
+        </div>
+        <ListsPanel
           lists={all}
-          field={field}
-          onTick={ticking.tick}
-          onOpen={setTaskId}
-          onList={setListId}
+          loading={lists.isLoading}
+          current={listId}
+          due={due}
+          actionsOf={listActions}
+          onOpen={setListId}
         />
-      ) : detail.data && detail.data.list.id === listId ? (
-        <ListView
-          key={listId}
-          detail={detail.data}
-          listActions={listActions(detail.data.list)}
-          onTick={ticking.tick}
-          onOpen={setTaskId}
-          onSection={(s) => setSection({ listId, section: s })}
-          onStart={() => setNaming({ list: null, from: detail.data.list })}
-        />
-      ) : (
-        <Skeleton className="h-64 rounded-3xl" />
-      )}
+      </div>
 
       <ListDialog state={naming} onClose={() => setNaming(null)} onCreated={setListId} />
       <TemplatesDialog

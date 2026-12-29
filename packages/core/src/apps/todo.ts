@@ -69,7 +69,15 @@ export function todoGroup(
   return days <= Math.max(toSunday, 1) ? "week" : "later";
 }
 
-/** The groups that have tasks, in order: the important ones first, then the first due. */
+/** The priorities, as a member picks them. */
+export const TODO_PRIORITIES = ["low", "medium", "high"] as const;
+export type TodoPriority = (typeof TODO_PRIORITIES)[number];
+
+/** Where a priority comes: the high ones first, those without one last. */
+const rank = (t: Pick<TodoTask, "priority">) =>
+  t.priority ? TODO_PRIORITIES.indexOf(t.priority) + 1 : 0;
+
+/** The groups that have tasks, in order: the highest priority first, then the first due. */
 export function groupTodos<T extends TodoTask>(
   tasks: readonly T[],
   now = new Date(),
@@ -79,7 +87,7 @@ export function groupTodos<T extends TodoTask>(
     group,
     tasks: tasks
       .filter((t) => todoGroup(t, now) === group)
-      .sort((a, b) => Number(b.important) - Number(a.important) || when(a).localeCompare(when(b))),
+      .sort((a, b) => rank(b) - rank(a) || when(a).localeCompare(when(b))),
   })).filter((g) => g.tasks.length > 0);
 }
 
@@ -350,7 +358,11 @@ function useTaskPatch<T extends { id: string }, R>(
   const api = useApi();
   const qc = useQueryClient();
   const hid = useSession((s) => s.householdId);
+  const mutationKey = ["todo-tasks", hid];
   return useMutation({
+    mutationKey,
+    // One after the other: completing a task must not overtake the change just before it.
+    scope: { id: "todo-tasks" },
     mutationFn: (arg: T) => fn(api, arg),
     onMutate: async (arg: T) => {
       const all = todoKeys.all(hid);
@@ -379,7 +391,10 @@ function useTaskPatch<T extends { id: string }, R>(
     onError: (_e, _arg, before) => {
       for (const [key, data] of before ?? []) qc.setQueryData(key, data);
     },
-    onSettled: () => refresh(qc, hid),
+    // Only after the last one: what the server says before that lacks those still waiting.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey }) === 1) return refresh(qc, hid);
+    },
   });
 }
 

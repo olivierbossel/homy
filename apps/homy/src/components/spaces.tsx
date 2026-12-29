@@ -15,11 +15,12 @@ import {
   useSpaceWord,
 } from "@homy/core";
 import { cn } from "cn";
-import { ChevronsUpDown, Clock, Filter, Layers, Plus, Share2, UserRound } from "lucide-react";
+import { ChevronsUpDown, Clock, Filter, Layers, Plus, Share2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
+import { MemberPicture } from "@/components/person";
 import {
   type LinkedItem,
   type LinkedTodo,
@@ -819,7 +820,7 @@ export function CreateSpaceDialog({
                     htmlFor={id}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
                   >
-                    <UserRound className="size-4 text-muted-foreground" aria-hidden />
+                    <MemberPicture userId={m.user_id} name={m.name} />
                     <span className="truncate text-sm">{m.name}</span>
                   </label>
                   {role && (

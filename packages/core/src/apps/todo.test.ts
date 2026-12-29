@@ -13,7 +13,7 @@ import {
 /** Wednesday 30 December 2026, 10:00. */
 const NOW = new Date(2026, 11, 30, 10, 0);
 const task = (title: string, due_date: string | null, due_time: string | null = null) =>
-  ({ id: title, title, due_date, due_time, important: false, completed_at: null }) as TodoTask;
+  ({ id: title, title, due_date, due_time, priority: null, completed_at: null }) as TodoTask;
 
 describe("my tasks", () => {
   it("puts each task in its group", () => {
@@ -31,8 +31,8 @@ describe("my tasks", () => {
     expect(todoGroup(task("x", "2027-01-04"), sunday)).toBe("week");
     expect(todoGroup(task("x", "2027-01-05"), sunday)).toBe("later");
   });
-  it("starts with the important ones, then the first due", () => {
-    const urgent = { ...task("urgent", "2026-12-28"), important: true };
+  it("starts with the highest priority, then the first due", () => {
+    const urgent = { ...task("urgent", "2026-12-28"), priority: "high" as const };
     const all = [task("b", "2026-12-29"), task("a", "2026-12-01"), urgent, task("c", null)];
     expect(groupTodos(all, NOW).map((g) => [g.group, g.tasks.map((t) => t.id)])).toEqual([
       ["overdue", ["urgent", "a", "b"]],

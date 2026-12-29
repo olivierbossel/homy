@@ -132,7 +132,7 @@ async fn a_task_that_repeats_makes_the_next(db: PgPool) {
     done(&app, &mom, &bins, true).await;
     let next = id(&called(&app, &mom, &l, "Bins").await[0]);
     let path = format!("/todo/tasks/{next}");
-    ok(&app, &mom, 200, "PATCH", &path, json!({"important": true})).await;
+    ok(&app, &mom, 200, "PATCH", &path, json!({"priority": "high"})).await;
     let back = done(&app, &mom, &bins, false).await;
     assert_eq!(back["repeat"], json!(null));
     assert_eq!(called(&app, &mom, &l, "Bins").await.len(), 2);
@@ -440,7 +440,7 @@ async fn lists_start_from_templates(db: PgPool) {
     let bags = format!("/todo/lists/{l}/sections");
     let bags = id(&ok(&app, &mom, 201, "POST", &bags, section).await);
     let today = Utc::now().date_naive();
-    let new = json!({"title": "Pack", "section_id": bags, "assignee_id": dad.id, "important": true,
+    let new = json!({"title": "Pack", "section_id": bags, "assignee_id": dad.id, "priority": "high",
         "description": "Gloves", "due_date": today, "repeat": {"every": 1, "unit": "year"}});
     let pack = task(&app, &mom, &l, new).await;
     task(&app, &mom, &l, json!({"title": "Socks", "parent_id": pack})).await;
@@ -477,8 +477,8 @@ async fn lists_start_from_templates(db: PgPool) {
     let pack = tasks.iter().find(|t| t["title"] == "Pack").unwrap();
     assert_eq!(pack["section_id"], d["sections"][0]["id"]);
     assert_eq!(
-        (&pack["important"], &pack["description"]),
-        (&json!(true), &json!("Gloves"))
+        (&pack["priority"], &pack["description"]),
+        (&json!("high"), &json!("Gloves"))
     );
     for none in ["assignee_id", "due_date", "repeat", "completed_at"] {
         assert_eq!(pack[none], json!(null), "{none}");
@@ -596,7 +596,7 @@ async fn a_link_shows_one_list(db: PgPool) {
     let other = list(&app, &mom, "Secret", "mine").await;
     let secret = task(&app, &mom, &other, json!({"title": "Hidden"})).await;
     let new = json!({"title": "Cake", "description": "no nuts", "assignee_id": mom.id,
-        "due_date": "2031-05-06", "important": true});
+        "due_date": "2031-05-06", "priority": "high"});
     let cake = task(&app, &mom, &l, new).await;
     let c = format!("/todo/tasks/{cake}/comments");
     ok(

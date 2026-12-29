@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
-import { Fragment, type ReactElement, useRef } from "react";
+import { Fragment, type ReactElement, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { ColorSquare } from "./color-picker";
@@ -36,6 +36,8 @@ export interface ItemAction {
   /** Tells it from another action with the same label. */
   id?: string;
   icon?: LucideIcon;
+  /** Shown instead of an icon: a person's picture, a flag in its color. */
+  mark?: ReactNode;
   /** The square of a calendar or an address book, instead of an icon. */
   color?: string;
   /** The name of the group it is in, written once above the group (a space). */
@@ -136,6 +138,7 @@ export function ItemMenu({
 }
 
 function Mark({ action: a }: { action: ItemAction }) {
+  if (a.mark) return a.mark;
   if (a.color) return <ColorSquare color={a.color} className="mx-[3px]" />;
   const Icon = a.icon;
   return Icon ? <Icon /> : null;

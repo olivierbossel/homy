@@ -35,6 +35,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { MemberPicture, PersonInput } from "@/components/person";
 import { Group, Toggle } from "@/components/settings-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,8 +97,24 @@ export function GuestsField({
   const isMember = (e: string) =>
     members.some((m) => m.email.toLowerCase() === e.trim().toLowerCase());
 
-  const add = () => {
-    const parts = draft
+  const typed = draft.trim().toLowerCase();
+  const offered = members
+    .filter((m) => {
+      const email = m.email.toLowerCase();
+      return (
+        email !== organizer?.toLowerCase() &&
+        !value.some((g) => g.email.toLowerCase() === email) &&
+        (email.includes(typed) || m.name.toLowerCase().includes(typed))
+      );
+    })
+    .map((m) => ({
+      value: m.email,
+      name: m.name,
+      picture: <MemberPicture userId={m.user_id} name={m.name} />,
+    }));
+
+  const add = (text: string) => {
+    const parts = text
       .split(/[,;\s]+/)
       .map((p) => p.trim())
       .filter(Boolean);
@@ -177,37 +194,28 @@ export function GuestsField({
       )}
       {!readOnly && (
         <div className="flex gap-2">
-          <Input
+          <PersonInput
             id={`${id}-guest`}
-            list={`${id}-members`}
             type="email"
             inputMode="email"
-            autoComplete="off"
             placeholder={t("calendar.guests.placeholder")}
+            label={t("spaces.members")}
+            people={offered}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === ",") {
-                e.preventDefault();
-                add();
-              }
+            onChange={setDraft}
+            onPick={add}
+            onEnter={(key) => {
+              if (key !== "Enter" && key !== ",") return false;
+              add(draft);
+              return true;
             }}
             className="h-11 rounded-xl"
           />
-          <datalist id={`${id}-members`}>
-            {members
-              .filter((m) => m.email.toLowerCase() !== organizer?.toLowerCase())
-              .map((m) => (
-                <option key={m.user_id} value={m.email}>
-                  {m.name}
-                </option>
-              ))}
-          </datalist>
           <Button
             type="button"
             variant="outline"
             className="h-11 shrink-0 rounded-full px-4"
-            onClick={add}
+            onClick={() => add(draft)}
             disabled={!draft.trim()}
           >
             <Plus />

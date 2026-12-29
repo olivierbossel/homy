@@ -15,7 +15,6 @@ import {
 import {
   CalendarDays,
   Check,
-  Flag,
   ListTree,
   Loader2,
   MessageCircle,
@@ -42,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { PriorityMark } from "./priority";
 
 /** "today 14:00", "tomorrow", "Fri 9 Jan": when a task is due. */
 export function useWhen(): (date: string, time?: string | null) => string {
@@ -206,13 +206,6 @@ export function TaskRow({
           className="grid min-w-0 flex-1 gap-0.5 py-3 text-left"
         >
           <span className="flex min-w-0 items-center gap-2">
-            {task.important && (
-              <Flag
-                role="img"
-                aria-label={t("todo.important")}
-                className={cn("size-3.5 shrink-0 fill-current", done && "text-muted-foreground")}
-              />
-            )}
             <span className={cn("truncate", done && "text-muted-foreground line-through")}>
               {task.title}
             </span>
@@ -222,6 +215,7 @@ export function TaskRow({
             {done && task.completed_by_name && (
               <span>{t("todo.doneBy", { name: task.completed_by_name })}</span>
             )}
+            {task.priority && <PriorityMark value={task.priority} done={done} />}
             {!done && task.due_date && (
               <span
                 className={cn(

@@ -6,7 +6,7 @@
 //! and files only come when the creator chose to include them. A link shows and nothing more, unless
 //! its creator lets visitors complete and add tasks, on a list the creator can change themselves.
 
-use super::tasks::{self, NewTodoTask, NewTodoTasks, TodoTask};
+use super::tasks::{self, NewTodoTask, NewTodoTasks, TodoPriority, TodoTask};
 use super::{TABLE, TodoSection, attachments, sections};
 use crate::apps::AppId;
 use crate::auth::{self, AuthContext};
@@ -451,7 +451,7 @@ pub struct SharedTodoTask {
     /// The task it is a sub-task of.
     pub parent_id: Option<Uuid>,
     pub title: String,
-    pub important: bool,
+    pub priority: Option<TodoPriority>,
     pub due_date: Option<NaiveDate>,
     #[schema(value_type = Option<String>)]
     pub due_time: Option<NaiveTime>,
@@ -575,7 +575,7 @@ impl Opened {
             section_id: t.section_id,
             parent_id: t.parent_id,
             title: t.title,
-            important: t.important,
+            priority: t.priority,
             due_date: t.due_date,
             due_time: t.due_time,
             done: t.completed_at.is_some(),

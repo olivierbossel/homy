@@ -11,7 +11,7 @@ import {
 } from "@homy/core";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { CalendarDays, Flag, MessageCircle, Paperclip, User } from "lucide-react";
+import { CalendarDays, MessageCircle, Paperclip, User } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { FileDialog } from "./files";
 import { AddTask, Tick, useWhen } from "./parts";
+import { PriorityMark } from "./priority";
 
 /**
  * A list as anyone holding its link sees it, without an account: its tasks, to read and (when the
@@ -195,13 +196,6 @@ function Row({
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        {task.important && (
-          <Flag
-            role="img"
-            aria-label={t("todo.important")}
-            className="size-3.5 shrink-0 fill-current"
-          />
-        )}
         <span
           className={cn("min-w-0 break-words", task.done && "text-muted-foreground line-through")}
         >
@@ -209,6 +203,7 @@ function Row({
         </span>
       </span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground empty:hidden">
+        {task.priority && <PriorityMark value={task.priority} done={task.done} />}
         {!task.done && task.due_date && (
           <span className="inline-flex items-center gap-1 tabular-nums">
             <CalendarDays className="size-3.5" aria-hidden />
