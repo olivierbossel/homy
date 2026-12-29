@@ -91,6 +91,28 @@ test("a Family event is in every member's calendar", async ({ browser }) => {
   await expect(row.getByRole("img", { name: /^Family · Everyone/ })).toBeVisible();
 });
 
+test("a new event opened before the spaces load still starts in Mine", async ({ browser }) => {
+  const { owner } = await household([]);
+  const page = await signedIn(browser, owner);
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/api/spaces", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const calendars = page.waitForResponse("**/api/calendars");
+  await page.goto("/calendar");
+  await (await calendars).finished();
+  await page.getByRole("button", { name: "New event" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Title").fill("Doctor");
+  release();
+  await expect(sheet.getByRole("combobox", { name: "Calendar" })).toHaveText(/Personal/);
+  await expect(sheet.getByLabel("Title")).toHaveValue("Doctor");
+});
+
 // ---------------------------------------------------------------- day and week
 
 const pad = (n: number) => String(n).padStart(2, "0");

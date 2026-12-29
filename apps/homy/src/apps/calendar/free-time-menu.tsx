@@ -8,9 +8,11 @@ import {
   useCreateEvent,
   useDefaultSpace,
   useDeleteEvent,
+  useMe,
   useOwnership,
   useSelectedSpaceIds,
   useSpaceOf,
+  useSpaces,
   useUpdateCalendar,
 } from "@homy/core";
 import {
@@ -60,8 +62,11 @@ export function useDefaultCalendar(): string {
   const list = useCalendars().data ?? [];
   const space = useDefaultSpace();
   const own = useOwnership();
+  // Until the spaces are here every calendar looks like the Family's, and a private event would go there.
+  const known = [useSpaces().data, useMe().data].every(Boolean);
   const wanted = (c: Calendar) =>
     space === "mine" || space === "family" ? own(c.space_id) === space : c.space_id === space;
+  if (!known) return "";
   return (
     list.find((c) => c.is_default && wanted(c))?.id ?? list.find((c) => c.is_default)?.id ?? ""
   );
