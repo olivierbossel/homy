@@ -53,7 +53,7 @@ test("photos of pages sent together on Telegram become one scanned document", as
   const ui = await signedIn(browser, owner);
   await ui.goto("/inbox");
   await ui.getByRole("button", { name: /^Scan .*\.pdf/ }).click();
-  await expect(ui.getByRole("complementary")).toContainText("Telegram · E2E: Bail").toBeVisible();
+  await expect(ui.getByRole("complementary")).toContainText("Telegram · E2E: Bail");
 
   // Photos without a page in them stay photos, one item each.
   const sky = pngOf(64, 48, () => [90, 160, 230]);

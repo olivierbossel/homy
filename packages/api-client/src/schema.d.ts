@@ -3489,6 +3489,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/invitations/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer an invitation that came by email: its event joins my calendar, unless I decline. The answer
+         *     says whether the organizer was told.
+         */
+        post: operations["answer_mail_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/invitations/{id}/cancelled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An event I had added was cancelled by its organizer: take it out of my calendar, or keep it. */
+        post: operations["answer_cancelled_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/notices/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Got it": these notices leave my Inbox. */
+        post: operations["read_inbox_notices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox/settings": {
         parameters: {
             query?: never;
@@ -7830,6 +7884,16 @@ export interface components {
             /** @description `accepted`, `tentative` or `declined`. */
             answer: string;
         };
+        /** @description What came of an answer. */
+        Answered: {
+            /**
+             * Format: uuid
+             * @description The event in the member's calendar, unless they declined.
+             */
+            event_id?: string | null;
+            /** @description Whether the organizer was sent the answer. */
+            told: boolean;
+        };
         ApiToken: {
             /** @description Agents using it on the MCP endpoint may read logs. */
             can_logs: boolean;
@@ -8327,6 +8391,11 @@ export interface components {
             url?: string | null;
             /** Format: int32 */
             views: number;
+        };
+        /** @description What to do with an event its organizer cancelled. */
+        CancelledAnswer: {
+            /** @description Take it out of my calendar; otherwise it stays. */
+            remove: boolean;
         };
         /**
          * @description Something Homy does with AI. Each one is set separately.
@@ -9704,6 +9773,16 @@ export interface components {
              */
             count: number;
         };
+        /** @description A task given to the member, as the Inbox shows it. */
+        GivenTask: {
+            description: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            list_name: string;
+            title: string;
+        };
         Goal: {
             /**
              * Format: uuid
@@ -10101,6 +10180,10 @@ export interface components {
             /** @enum {string} */
             kind: "event";
         } | {
+            invitation: components["schemas"]["MailInvitation"];
+            /** @enum {string} */
+            kind: "mail_invitation";
+        } | {
             approval: components["schemas"]["Approval"];
             /** @enum {string} */
             kind: "approval";
@@ -10124,6 +10207,27 @@ export interface components {
             /** @enum {string} */
             kind: "document_entry";
             suggestion: components["schemas"]["WaitingEntry"];
+        } | {
+            by_name: string;
+            items: components["schemas"]["SharedItem"][];
+            /** @enum {string} */
+            kind: "shared";
+            /** @description For `POST /inbox/notices/read`. */
+            notices: string[];
+            /** Format: uuid */
+            space_id: string;
+        } | {
+            by_name: string;
+            /** @enum {string} */
+            kind: "space";
+            notices: string[];
+            space: components["schemas"]["SpaceInfo"];
+        } | {
+            by_name: string;
+            /** @enum {string} */
+            kind: "task";
+            notices: string[];
+            task: components["schemas"]["GivenTask"];
         } | {
             /** @enum {string} */
             kind: "subscription";
@@ -10440,7 +10544,7 @@ export interface components {
          * @description Which kind of link a child made.
          * @enum {string}
          */
-        LinkOf: "files" | "calendar" | "contacts";
+        LinkOf: "files" | "calendar" | "contacts" | "todo";
         LinkedDocument: {
             /** Format: date-time */
             created_at: string;
@@ -10731,6 +10835,39 @@ export interface components {
             path: string;
             /** @description Whether it holds mail; others only hold folders. */
             selectable: boolean;
+        };
+        MailInvitation: {
+            all_day: boolean;
+            /** @description Whether Homy can send the answer to the organizer. */
+            can_tell: boolean;
+            /**
+             * Format: date-time
+             * @description Exclusive end, as for events.
+             */
+            ends_at: string;
+            /**
+             * Format: uuid
+             * @description The event in the member's calendar, once added: this is then a change of it.
+             */
+            event_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The member's address among the guests. */
+            invited_as?: string | null;
+            location: string;
+            meeting_url?: string | null;
+            notes: string;
+            organizer_email?: string | null;
+            organizer_name: string;
+            /** Format: date-time */
+            received_at: string;
+            rrule?: string | null;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description `waiting`, or `cancelled` when the organizer called off an event the member had added. */
+            status: string;
+            title: string;
+            tz: string;
         };
         /** @description Mail choices made when connecting. */
         MailOptions: {
@@ -11190,7 +11327,7 @@ export interface components {
         Monitor: {
             /** @description Comma-separated words, one of which must be in the sender's address or name. Empty: any. */
             from?: string;
-            /** @description `bills` or `documents`. */
+            /** @description `invitations`, `bank_statements`, `bills` or `documents`. */
             kind: string;
             /** @description Comma-separated words, one of which must be in the subject. Empty: any. */
             subject?: string;
@@ -12555,6 +12692,10 @@ export interface components {
         QrPayload: {
             /** @description The text content of a Swiss QR-bill code. */
             payload: string;
+        };
+        /** @description The notices a member has read. */
+        ReadNotices: {
+            ids: string[];
         };
         /** @description The online service Homy recommends for a capability. */
         Recommended: {
@@ -22318,6 +22459,75 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InboxFeed"];
                 };
+            };
+        };
+    };
+    answer_mail_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Answer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answered"];
+                };
+            };
+        };
+    };
+    answer_cancelled_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelledAnswer"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_inbox_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadNotices"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

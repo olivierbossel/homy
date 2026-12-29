@@ -32,9 +32,9 @@ export function Score({ item, className }: { item: InboxItem; className?: string
 }
 
 /** The answers of an entry: words where there is room, else only their icons. */
-/** What refuses is red (DESIGN.md → The Red Means Gone Rule). */
+/** What refuses or removes is red (DESIGN.md → The Red Means Gone Rule). */
 function look(act: Act, compact: boolean) {
-  if (act.refuses) return compact ? "destructive-ghost" : "destructive";
+  if (act.refuses || act.removes) return compact ? "destructive-ghost" : "destructive";
   if (act.main) return compact ? "outline" : "default";
   return compact ? "ghost" : "outline";
 }

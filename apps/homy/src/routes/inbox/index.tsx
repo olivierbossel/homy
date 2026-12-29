@@ -113,7 +113,7 @@ export function InboxPage() {
       label: a.label,
       icon: a.icon,
       disabled: a.disabled,
-      destructive: !!a.refuses,
+      destructive: !!a.refuses || !!a.removes,
       separated: !!a.refuses,
       onSelect: () => act(entry, a),
     })),

@@ -9940,6 +9940,107 @@
         }
       }
     },
+    "/api/inbox/invitations/{id}/answer": {
+      "post": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "Answer an invitation that came by email: its event joins my calendar, unless I decline. The answer\nsays whether the organizer was told.",
+        "operationId": "answer_mail_invitation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answered"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/invitations/{id}/cancelled": {
+      "post": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "An event I had added was cancelled by its organizer: take it out of my calendar, or keep it.",
+        "operationId": "answer_cancelled_invitation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelledAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/inbox/notices/read": {
+      "post": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "\"Got it\": these notices leave my Inbox.",
+        "operationId": "read_inbox_notices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadNotices"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/inbox/settings": {
       "get": {
         "tags": [
@@ -22837,6 +22938,27 @@
           }
         }
       },
+      "Answered": {
+        "type": "object",
+        "description": "What came of an answer.",
+        "required": [
+          "told"
+        ],
+        "properties": {
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event in the member's calendar, unless they declined."
+          },
+          "told": {
+            "type": "boolean",
+            "description": "Whether the organizer was sent the answer."
+          }
+        }
+      },
       "ApiToken": {
         "type": "object",
         "required": [
@@ -24013,6 +24135,19 @@
           "views": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CancelledAnswer": {
+        "type": "object",
+        "description": "What to do with an event its organizer cancelled.",
+        "required": [
+          "remove"
+        ],
+        "properties": {
+          "remove": {
+            "type": "boolean",
+            "description": "Take it out of my calendar; otherwise it stays."
           }
         }
       },
@@ -27682,6 +27817,38 @@
           }
         }
       },
+      "GivenTask": {
+        "type": "object",
+        "description": "A task given to the member, as the Inbox shows it.",
+        "required": [
+          "id",
+          "title",
+          "list_name",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "list_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Goal": {
         "type": "object",
         "required": [
@@ -28672,6 +28839,25 @@
           },
           {
             "type": "object",
+            "description": "An event the member is invited to by email, a change of it, or its cancellation.",
+            "required": [
+              "invitation",
+              "kind"
+            ],
+            "properties": {
+              "invitation": {
+                "$ref": "#/components/schemas/MailInvitation"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mail_invitation"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A document or photo a child asked to share.",
             "required": [
               "approval",
@@ -28780,6 +28966,108 @@
               },
               "suggestion": {
                 "$ref": "#/components/schemas/WaitingEntry"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What someone shared with the member, by one person in one go. Nothing to decide.",
+            "required": [
+              "by_name",
+              "space_id",
+              "items",
+              "notices",
+              "kind"
+            ],
+            "properties": {
+              "by_name": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SharedItem"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shared"
+                ]
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "For `POST /inbox/notices/read`."
+              },
+              "space_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A space the member was added to. Nothing to decide.",
+            "required": [
+              "by_name",
+              "space",
+              "notices",
+              "kind"
+            ],
+            "properties": {
+              "by_name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "space"
+                ]
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "space": {
+                "$ref": "#/components/schemas/SpaceInfo"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A task given to the member. Nothing to decide.",
+            "required": [
+              "by_name",
+              "task",
+              "notices",
+              "kind"
+            ],
+            "properties": {
+              "by_name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "task"
+                ]
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "task": {
+                "$ref": "#/components/schemas/GivenTask"
               }
             }
           },
@@ -29549,7 +29837,8 @@
         "enum": [
           "files",
           "calendar",
-          "contacts"
+          "contacts",
+          "todo"
         ]
       },
       "LinkedDocument": {
@@ -30484,6 +30773,101 @@
           "selectable": {
             "type": "boolean",
             "description": "Whether it holds mail; others only hold folders."
+          }
+        }
+      },
+      "MailInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "all_day",
+          "tz",
+          "location",
+          "notes",
+          "organizer_name",
+          "status",
+          "received_at",
+          "can_tell"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "can_tell": {
+            "type": "boolean",
+            "description": "Whether Homy can send the answer to the organizer."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive end, as for events."
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event in the member's calendar, once added: this is then a change of it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invited_as": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's address among the guests."
+          },
+          "location": {
+            "type": "string"
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "organizer_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organizer_name": {
+            "type": "string"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`waiting`, or `cancelled` when the organizer called off an event the member had added."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tz": {
+            "type": "string"
           }
         }
       },
@@ -31668,7 +32052,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`bills` or `documents`."
+            "description": "`invitations`, `bank_statements`, `bills` or `documents`."
           },
           "subject": {
             "type": "string",
@@ -35346,6 +35730,22 @@
           "payload": {
             "type": "string",
             "description": "The text content of a Swiss QR-bill code."
+          }
+        }
+      },
+      "ReadNotices": {
+        "type": "object",
+        "description": "The notices a member has read.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

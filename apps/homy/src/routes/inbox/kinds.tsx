@@ -80,6 +80,8 @@ export interface Act {
   /** `done` is called once it is answered, when the entry leaves. */
   run: (done: () => void) => void;
   main?: boolean;
+  /** It takes something away without asking: red like what refuses. */
+  removes?: boolean;
   /** It refuses something: last, and asked first. */
   refuses?: { title: string; body: string };
   /** Left to the panel and the menu where a row is narrow. */
@@ -345,6 +347,7 @@ export function useDescribe(): (entry: InboxEntry) => Described {
             label: t("inbox.removeEvent"),
             icon: Trash2,
             main: true,
+            removes: true,
             disabled: answerCancelled.isPending,
             run: (done) =>
               answerCancelled.mutate(
