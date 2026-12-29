@@ -1,0 +1,121 @@
+//! What the links to lists have in common (address books, calendars): their password, the grant it
+//! gives, and whether they still work.
+
+use crate::{Error, Result, auth};
+use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
+
+const MIN_PASSWORD: usize = 4;
+
+/// The hash to keep of the password given for a new link; none for a blank one.
+pub(crate) fn password_hash(password: Option<&str>) -> Result<Option<String>> {
+    let Some(p) = password.map(str::trim).filter(|p| !p.is_empty()) else {
+        return Ok(None);
+    };
+    if p.chars().count() < MIN_PASSWORD {
+        return Err(Error::validation(format!(
+            "Use at least {MIN_PASSWORD} characters for the password."
+        )));
+    }
+    Ok(Some(auth::hash_password(p)?))
+}
+
+/// A link's last day, which must be ahead.
+pub(crate) fn check_expiry(expires_at: Option<DateTime<Utc>>) -> Result<()> {
+    if expires_at.is_some_and(|t| t <= Utc::now()) {
+        return Err(Error::validation("Pick a date in the future."));
+    }
+    Ok(())
+}
+
+/// What proves the password was given: it changes with the link and its password, and only the
+/// server can make it. None for a link without a password.
+pub(crate) fn grant(token_hash: &[u8], password_hash: Option<&str>) -> Option<String> {
+    let pw = password_hash?;
+    let mut h = Sha256::new();
+    h.update(token_hash);
+    h.update(b":");
+    h.update(pw.as_bytes());
+    Some(hex::encode(h.finalize()))
+}
+
+/// Check the password a visitor gave; the answer is the grant.
+pub(crate) fn unlock(
+    token_hash: &[u8],
+    password_hash: Option<&str>,
+    given: &str,
+) -> Result<String> {
+    let Some(hash) = password_hash else {
+        return Ok(String::new());
+    };
+    if !auth::verify_password(given.trim(), hash) {
+        return Err(Error::Unauthorized("That's not the password.".into()));
+    }
+    Ok(grant(token_hash, Some(hash)).unwrap_or_default())
+}
+
+/// `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`.
+/// `alive`: its creator still sees something of what it shares.
+pub(crate) fn status(
+    stored: &str,
+    revoked_at: Option<DateTime<Utc>>,
+    expires_at: Option<DateTime<Utc>>,
+    alive: bool,
+) -> &'static str {
+    if revoked_at.is_some() {
+        "revoked"
+    } else if stored == "pending" {
+        "pending"
+    } else if stored == "refused" {
+        "refused"
+    } else if expires_at.is_some_and(|t| t <= Utc::now()) {
+        "expired"
+    } else if !alive {
+        "gone"
+    } else {
+        "active"
+    }
+}
+
+/// What a visitor is told whatever the reason: a link that doesn't work says nothing more.
+pub(crate) fn gone() -> Error {
+    Error::NotFound("This link doesn't work any more.".into())
+}
+
+pub(crate) fn locked() -> Error {
+    Error::Unauthorized("This link needs its password.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+
+    #[test]
+    fn grants_follow_the_link_and_its_password() {
+        assert_eq!(grant(&[1], None), None);
+        let a = grant(&[1], Some("$argon2id$a"));
+        assert!(a.is_some());
+        assert_ne!(a, grant(&[1], Some("$argon2id$b")));
+        assert_ne!(a, grant(&[2], Some("$argon2id$a")));
+    }
+
+    #[test]
+    fn passwords_are_blank_or_long_enough() {
+        assert_eq!(password_hash(None).unwrap(), None);
+        assert_eq!(password_hash(Some("  ")).unwrap(), None);
+        assert!(password_hash(Some("abc")).is_err());
+        assert!(password_hash(Some("cake")).unwrap().is_some());
+    }
+
+    #[test]
+    fn statuses() {
+        let past = Some(Utc::now() - Duration::hours(1));
+        assert_eq!(status("active", None, None, true), "active");
+        assert_eq!(status("active", None, None, false), "gone");
+        assert_eq!(status("active", None, past, true), "expired");
+        assert_eq!(status("pending", None, past, true), "pending");
+        assert_eq!(status("refused", None, None, true), "refused");
+        assert_eq!(status("pending", past, None, true), "revoked");
+    }
+}

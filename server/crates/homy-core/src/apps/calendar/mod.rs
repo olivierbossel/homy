@@ -8,6 +8,7 @@ pub mod profiles;
 pub mod providers;
 pub mod reminders;
 pub mod scheduling;
+pub mod shares;
 pub mod tools;
 
 use crate::apps::{AppId, AppSet};
@@ -899,10 +900,23 @@ pub async fn range_in(
     cals: &[calendars::Calendar],
     invited: bool,
 ) -> Result<Vec<Occurrence>> {
+    let scope = v.scope(q.space);
+    range_over(db, v, apps, q, cals, invited, scope).await
+}
+
+/// [`range_in`] over the spaces of `scope`, whatever the member selected.
+async fn range_over(
+    db: &PgPool,
+    v: &Viewer,
+    apps: AppSet,
+    q: RangeQuery,
+    cals: &[calendars::Calendar],
+    invited: bool,
+    scope: Scope,
+) -> Result<Vec<Occurrence>> {
     let household_id = v.household_id;
     let ids: Vec<Uuid> = cals.iter().map(|c| c.id).collect();
     let color = |id: Uuid| cals.iter().find(|c| c.id == id).map(|c| c.color.clone());
-    let scope = v.scope(q.space);
     let tz = parse_tz(q.tz.as_deref().unwrap_or("UTC"))?;
     if q.to < q.from {
         return Err(Error::validation("`to` is before `from`"));
@@ -1009,6 +1023,27 @@ pub async fn range_in(
         ))
     });
     Ok(out)
+}
+
+/// Every event of `cals` that the viewer sees, whatever they hide or select in their own view.
+async fn in_calendars(db: &PgPool, v: &Viewer, cals: &[Uuid]) -> Result<Vec<Event>> {
+    Ok(sqlx::query_as::<_, Event>(&format!(
+        "SELECT {COLUMNS} FROM events
+         WHERE household_id = $1 AND calendar_id = ANY($2) AND {}
+         ORDER BY starts_at, id",
+        Viewer::sql("space_id", 3)
+    ))
+    .bind(v.household_id)
+    .bind(cals)
+    .bind(v.bind())
+    .fetch_all(db)
+    .await?)
+}
+
+/// Whether an occurrence of the event starts at `at`.
+async fn occurs_at(db: &PgPool, v: &Viewer, id: Uuid, at: DateTime<Utc>) -> Result<bool> {
+    let ev = get(db, v, id).await?;
+    Ok(occurrence_starts(&ev, at, at + chrono::Duration::seconds(1)).contains(&at))
 }
 
 // ---------------------------------------------------------------- Search

@@ -894,6 +894,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's links to calendars (a manager's: everyone's, with `all`). */
+        get: operations["list_calendar_shares"];
+        put?: never;
+        /** Make a link anyone can open to see one or several calendars. */
+        post: operations["create_calendar_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar-shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a link to calendars (its creator, or a manager). */
+        delete: operations["revoke_calendar_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar-shares/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guardian lets a child's link to calendars work, or refuses it. */
+        post: operations["decide_calendar_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar/accounts": {
         parameters: {
             query?: never;
@@ -3931,6 +3983,111 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reopen_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/k/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a link to calendars shows; counts a visit. */
+        get: operations["calendar_link_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/k/{token}/calendar.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events of a link as an .ics file, when the link allows downloads. */
+        get: operations["calendar_link_ics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/k/{token}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events of a link between two days. */
+        get: operations["calendar_link_events"];
+        put?: never;
+        /** Add an event through a link that allows it. */
+        post: operations["add_calendar_link_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/k/{token}/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An event of a link. */
+        get: operations["calendar_link_event"];
+        put?: never;
+        post?: never;
+        /** Delete an event through a link that allows it: every occurrence when it repeats. */
+        delete: operations["delete_calendar_link_event"];
+        options?: never;
+        head?: never;
+        /** Change an event through a link that allows it: every occurrence when it repeats. */
+        patch: operations["update_calendar_link_event"];
+        trace?: never;
+    };
+    "/api/k/{token}/events/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip one occurrence of an event through a link that allows it. */
+        post: operations["skip_calendar_link_occurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/k/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the password of a link to calendars. */
+        post: operations["calendar_link_unlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7517,6 +7674,42 @@ export interface components {
              */
             meetings: components["schemas"]["MeetingSettings"];
         };
+        /** @description A link to calendars, as its creator and the household's managers see it. */
+        CalendarShareLink: {
+            allow_download: boolean;
+            /** @description Visitors may add, change and delete events. */
+            allow_edit: boolean;
+            /** @description Its calendars that still exist and that the requesting member sees. */
+            calendar_ids: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            created_by_name: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            include_notes: boolean;
+            /** Format: date-time */
+            last_viewed_at?: string | null;
+            /** @description The member made it. */
+            mine: boolean;
+            /** @description The names of its calendars. */
+            name: string;
+            /**
+             * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`
+             *     (its calendars are deleted, or its creator can't see them any more).
+             */
+            status: string;
+            /** @description The secret part of the link: `/k/{token}`. */
+            token: string;
+            /** @description The whole link on the public address, when remote access has one. */
+            url?: string | null;
+            /** Format: int32 */
+            views: number;
+        };
         /**
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
@@ -10474,6 +10667,24 @@ export interface components {
             name: string;
             space?: null | components["schemas"]["Space"];
         };
+        /** @description A new link to calendars. */
+        NewCalendarShare: {
+            /** @description Visitors may save the events as an .ics file. Default: yes. */
+            allow_download?: boolean | null;
+            /** @description Visitors may add, change and delete events. Default: no. */
+            allow_edit?: boolean | null;
+            /** @description The calendars it shows, at least one. */
+            calendar_ids: string[];
+            /**
+             * Format: date-time
+             * @description When the link stops working; none: until stopped.
+             */
+            expires_at?: string | null;
+            /** @description Visitors see the events' notes and meeting links. Default: no. */
+            include_notes?: boolean | null;
+            /** @description Asked before anything is shown. */
+            password?: string | null;
+        };
         NewCategory: {
             color?: string;
             /** @description `expense` (default), `income` or `transfer`. */
@@ -11921,6 +12132,28 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description A calendar seen through a link. */
+        SharedCalendar: {
+            /** @description Visitors may add, change and delete its events. */
+            can_edit: boolean;
+            color: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description What a link to calendars shows. */
+        SharedCalendarsInfo: {
+            /** @description The events can be saved as an .ics file. */
+            allow_download: boolean;
+            /** @description Its calendars (none while locked). */
+            calendars: components["schemas"]["SharedCalendar"][];
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** @description Visitors see (and, where they may, write) the events' notes. */
+            include_notes: boolean;
+            /** @description A password is needed first. */
+            locked: boolean;
+        };
         /** @description A contact seen through a link. */
         SharedContact: {
             /** Format: uuid */
@@ -12006,6 +12239,54 @@ export interface components {
             include_notes: boolean;
             /** @description A password is needed first. */
             locked: boolean;
+        };
+        /** @description An event seen through a link. */
+        SharedEvent: {
+            all_day: boolean;
+            /** Format: uuid */
+            calendar_id: string;
+            /**
+             * Format: date-time
+             * @description Exclusive end (for all-day events, the midnight after the last day).
+             */
+            ends_at: string;
+            /** Format: uuid */
+            id: string;
+            location: string;
+            /** @description None unless the link includes notes. */
+            meeting_url?: string | null;
+            /** @description Empty unless the link includes notes. */
+            notes: string;
+            rrule?: string | null;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+            tz: string;
+        };
+        /** @description What a visitor writes of an event. A field left out stays as it is. */
+        SharedEventInput: {
+            all_day?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The calendar a new event goes to: one of the link's. An event keeps its calendar.
+             */
+            calendar_id?: string | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            location?: string | null;
+            /** @description Left out by the server unless the link includes notes. */
+            notes?: string | null;
+            /** @description `FREQ=DAILY`, `FREQ=WEEKLY`, `FREQ=MONTHLY` or `FREQ=YEARLY`; `null` for no repeat. */
+            rrule?: string | null;
+            /**
+             * Format: date-time
+             * @description Needed for a new event.
+             */
+            starts_at?: string | null;
+            /** @description Needed for a new event. */
+            title?: string | null;
+            /** @description IANA time zone; a new event is in UTC without one. */
+            tz?: string | null;
         };
         SharedExpense: {
             /** Format: int64 */
@@ -15139,6 +15420,123 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_calendar_shares: {
+        parameters: {
+            query?: {
+                /** @description Every link of the household (managers). */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarShareLink"][];
+                };
+            };
+        };
+    };
+    create_calendar_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCalendarShare"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarShareLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_calendar_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_calendar_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareDecision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21598,6 +21996,387 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Invoice"];
                 };
+            };
+        };
+    };
+    calendar_link_info: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedCalendarsInfo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_link_ics: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_link_events: {
+        parameters: {
+            query: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+                /** @description First day (inclusive), in `tz`. */
+                from: string;
+                /** @description Last day (inclusive), in `tz`. */
+                to: string;
+                /** @description The visitor's IANA time zone (default UTC). */
+                tz?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Occurrence"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_calendar_link_event: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedEventInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEvent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_link_event: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEvent"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_calendar_link_event: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_calendar_link_event: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedEventInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEvent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skip_calendar_link_occurrence: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipOccurrence"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEvent"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_link_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePassword"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGrant"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

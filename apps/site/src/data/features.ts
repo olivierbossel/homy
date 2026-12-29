@@ -158,6 +158,7 @@ export const features: Feature[] = [
       },
     ],
     also: [
+      "Share one or several calendars by a private link, to read or to fill in together",
       "Invite people inside and outside the family",
       "Meeting links with Jitsi, Google Meet, Teams or Zoom",
       "Reminders on your devices and in your chat",

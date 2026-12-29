@@ -1,5 +1,4 @@
 import {
-  addDays,
   CALENDAR_VIEWS,
   type Calendar,
   type CalendarEvent,
@@ -9,18 +8,13 @@ import {
   formatDate,
   isoDay,
   type Occurrence,
-  parseDay,
-  REPEATS,
-  type Repeat,
-  repeatOf,
-  rruleOf,
-  shiftView,
   useCalendar,
   useCalendars,
   useCreateEvent,
   useDefaultSpace,
   useEvent,
   useImportIcs,
+  useIsGuest,
   useMe,
   useRecentItem,
   useSkipOccurrence,
@@ -29,9 +23,8 @@ import {
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  ChevronLeft,
-  ChevronRight,
   Download,
+  Link2,
   Loader2,
   Lock,
   Plus,
@@ -47,7 +40,6 @@ import { ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogActions,
@@ -57,25 +49,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
-import { useMedia } from "@/lib/media";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
-import { deviceStorage } from "@/platform/storage";
 import { CalendarList, CalendarPicker, CalendarSettingsDialog } from "./calendars";
 import { DeleteEventDialog } from "./delete-event";
+import { EventFieldRows, type EventFields, eventBody, fieldsFrom, localParts } from "./event-form";
 import {
   type NewAt,
   useDefaultCalendar,
@@ -83,8 +66,9 @@ import {
   usePasteAction,
   useWritableCalendars,
 } from "./free-time-menu";
-import { MonthView } from "./month";
-import { DuplicateContext, OccurrenceRow, timeOf, useEventActions } from "./occurrence";
+import { ShareCalendarsDialog } from "./links";
+import { DuplicateContext, timeOf, useEventActions } from "./occurrence";
+import { DayAgenda, onDay, PeriodPanel, periodLabel, useView } from "./period";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
@@ -95,59 +79,6 @@ import {
   myInvite,
 } from "./scheduling";
 import { DeviceOffer, SyncDialog } from "./sync";
-import { TimeGrid, WeekList } from "./time-grid";
-
-function localParts(iso: string): { date: string; time: string } {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return { date: isoDay(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
-}
-
-/** An hour after a day and time (`YYYY-MM-DDTHH:MM`), on the clock. */
-function anHourLater(at: string): { date: string; time: string } {
-  const d = new Date(at);
-  d.setHours(d.getHours() + 1);
-  return localParts(d.toISOString());
-}
-
-const VIEW_KEY = "homy.calendar.view";
-
-/** The view this device last used; the month at first. */
-function useView(): [CalendarView, (v: CalendarView) => void] {
-  const [view, setView] = useState(() => {
-    const kept = deviceStorage.getItem(VIEW_KEY);
-    return CALENDAR_VIEWS.find((v) => v === kept) ?? "month";
-  });
-  return [
-    view,
-    (v) => {
-      deviceStorage.setItem(VIEW_KEY, v);
-      setView(v);
-    },
-  ];
-}
-
-/** What the view shows, in words: a month, a week from its first to its last day, or a day. */
-function periodLabel(view: CalendarView, days: string[], day: string, locale: string): string {
-  if (view === "month")
-    return parseDay(day).toLocaleDateString(locale, { month: "long", year: "numeric" });
-  const first = days[0] ?? day;
-  const last = days[days.length - 1] ?? day;
-  // The year only when it isn't this one.
-  const thisYear = isoDay().slice(0, 4);
-  const year = [first, last].every((d) => d.startsWith(thisYear)) ? undefined : "numeric";
-  if (view === "week")
-    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year }).formatRange(
-      parseDay(first),
-      parseDay(last),
-    );
-  return parseDay(day).toLocaleDateString(locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year,
-  });
-}
 
 // ---------------------------------------------------------------- page
 
@@ -179,6 +110,9 @@ export function CalendarPage() {
   const importIcs = useImportIcs();
   // The calendar the next .ics import goes to (when none, the default one of the space new items go to).
   const importInto = useRef<string | undefined>(undefined);
+  /** The calendars picked first in the dialog that shares them by link; closed when null. */
+  const [linking, setLinking] = useState<string[] | null>(null);
+  const guest = useIsGuest();
   const [settingsOf, setSettingsOf] = useState<Calendar | null>(null);
   const calendars = useCalendars();
   // Keep the open settings in step with the list after each change.
@@ -190,18 +124,6 @@ export function CalendarPage() {
   const days = useMemo(() => viewDays(view, selected), [view, selected]);
   const range = useCalendar(days[0] ?? today, days[days.length - 1] ?? today);
   const items = range.data ?? [];
-  // Seven columns of hours need room: a phone, or a small window beside the panel, has a list.
-  const wide = useMedia("(min-width: 48rem) and (max-width: 63.99rem), (min-width: 80rem)");
-
-  const byDay = useMemo(() => {
-    const map = new Map<string, Occurrence[]>();
-    for (const d of days) {
-      const list = (range.data ?? []).filter((o) => o.date <= d && o.end_date >= d);
-      if (list.length > 0) map.set(d, list);
-    }
-    return map;
-  }, [range.data, days]);
-
   const openItem = (o: Occurrence) => {
     if (o.kind === "invoice") navigate({ to: "/money/bills" });
     else if (o.kind === "birthday")
@@ -220,13 +142,6 @@ export function CalendarPage() {
     );
 
   const label = periodLabel(view, days, selected, i18n.language);
-  const showsToday =
-    view === "month" ? selected.slice(0, 7) === today.slice(0, 7) : days.includes(today);
-  const showDay = (day: string) => {
-    setSelected(day);
-    setView("day");
-  };
-
   const freeActions = useFreeTimeActions({
     view,
     onNew: ({ at, calendarId, allDay }: NewAt) =>
@@ -281,6 +196,11 @@ export function CalendarPage() {
               icon: RefreshCw,
               onSelect: () => setFeedOpen(true),
             },
+            !guest && {
+              label: t("calendar.links.action"),
+              icon: Link2,
+              onSelect: () => setLinking([]),
+            },
             {
               label: t("calendar.settings.title"),
               icon: Settings2,
@@ -303,74 +223,17 @@ export function CalendarPage() {
         </PageHeader>
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
-          <section className="panel self-start p-2 pt-3 sm:p-5" aria-labelledby="cal-period">
-            <div className="mb-4 flex items-center gap-1 pl-2 sm:pl-3">
-              <h2
-                id="cal-period"
-                aria-live="polite"
-                className="min-w-0 flex-1 text-lg font-medium sm:text-xl text-balance first-letter:uppercase"
-              >
-                {label}
-              </h2>
-              {!showsToday && (
-                <Button
-                  variant="ghost"
-                  className="h-(--control-sm) rounded-full px-4"
-                  onClick={() => setSelected(today)}
-                >
-                  {t("calendar.today")}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) rounded-full"
-                onClick={() => setSelected(shiftView(view, selected, -1))}
-                aria-label={t(`calendar.prev.${view}`)}
-              >
-                <ChevronLeft />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) rounded-full"
-                onClick={() => setSelected(shiftView(view, selected, 1))}
-                aria-label={t(`calendar.next.${view}`)}
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-            {view === "month" ? (
-              <MonthView
-                days={days}
-                byDay={byDay}
-                selected={selected}
-                onSelect={setSelected}
-                onOpen={openItem}
-                onAdd={(day) => setOpen({ event: { starts_at: day } })}
-                dayActions={freeActions}
-              />
-            ) : view === "week" && !wide ? (
-              <WeekList
-                days={days}
-                items={items}
-                loading={range.isLoading}
-                onOpen={openItem}
-                onDay={showDay}
-                freeActions={freeActions}
-              />
-            ) : (
-              <TimeGrid
-                key={view}
-                days={days}
-                items={items}
-                onOpen={openItem}
-                onDay={showDay}
-                freeActions={freeActions}
-                onAdd={(starts_at, ends_at) => setOpen({ event: { starts_at, ends_at } })}
-              />
-            )}
-          </section>
+          <PeriodPanel
+            view={view}
+            selected={selected}
+            onSelect={setSelected}
+            onView={setView}
+            items={items}
+            loading={range.isLoading}
+            onOpen={openItem}
+            onAdd={(starts_at, ends_at) => setOpen({ event: { starts_at, ends_at } })}
+            freeActions={freeActions}
+          />
 
           {/* Stays beside the calendar, clear of the page bar; taller than the window, it scrolls. */}
           <div
@@ -388,7 +251,7 @@ export function CalendarPage() {
             {view === "month" && (
               <DayAgenda
                 day={selected}
-                items={byDay.get(selected) ?? []}
+                items={onDay(items, selected)}
                 loading={range.isLoading}
                 onOpen={openItem}
                 onAdd={() => setOpen({ event: { starts_at: selected } })}
@@ -396,6 +259,7 @@ export function CalendarPage() {
             )}
             <CalendarList
               onSettings={setSettingsOf}
+              onShare={(c) => setLinking([c.id])}
               onImport={(c) => {
                 importInto.current = c.id;
                 fileRef.current?.click();
@@ -406,74 +270,16 @@ export function CalendarPage() {
 
         <EventDialog open={open} onClose={() => setOpen(null)} />
         <CalendarSettingsDialog c={settings} onClose={() => setSettingsOf(null)} />
+        <ShareCalendarsDialog initial={linking} onClose={() => setLinking(null)} />
         <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
       </div>
     </DuplicateContext>
   );
 }
 
-function DayAgenda({
-  day,
-  items,
-  loading,
-  onOpen,
-  onAdd,
-}: {
-  day: string;
-  items: Occurrence[];
-  loading: boolean;
-  onOpen: (o: Occurrence) => void;
-  onAdd: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  return (
-    <section className="panel flex flex-col p-(--panel-pad) lg:self-start">
-      <h2 className="mb-3 px-3 text-lg font-medium first-letter:uppercase">
-        {parseDay(day).toLocaleDateString(i18n.language, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-        })}
-      </h2>
-      {loading ? (
-        <Skeleton className="h-24 rounded-2xl" />
-      ) : items.length === 0 ? (
-        <div className="grid gap-4 px-3 pb-2">
-          <p className="text-sm text-muted-foreground">{t("calendar.empty")}</p>
-          <Button
-            variant="outline"
-            className="h-(--control-sm) w-fit rounded-full px-4"
-            onClick={onAdd}
-          >
-            <Plus />
-            {t("calendar.new")}
-          </Button>
-        </div>
-      ) : (
-        <ul className="grid gap-1">
-          {items.map((o) => (
-            <li key={o.id} className="@container">
-              <OccurrenceRow o={o} onOpen={() => onOpen(o)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 // ---------------------------------------------------------------- event sheet
 
-type Form = {
-  title: string;
-  allDay: boolean;
-  startDate: string;
-  startTime: string;
-  endDate: string;
-  endTime: string;
-  repeat: Repeat | "custom";
-  location: string;
-  notes: string;
+type Form = EventFields & {
   calendarId: string;
   /** null on a new event until the member changes them: the calendar's defaults apply. */
   reminders: number[] | null;
@@ -481,60 +287,18 @@ type Form = {
   meetingUrl: string | null;
 };
 
-function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
-  // A new event only carries its day in `starts_at`, its time when the member pointed at one, and
-  // `ends_at` when they dragged over the hours.
-  if (!ev.id) {
-    const [day = isoDay(), time = "09:00"] = (ev.starts_at ?? isoDay()).split("T");
-    const [endDay, endTime] = ev.ends_at?.split("T") ?? [];
-    const end =
-      endDay && endTime
-        ? { date: endDay, time: endTime }
-        : ev.all_day
-          ? { date: day, time: "10:00" }
-          : anHourLater(`${day}T${time}`);
-    return {
-      title: "",
-      allDay: !!ev.all_day,
-      startDate: day,
-      startTime: time,
-      endDate: end.date,
-      endTime: end.time,
-      repeat: "none",
-      location: "",
-      notes: "",
-      calendarId: ev.calendar_id ?? defaultCal,
-      reminders: null,
-      guests: [],
-      meetingUrl: null,
-    };
-  }
-  const s = localParts(ev.starts_at ?? "");
-  const endIso = ev.all_day
-    ? new Date(new Date(ev.ends_at ?? "").getTime() - 1).toISOString()
-    : (ev.ends_at ?? "");
-  const e = localParts(endIso);
-  return {
-    title: ev.title ?? "",
-    allDay: !!ev.all_day,
-    startDate: s.date,
-    startTime: ev.all_day ? "09:00" : s.time,
-    endDate: e.date,
-    endTime: ev.all_day ? "10:00" : e.time,
-    repeat: repeatOf(ev.rrule),
-    location: ev.location ?? "",
-    notes: ev.notes ?? "",
-    calendarId: ev.calendar_id ?? defaultCal,
-    reminders: ev.reminders ?? [],
-    guests: (ev.guests ?? []).map((g) => ({
-      email: g.email,
-      name: g.name,
-      partstat: g.partstat as GuestRow["partstat"],
-      user_id: g.user_id,
-    })),
-    meetingUrl: ev.meeting_url ?? null,
-  };
-}
+const formFrom = (ev: Partial<CalendarEvent>, defaultCal: string): Form => ({
+  ...fieldsFrom(ev),
+  calendarId: ev.calendar_id ?? defaultCal,
+  reminders: ev.id ? (ev.reminders ?? []) : null,
+  guests: (ev.guests ?? []).map((g) => ({
+    email: g.email,
+    name: g.name,
+    partstat: g.partstat as GuestRow["partstat"],
+    user_id: g.user_id,
+  })),
+  meetingUrl: ev.meeting_url ?? null,
+});
 
 /** An event opened by a link rather than from the calendar, as its first occurrence. */
 function occurrenceOf(ev: CalendarEvent): Occurrence {
@@ -607,39 +371,15 @@ function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
   const busy = create.isPending || update.isPending;
 
   const submit = () => {
-    if (!f.title.trim()) {
-      toast.error(t("validation.required"));
+    const { body, rrule, problem } = eventBody(f);
+    if (problem) {
+      toast.error(t(problem));
       return;
     }
-    const starts = f.allDay
-      ? new Date(`${f.startDate}T00:00`)
-      : new Date(`${f.startDate}T${f.startTime || "00:00"}`);
-    const ends = f.allDay
-      ? new Date(`${addDays(f.endDate || f.startDate, 1)}T00:00`)
-      : new Date(`${f.endDate || f.startDate}T${f.endTime || f.startTime}`);
-    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) {
-      toast.error(t("validation.required"));
-      return;
-    }
-    if (ends < starts) {
-      toast.error(t("calendar.endBeforeStart"));
-      return;
-    }
-    const body = {
-      title: f.title,
-      starts_at: starts.toISOString(),
-      ends_at: ends.toISOString(),
-      all_day: f.allDay,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-      location: f.location,
-      notes: f.notes,
-    };
     const guests = f.guests.map(({ email, name }) => ({ email, name }));
     const sameGuests =
       !!existing &&
       guests.map((g) => g.email).join() === (existing.guests ?? []).map((g) => g.email).join();
-    // Keep an imported rule untouched unless the user picks a preset.
-    const rrule = f.repeat === "custom" ? undefined : rruleOf(f.repeat);
     if (existing)
       update.mutate(
         {
@@ -670,27 +410,6 @@ function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
         { onSuccess: onClose, onError },
       );
   };
-
-  const setStart = (e: { target: { value: string } }) => {
-    const v = e.target.value;
-    if (!v || !f.startDate) return setF({ ...f, startDate: v });
-    // The end moves along: another day doesn't make the event longer.
-    const days = Math.round((+parseDay(v) - +parseDay(f.startDate)) / 86_400_000);
-    setF({ ...f, startDate: v, endDate: addDays(f.endDate || f.startDate, days) });
-  };
-
-  const input = (key: keyof Form, label: string, props: React.ComponentProps<"input"> = {}) => (
-    <div className="grid content-start gap-2">
-      <Label htmlFor={`${ids}-${key}`}>{label}</Label>
-      <Input
-        id={`${ids}-${key}`}
-        value={String(f[key])}
-        onChange={(e) => setF({ ...f, [key]: e.target.value })}
-        className="h-11 rounded-xl"
-        {...props}
-      />
-    </div>
-  );
 
   const occ = open?.occurrence;
   const recurring = !!existing?.rrule;
@@ -795,70 +514,13 @@ function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
                 }}
               >
                 <fieldset disabled={locked} className="contents">
-                  <div className="col-span-2">
-                    {input("title", t("calendar.title"), { autoFocus: !id })}
-                  </div>
-                  <div className="col-span-2 flex items-center gap-2">
-                    <Checkbox
-                      id={`${ids}-allday`}
-                      checked={f.allDay}
-                      onCheckedChange={(c) => setF({ ...f, allDay: c === true })}
-                    />
-                    <Label variant="choice" htmlFor={`${ids}-allday`}>
-                      {t("calendar.allDay")}
-                    </Label>
-                  </div>
-                  {f.allDay ? (
-                    <>
-                      {input("startDate", t("calendar.date"), { type: "date", onChange: setStart })}
-                      {input("endDate", t("calendar.endDate"), { type: "date", min: f.startDate })}
-                    </>
-                  ) : (
-                    <>
-                      <DateTime
-                        id={`${ids}-start`}
-                        label={t("calendar.starts")}
-                        date={f.startDate}
-                        time={f.startTime}
-                        onDate={(v) => setStart({ target: { value: v } })}
-                        onTime={(v) => setF({ ...f, startTime: v })}
-                      />
-                      <DateTime
-                        id={`${ids}-end`}
-                        label={t("calendar.ends")}
-                        date={f.endDate}
-                        min={f.startDate}
-                        time={f.endTime}
-                        onDate={(v) => setF({ ...f, endDate: v })}
-                        onTime={(v) => setF({ ...f, endTime: v })}
-                      />
-                    </>
-                  )}
-                  <div className="col-span-2 grid content-start gap-2">
-                    <Label htmlFor={`${ids}-repeat`}>{t("calendar.repeat")}</Label>
-                    <Select
-                      value={f.repeat}
-                      onValueChange={(v) => setF({ ...f, repeat: v as Form["repeat"] })}
-                    >
-                      <SelectTrigger id={`${ids}-repeat`} className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {REPEATS.map((r) => (
-                          <SelectItem key={r} value={r}>
-                            {t(`calendar.repeats.${r}`)}
-                          </SelectItem>
-                        ))}
-                        {f.repeat === "custom" && (
-                          <SelectItem value="custom">{t("calendar.repeats.custom")}</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                    {recurring && (
-                      <p className="text-xs text-muted-foreground">{t("calendar.seriesHint")}</p>
-                    )}
-                  </div>
-                  <div className="col-span-2">{input("location", t("calendar.location"))}</div>
+                  <EventFieldRows
+                    ids={ids}
+                    value={f}
+                    onChange={(v) => setF((prev) => ({ ...prev, ...v }))}
+                    autoFocus={!id}
+                    recurring={recurring}
+                  />
                   {(!locked || f.meetingUrl) && (
                     <MeetingField
                       className="col-span-2"
@@ -946,46 +608,5 @@ function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
         />
       </DialogContent>
     </Dialog>
-  );
-}
-
-function DateTime({
-  id,
-  label,
-  date,
-  time,
-  min,
-  onDate,
-  onTime,
-}: {
-  id: string;
-  label: string;
-  date: string;
-  time: string;
-  min?: string;
-  onDate: (v: string) => void;
-  onTime: (v: string) => void;
-}) {
-  return (
-    <div className="col-span-2 grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="grid grid-cols-[1fr_8rem] gap-2">
-        <Input
-          id={id}
-          type="date"
-          value={date}
-          min={min}
-          onChange={(e) => onDate(e.target.value)}
-          className="h-11 rounded-xl"
-        />
-        <Input
-          type="time"
-          value={time}
-          aria-label={label}
-          onChange={(e) => onTime(e.target.value)}
-          className="h-11 rounded-xl"
-        />
-      </div>
-    </div>
   );
 }

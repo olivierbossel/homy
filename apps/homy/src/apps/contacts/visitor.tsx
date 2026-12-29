@@ -1,5 +1,4 @@
 import {
-  ApiError,
   findSharedContacts,
   indexLetter,
   type SharedContact,
@@ -12,12 +11,12 @@ import {
   useSharedContactsUnlock,
 } from "@homy/core";
 import { useParams } from "@tanstack/react-router";
-import { Download, Link2Off, Lock, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { Download, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AuthLayout, FieldError } from "@/components/auth-layout";
 import { ItemMenu } from "@/components/item-menu";
+import { LinkGate, useGrant } from "@/components/link-gate";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +38,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { tileStyle } from "@/lib/modules";
 import { Avatar } from "./avatar";
 import { ContactDetails, contactSubtitle } from "./card";
 import { ConfirmDeleteContact, ContactFields } from "./editor";
@@ -51,85 +49,17 @@ import { ConfirmDeleteContact, ContactFields } from "./editor";
 export function SharedContactsPage() {
   const { t } = useTranslation();
   const { token } = useParams({ strict: false }) as { token: string };
-  const key = `homy.contacts.${token}`;
-  const [grant, setGrant] = useState<string | null>(() => sessionStorage.getItem(key));
-  const info = useSharedContactsInfo(token, grant);
-
-  if (info.isPending) {
-    return (
-      <div className="grid min-h-dvh place-items-center p-4">
-        <Skeleton className="h-64 w-full max-w-md rounded-3xl" />
-      </div>
-    );
-  }
-  if (info.isError || !info.data) {
-    return (
-      <AuthLayout title={t("share.goneTitle")} hint={t("share.gone")}>
-        <div className="tile size-12" style={tileStyle("contacts")}>
-          <Link2Off className="size-6" />
-        </div>
-      </AuthLayout>
-    );
-  }
-  if (info.data.locked) {
-    return (
-      <Unlock
-        token={token}
-        onGrant={(g) => {
-          sessionStorage.setItem(key, g);
-          setGrant(g);
-        }}
-      />
-    );
-  }
-  return <SharedList token={token} grant={grant} info={info.data} />;
-}
-
-function Unlock({ token, onGrant }: { token: string; onGrant: (grant: string) => void }) {
-  const { t } = useTranslation();
-  const unlock = useSharedContactsUnlock(token);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [grant, setGrant] = useGrant(`homy.contacts.${token}`);
   return (
-    <AuthLayout title={t("contacts.links.protected")} hint={t("share.locked")}>
-      <form
-        className="grid gap-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(undefined);
-          try {
-            onGrant(await unlock(password));
-          } catch (err) {
-            setError(
-              err instanceof ApiError && err.status === 401
-                ? t("share.wrongPassword")
-                : t("errors.generic"),
-            );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="grid gap-2">
-          <Label htmlFor="contacts-pw">{t("share.password")}</Label>
-          <Input
-            id="contacts-pw"
-            type="password"
-            autoFocus
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="h-11 rounded-xl"
-          />
-        </div>
-        <FieldError message={error} />
-        <Button type="submit" className="h-11 rounded-full" disabled={busy || !password}>
-          <Lock />
-          {t("share.open")}
-        </Button>
-      </form>
-    </AuthLayout>
+    <LinkGate
+      module="contacts"
+      title={t("contacts.links.protected")}
+      info={useSharedContactsInfo(token, grant)}
+      onPassword={useSharedContactsUnlock(token)}
+      onGrant={setGrant}
+    >
+      {(info) => <SharedList token={token} grant={grant} info={info} />}
+    </LinkGate>
   );
 }
 

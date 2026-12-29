@@ -22,6 +22,7 @@ mod calendar;
 mod calendar_external;
 mod calendar_scheduling;
 mod calendar_search;
+mod calendar_shares;
 mod calendars;
 mod carddav;
 mod channels;

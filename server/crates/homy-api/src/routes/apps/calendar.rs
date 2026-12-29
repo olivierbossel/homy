@@ -1,3 +1,5 @@
+use crate::routes::files::ShareDecision;
+use crate::routes::share::{ShareGrant, SharePassword};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -20,6 +22,10 @@ use homy_core::{
             RemoteCalendarEntry,
         },
         scheduling::{self, Answer},
+        shares::{
+            self, CalendarShareLink, NewCalendarShare, SharedCalendar, SharedEvent,
+            SharedEventInput,
+        },
     },
     households::Role,
 };
@@ -64,6 +70,19 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(guest_answer_page, guest_answer))
         .routes(routes!(get_calendar_settings, set_calendar_settings))
         .routes(routes!(meeting_options, create_meeting))
+        .routes(routes!(list_calendar_shares, create_calendar_share))
+        .routes(routes!(revoke_calendar_share))
+        .routes(routes!(decide_calendar_share))
+        .routes(routes!(calendar_link_info))
+        .routes(routes!(calendar_link_unlock))
+        .routes(routes!(calendar_link_events, add_calendar_link_event))
+        .routes(routes!(
+            calendar_link_event,
+            update_calendar_link_event,
+            delete_calendar_link_event
+        ))
+        .routes(routes!(skip_calendar_link_occurrence))
+        .routes(routes!(calendar_link_ics))
 }
 
 /// Where answer links in invitation emails point: `HOMY_PUBLIC_URL`, else this request's origin.
@@ -793,4 +812,255 @@ async fn create_meeting(
     )
     .await?;
     Ok((StatusCode::CREATED, Json(link)))
+}
+
+// ---------------------------------------------------------------- links to calendars
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CalendarSharesParams {
+    /// Every link of the household (managers).
+    all: Option<bool>,
+}
+
+/// The member's links to calendars (a manager's: everyone's, with `all`).
+#[utoipa::path(get, path = "/calendar-shares", tag = "calendar", params(CalendarSharesParams),
+    responses((status = 200, body = Vec<CalendarShareLink>)))]
+async fn list_calendar_shares(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(p): Query<CalendarSharesParams>,
+) -> Result<Json<Vec<CalendarShareLink>>> {
+    let url = s.public_url();
+    let all = p.all.unwrap_or(false);
+    Ok(Json(
+        shares::list(&s.db, s.storage.key(), &a, url.as_deref(), all).await?,
+    ))
+}
+
+/// Make a link anyone can open to see one or several calendars.
+#[utoipa::path(post, path = "/calendar-shares", tag = "calendar", request_body = NewCalendarShare,
+    responses((status = 201, body = CalendarShareLink), (status = 400), (status = 404)))]
+async fn create_calendar_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewCalendarShare>,
+) -> Result<(StatusCode, Json<CalendarShareLink>)> {
+    let url = s.public_url();
+    let link = shares::create(&s.db, s.storage.key(), &a, url.as_deref(), input).await?;
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Stop a link to calendars (its creator, or a manager).
+#[utoipa::path(delete, path = "/calendar-shares/{id}", tag = "calendar",
+    responses((status = 204), (status = 404)))]
+async fn revoke_calendar_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    shares::revoke(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A guardian lets a child's link to calendars work, or refuses it.
+#[utoipa::path(post, path = "/calendar-shares/{id}/decision", tag = "calendar",
+    request_body = ShareDecision, responses((status = 204), (status = 403), (status = 404)))]
+async fn decide_calendar_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(d): Json<ShareDecision>,
+) -> Result<StatusCode> {
+    shares::decide(&s.db, &a, id, d.approve).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// What visitors open: no account, only the link's token (and the grant `unlock` gives).
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CalendarLinkParams {
+    /// What `unlock` gave, for a link with a password.
+    grant: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CalendarLinkRange {
+    /// What `unlock` gave, for a link with a password.
+    grant: Option<String>,
+    /// First day (inclusive), in `tz`.
+    from: chrono::NaiveDate,
+    /// Last day (inclusive), in `tz`.
+    to: chrono::NaiveDate,
+    /// The visitor's IANA time zone (default UTC).
+    tz: Option<String>,
+}
+
+/// What a link to calendars shows.
+#[derive(Serialize, ToSchema)]
+pub struct SharedCalendarsInfo {
+    /// A password is needed first.
+    pub locked: bool,
+    /// The events can be saved as an .ics file.
+    pub allow_download: bool,
+    /// Visitors see (and, where they may, write) the events' notes.
+    pub include_notes: bool,
+    pub expires_at: Option<chrono::DateTime<Utc>>,
+    /// Its calendars (none while locked).
+    pub calendars: Vec<SharedCalendar>,
+}
+
+/// What a link to calendars shows; counts a visit.
+#[utoipa::path(get, path = "/k/{token}", tag = "share", params(CalendarLinkParams),
+    responses((status = 200, body = SharedCalendarsInfo), (status = 404)))]
+async fn calendar_link_info(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<CalendarLinkParams>,
+) -> Result<Json<SharedCalendarsInfo>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    if !o.locked {
+        shares::viewed(&s.db, o.id).await?;
+    }
+    Ok(Json(SharedCalendarsInfo {
+        locked: o.locked,
+        allow_download: o.allow_download,
+        include_notes: o.include_notes,
+        expires_at: o.expires_at,
+        calendars: o.calendars(),
+    }))
+}
+
+/// Give the password of a link to calendars.
+#[utoipa::path(post, path = "/k/{token}/unlock", tag = "share", request_body = SharePassword,
+    responses((status = 200, body = ShareGrant), (status = 401), (status = 404)))]
+async fn calendar_link_unlock(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Json(input): Json<SharePassword>,
+) -> Result<Json<ShareGrant>> {
+    let grant = shares::unlock(&s.db, &token, &input.password).await?;
+    Ok(Json(ShareGrant { grant }))
+}
+
+/// The events of a link between two days.
+#[utoipa::path(get, path = "/k/{token}/events", tag = "share", params(CalendarLinkRange),
+    responses((status = 200, body = Vec<Occurrence>), (status = 401), (status = 404)))]
+async fn calendar_link_events(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<CalendarLinkRange>,
+) -> Result<Json<Vec<Occurrence>>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    let q = RangeQuery {
+        from: p.from,
+        to: p.to,
+        tz: p.tz,
+        space: None,
+        calendars: None,
+    };
+    Ok(Json(o.range(&s.db, q).await?))
+}
+
+/// Add an event through a link that allows it.
+#[utoipa::path(post, path = "/k/{token}/events", tag = "share", params(CalendarLinkParams),
+    request_body = SharedEventInput,
+    responses((status = 201, body = SharedEvent), (status = 400), (status = 401),
+        (status = 403), (status = 404)))]
+async fn add_calendar_link_event(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<CalendarLinkParams>,
+    Json(input): Json<SharedEventInput>,
+) -> Result<(StatusCode, Json<SharedEvent>)> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(o.add(&s.db, input).await?)))
+}
+
+/// An event of a link.
+#[utoipa::path(get, path = "/k/{token}/events/{id}", tag = "share", params(CalendarLinkParams),
+    responses((status = 200, body = SharedEvent), (status = 401), (status = 404)))]
+async fn calendar_link_event(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<CalendarLinkParams>,
+) -> Result<Json<SharedEvent>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok(Json(o.get(&s.db, id).await?))
+}
+
+/// Change an event through a link that allows it: every occurrence when it repeats.
+#[utoipa::path(patch, path = "/k/{token}/events/{id}", tag = "share",
+    params(CalendarLinkParams), request_body = SharedEventInput,
+    responses((status = 200, body = SharedEvent), (status = 400), (status = 401),
+        (status = 403), (status = 404)))]
+async fn update_calendar_link_event(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<CalendarLinkParams>,
+    Json(input): Json<SharedEventInput>,
+) -> Result<Json<SharedEvent>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    // Never the request's own host: a visitor would choose where the guests' emails lead.
+    Ok(Json(o.change(&s.db, id, input, s.public_url()).await?))
+}
+
+/// Delete an event through a link that allows it: every occurrence when it repeats.
+#[utoipa::path(delete, path = "/k/{token}/events/{id}", tag = "share",
+    params(CalendarLinkParams),
+    responses((status = 204), (status = 401), (status = 403), (status = 404)))]
+async fn delete_calendar_link_event(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<CalendarLinkParams>,
+) -> Result<StatusCode> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    o.remove(&s.db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Skip one occurrence of an event through a link that allows it.
+#[utoipa::path(post, path = "/k/{token}/events/{id}/skip", tag = "share",
+    params(CalendarLinkParams), request_body = SkipOccurrence,
+    responses((status = 200, body = SharedEvent), (status = 401), (status = 403),
+        (status = 404)))]
+async fn skip_calendar_link_occurrence(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<CalendarLinkParams>,
+    Json(input): Json<SkipOccurrence>,
+) -> Result<Json<SharedEvent>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok(Json(o.skip(&s.db, id, input).await?))
+}
+
+/// The events of a link as an .ics file, when the link allows downloads.
+#[utoipa::path(get, path = "/k/{token}/calendar.ics", tag = "share", params(CalendarLinkParams),
+    responses((status = 200, content_type = "text/calendar", body = String),
+        (status = 401), (status = 403), (status = 404)))]
+async fn calendar_link_ics(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<CalendarLinkParams>,
+) -> Result<impl IntoResponse> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    let (name, body) = o.ics(&s.db).await?;
+    let ascii: String = (name.chars())
+        .map(|c| if c.is_ascii() { c } else { '_' })
+        .collect();
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                "text/calendar; charset=utf-8".to_string(),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{ascii}\""),
+            ),
+        ],
+        body,
+    ))
 }

@@ -22,11 +22,11 @@ use crate::households::Role;
 use crate::invoices::double_option;
 use crate::members::Profile;
 use crate::secret::ServerKey;
+use crate::share_links::{self, gone};
 use crate::spaces::{self, Viewer};
 use crate::{Error, Result, members, new_id};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
@@ -34,7 +34,6 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 const TOKEN_PREFIX: &str = "hc_";
-const MIN_PASSWORD: usize = 4;
 /// Visitors can't fill a book beyond this many contacts.
 const MAX_BOOK: i64 = 5000;
 
@@ -192,20 +191,8 @@ pub async fn create(
             "You can't change the contacts of these address books, so a link can't either.",
         ));
     }
-    if input.expires_at.is_some_and(|t| t <= Utc::now()) {
-        return Err(Error::validation("Pick a date in the future."));
-    }
-    let password = input
-        .password
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty());
-    if password.is_some_and(|p| p.chars().count() < MIN_PASSWORD) {
-        return Err(Error::validation(format!(
-            "Use at least {MIN_PASSWORD} characters for the password."
-        )));
-    }
-    let password_hash = password.map(auth::hash_password).transpose()?;
+    share_links::check_expiry(input.expires_at)?;
+    let password_hash = share_links::password_hash(input.password.as_deref())?;
     let status = if spaces::needs_approval(db, ctx.household_id, ctx.user_id).await? {
         "pending"
     } else {
@@ -321,19 +308,7 @@ pub async fn list(
 }
 
 fn status_of(r: &Row, alive: bool) -> &'static str {
-    if r.revoked_at.is_some() {
-        "revoked"
-    } else if r.status == "pending" {
-        "pending"
-    } else if r.status == "refused" {
-        "refused"
-    } else if r.expires_at.is_some_and(|t| t <= Utc::now()) {
-        "expired"
-    } else if !alive {
-        "gone"
-    } else {
-        "active"
-    }
+    share_links::status(&r.status, r.revoked_at, r.expires_at, alive)
 }
 
 /// Stop a link (its creator, or a manager).
@@ -582,21 +557,6 @@ pub struct Opened {
     viewer: Viewer,
 }
 
-/// What proves the password was given: it changes with the link and its password, and only the
-/// server can make it.
-fn grant_of(r: &Row) -> Option<String> {
-    let pw = r.password_hash.as_deref()?;
-    let mut h = Sha256::new();
-    h.update(&r.token_hash);
-    h.update(b":");
-    h.update(pw.as_bytes());
-    Some(hex::encode(h.finalize()))
-}
-
-fn gone() -> Error {
-    Error::NotFound("This link doesn't work any more.".into())
-}
-
 async fn row_of(db: &PgPool, token: &str) -> Result<Row> {
     let r: Option<Row> = sqlx::query_as(&format!("{SELECT} WHERE s.token_hash = $1"))
         .bind(auth::hash_token(token))
@@ -621,7 +581,8 @@ pub async fn open(db: &PgPool, token: &str, grant: Option<&str>) -> Result<Opene
         id: r.id,
         allow_download: r.allow_download,
         expires_at: r.expires_at,
-        locked: grant_of(&r).is_some_and(|want| grant != Some(want.as_str())),
+        locked: share_links::grant(&r.token_hash, r.password_hash.as_deref())
+            .is_some_and(|want| grant != Some(want.as_str())),
         include_notes: r.include_notes,
         allow_edit: r.allow_edit,
         books,
@@ -632,13 +593,7 @@ pub async fn open(db: &PgPool, token: &str, grant: Option<&str>) -> Result<Opene
 /// Check a link's password; the answer is the grant to send with every request.
 pub async fn unlock(db: &PgPool, token: &str, password: &str) -> Result<String> {
     let r = row_of(db, token).await?;
-    let Some(hash) = r.password_hash.as_deref() else {
-        return Ok(String::new());
-    };
-    if !auth::verify_password(password.trim(), hash) {
-        return Err(Error::Unauthorized("That's not the password.".into()));
-    }
-    Ok(grant_of(&r).unwrap_or_default())
+    share_links::unlock(&r.token_hash, r.password_hash.as_deref(), password)
 }
 
 /// Count a visit.
@@ -655,7 +610,7 @@ pub async fn viewed(db: &PgPool, id: Uuid) -> Result<()> {
 impl Opened {
     fn require_unlocked(&self) -> Result<()> {
         if self.locked {
-            Err(Error::Unauthorized("This link needs its password.".into()))
+            Err(share_links::locked())
         } else {
             Ok(())
         }
@@ -865,54 +820,5 @@ impl Opened {
         };
         let text = vcard::write(&super::cards_of(db, &all).await?);
         Ok((super::vcard_name(&name), text))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(password: Option<&str>) -> Row {
-        Row {
-            id: Uuid::nil(),
-            household_id: Uuid::nil(),
-            created_by: Uuid::nil(),
-            created_by_name: String::new(),
-            name: "School".into(),
-            token_hash: vec![1, 2, 3],
-            token_sealed: vec![],
-            expires_at: None,
-            password_hash: password.map(String::from),
-            allow_download: true,
-            include_notes: false,
-            allow_edit: false,
-            status: "active".into(),
-            revoked_at: None,
-            views: 0,
-            last_viewed_at: None,
-            created_at: Utc::now(),
-            book_ids: vec![],
-        }
-    }
-
-    #[test]
-    fn grants_follow_the_password() {
-        assert_eq!(grant_of(&row(None)), None);
-        let a = grant_of(&row(Some("$argon2id$a")));
-        assert!(a.is_some());
-        assert_ne!(a, grant_of(&row(Some("$argon2id$b"))));
-    }
-
-    #[test]
-    fn statuses() {
-        let mut r = row(None);
-        assert_eq!(status_of(&r, true), "active");
-        assert_eq!(status_of(&r, false), "gone");
-        r.expires_at = Some(Utc::now() - chrono::Duration::hours(1));
-        assert_eq!(status_of(&r, true), "expired");
-        r.status = "pending".into();
-        assert_eq!(status_of(&r, true), "pending");
-        r.revoked_at = Some(Utc::now());
-        assert_eq!(status_of(&r, true), "revoked");
     }
 }

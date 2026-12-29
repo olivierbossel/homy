@@ -18,6 +18,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { allApps } from "@/apps";
+import { SharedCalendarsPage } from "@/apps/calendar/visitor";
 import { SharedContactsPage } from "@/apps/contacts/visitor";
 import { OLD_MONEY_PATHS } from "@/apps/money/sections";
 import { AccessEnded } from "@/components/access-ended";
@@ -141,6 +142,11 @@ const sharedContactsLink = createRoute({
   path: "/c/$token",
   component: SharedContactsPage,
 });
+const sharedCalendarsLink = createRoute({
+  getParentRoute: () => root,
+  path: "/k/$token",
+  component: SharedCalendarsPage,
+});
 const settings = createRoute({
   getParentRoute: () => app,
   path: "/settings",
@@ -230,6 +236,7 @@ const routeTree = root.addChildren([
   ]),
   sharedLink,
   sharedContactsLink,
+  sharedCalendarsLink,
   // Signed in or not: Settings → Change server runs the same steps.
   createRoute({
     getParentRoute: () => root,

@@ -199,6 +199,30 @@ test("a visitor's link to contacts is comfortable @mobile", async ({ browser }) 
   expect(await sideways(page)).toBe(0);
 });
 
+test("a visitor's link to calendars is comfortable @mobile", async ({ browser }) => {
+  const { owner } = await furnished();
+  const calendars = await api("GET", "/api/calendars", owner.token);
+  const share = await api("POST", "/api/calendar-shares", owner.token, {
+    calendar_ids: calendars.json.map((c: { id: string }) => c.id),
+    allow_edit: true,
+  });
+  expect(share.status, JSON.stringify(share.json)).toBe(201);
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`/k/${share.json.token}`);
+  const add = page.getByRole("button", { name: "New event", exact: true }).first();
+  await expect(add).toBeVisible();
+  for (const view of ["Day", "Week", "Month"]) {
+    await page.getByRole("tab", { name: view }).click();
+    await expect(page.getByRole("tab", { name: view })).toHaveAttribute("aria-selected", "true");
+    expect(await smallControls(page)).toEqual([]);
+    expect(await sideways(page)).toBe(0);
+  }
+  await add.click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Add event" })).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+});
+
 test("signing in is comfortable @mobile", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();

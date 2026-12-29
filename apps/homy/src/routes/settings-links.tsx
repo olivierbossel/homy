@@ -12,6 +12,7 @@ import { Check, Copy, FolderOpen, Images, Lock, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { CalendarLinksSettings } from "@/apps/calendar/links";
 import { ContactLinksSettings } from "@/apps/contacts/links";
 import { ShareStatus, useCopyLink } from "@/components/share-link";
 import { Button } from "@/components/ui/button";
@@ -141,6 +142,7 @@ export function LinksSettings() {
           </li>
         ))}
       </ul>
+      <CalendarLinksSettings everyone={manager && everyone} />
       <ContactLinksSettings everyone={manager && everyone} />
     </Section>
   );

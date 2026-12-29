@@ -2637,6 +2637,145 @@
         }
       }
     },
+    "/api/calendar-shares": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The member's links to calendars (a manager's: everyone's, with `all`).",
+        "operationId": "list_calendar_shares",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "description": "Every link of the household (managers).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarShareLink"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Make a link anyone can open to see one or several calendars.",
+        "operationId": "create_calendar_share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCalendarShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar-shares/{id}": {
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Stop a link to calendars (its creator, or a manager).",
+        "operationId": "revoke_calendar_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar-shares/{id}/decision": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "A guardian lets a child's link to calendars work, or refuses it.",
+        "operationId": "decide_calendar_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/calendar/accounts": {
       "get": {
         "tags": [
@@ -11124,6 +11263,524 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/k/{token}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "What a link to calendars shows; counts a visit.",
+        "operationId": "calendar_link_info",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedCalendarsInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/k/{token}/calendar.ics": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The events of a link as an .ics file, when the link allows downloads.",
+        "operationId": "calendar_link_ics",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/k/{token}/events": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The events of a link between two days.",
+        "operationId": "calendar_link_events",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day (inclusive), in `tz`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day (inclusive), in `tz`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The visitor's IANA time zone (default UTC).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Occurrence"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Add an event through a link that allows it.",
+        "operationId": "add_calendar_link_event",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/k/{token}/events/{id}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "An event of a link.",
+        "operationId": "calendar_link_event",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Delete an event through a link that allows it: every occurrence when it repeats.",
+        "operationId": "delete_calendar_link_event",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Change an event through a link that allows it: every occurrence when it repeats.",
+        "operationId": "update_calendar_link_event",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/k/{token}/events/{id}/skip": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Skip one occurrence of an event through a link that allows it.",
+        "operationId": "skip_calendar_link_occurrence",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipOccurrence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/k/{token}/unlock": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Give the password of a link to calendars.",
+        "operationId": "calendar_link_unlock",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -20921,6 +21578,105 @@
           }
         }
       },
+      "CalendarShareLink": {
+        "type": "object",
+        "description": "A link to calendars, as its creator and the household's managers see it.",
+        "required": [
+          "id",
+          "name",
+          "calendar_ids",
+          "token",
+          "status",
+          "has_password",
+          "allow_download",
+          "include_notes",
+          "allow_edit",
+          "views",
+          "created_at",
+          "created_by",
+          "created_by_name",
+          "mine"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": "boolean"
+          },
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may add, change and delete events."
+          },
+          "calendar_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Its calendars that still exist and that the requesting member sees."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "include_notes": {
+            "type": "boolean"
+          },
+          "last_viewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The member made it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The names of its calendars."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`\n(its calendars are deleted, or its creator can't see them any more)."
+          },
+          "token": {
+            "type": "string",
+            "description": "The secret part of the link: `/k/{token}`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole link on the public address, when remote access has one."
+          },
+          "views": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Capability": {
         "type": "string",
         "description": "Something Homy does with AI. Each one is set separately.",
@@ -28801,6 +29557,59 @@
           }
         }
       },
+      "NewCalendarShare": {
+        "type": "object",
+        "description": "A new link to calendars.",
+        "required": [
+          "calendar_ids"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may save the events as an .ics file. Default: yes."
+          },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may add, change and delete events. Default: no."
+          },
+          "calendar_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The calendars it shows, at least one."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working; none: until stopped."
+          },
+          "include_notes": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors see the events' notes and meeting links. Default: no."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asked before anything is shown."
+          }
+        }
+      },
       "NewCategory": {
         "type": "object",
         "required": [
@@ -32706,6 +33515,70 @@
           }
         }
       },
+      "SharedCalendar": {
+        "type": "object",
+        "description": "A calendar seen through a link.",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "can_edit"
+        ],
+        "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "Visitors may add, change and delete its events."
+          },
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedCalendarsInfo": {
+        "type": "object",
+        "description": "What a link to calendars shows.",
+        "required": [
+          "locked",
+          "allow_download",
+          "include_notes",
+          "calendars"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": "boolean",
+            "description": "The events can be saved as an .ics file."
+          },
+          "calendars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedCalendar"
+            },
+            "description": "Its calendars (none while locked)."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "include_notes": {
+            "type": "boolean",
+            "description": "Visitors see (and, where they may, write) the events' notes."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "A password is needed first."
+          }
+        }
+      },
       "SharedContact": {
         "type": "object",
         "description": "A contact seen through a link.",
@@ -33051,6 +33924,138 @@
           "locked": {
             "type": "boolean",
             "description": "A password is needed first."
+          }
+        }
+      },
+      "SharedEvent": {
+        "type": "object",
+        "description": "An event seen through a link.",
+        "required": [
+          "id",
+          "calendar_id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "all_day",
+          "tz",
+          "location",
+          "notes"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "calendar_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive end (for all-day events, the midnight after the last day)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "type": "string"
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None unless the link includes notes."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Empty unless the link includes notes."
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tz": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedEventInput": {
+        "type": "object",
+        "description": "What a visitor writes of an event. A field left out stays as it is.",
+        "properties": {
+          "all_day": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calendar a new event goes to: one of the link's. An event keeps its calendar."
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Left out by the server unless the link includes notes."
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`FREQ=DAILY`, `FREQ=WEEKLY`, `FREQ=MONTHLY` or `FREQ=YEARLY`; `null` for no repeat."
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Needed for a new event."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Needed for a new event."
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone; a new event is in UTC without one."
           }
         }
       },

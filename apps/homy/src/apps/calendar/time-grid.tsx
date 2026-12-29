@@ -86,7 +86,8 @@ export function TimeGrid({
   onAdd,
   freeActions,
 }: ViewProps & {
-  onAdd: OnAdd;
+  /** None where events can't be added. */
+  onAdd?: OnAdd;
 }) {
   const { t, i18n } = useTranslation();
   const now = useMinutes();
@@ -328,12 +329,12 @@ function DayColumn({
   now: number | null;
   tinted: boolean;
   onOpen: (o: Occurrence) => void;
-  onAdd: OnAdd;
+  onAdd?: OnAdd;
   freeActions: ViewProps["freeActions"];
 }) {
   const { t, i18n } = useTranslation();
   const [slot, setSlot] = useState(9 * 60);
-  const drag = useDragTime(({ start, end }) => onAdd(dayTime(day, start), dayTime(day, end)));
+  const drag = useDragTime(({ start, end }) => onAdd?.(dayTime(day, start), dayTime(day, end)));
   /** The half hour at a height of the window. */
   const slotAt = (y: number) => dragRange(drag.minutesAt(y), drag.minutesAt(y)).start;
   // The menu is about the half hour under the pointer or the finger; from the keyboard, the day.
@@ -346,47 +347,49 @@ function DayColumn({
     <div className={cn("relative min-w-0", tinted && "bg-accent/40")}>
       {/* The free time of the day is one button: a click says when, a drag from when to when,
           the keyboard starts at 9. */}
-      <ItemMenu
-        actions={freeActions(asked === null ? day : dayTime(day, asked))}
-        onOpenChange={setMenuOpen}
-      >
-        <button
-          type="button"
-          aria-label={t("calendar.newOn", { day: longDay(day, i18n.language) })}
-          {...drag.handlers}
-          onPointerDown={(e) => {
-            closing.current = !!document.querySelector(
-              "[data-slot=context-menu-content][data-state=open]",
-            );
-            setAsked(slotAt(e.clientY));
-            if (!closing.current) drag.handlers.onPointerDown(e);
-          }}
-          onContextMenu={(e) => setAsked(e.nativeEvent.isTrusted ? slotAt(e.clientY) : null)}
-          onPointerMove={(e) => {
-            setSlot(slotAt(e.clientY));
-            drag.handlers.onPointerMove(e);
-          }}
-          onClick={(e) => {
-            if (e.detail === 0) onAdd(day);
-            else if (closing.current) closing.current = false;
-            else if (!drag.wasDrag()) onAdd(dayTime(day, slotAt(e.clientY)));
-          }}
-          className="group focus-inset absolute inset-0"
+      {onAdd && (
+        <ItemMenu
+          actions={freeActions(asked === null ? day : dayTime(day, asked))}
+          onOpenChange={setMenuOpen}
         >
-          <span
-            aria-hidden
-            className={cn(
-              "absolute inset-x-0.5 h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums",
-              menuOpen ? "flex" : "hidden",
-              !drag.range && "pointer-fine:group-hover:flex",
-            )}
-            style={{ top: `calc(var(--hour) * ${shown / 60})` }}
+          <button
+            type="button"
+            aria-label={t("calendar.newOn", { day: longDay(day, i18n.language) })}
+            {...drag.handlers}
+            onPointerDown={(e) => {
+              closing.current = !!document.querySelector(
+                "[data-slot=context-menu-content][data-state=open]",
+              );
+              setAsked(slotAt(e.clientY));
+              if (!closing.current) drag.handlers.onPointerDown(e);
+            }}
+            onContextMenu={(e) => setAsked(e.nativeEvent.isTrusted ? slotAt(e.clientY) : null)}
+            onPointerMove={(e) => {
+              setSlot(slotAt(e.clientY));
+              drag.handlers.onPointerMove(e);
+            }}
+            onClick={(e) => {
+              if (e.detail === 0) onAdd(day);
+              else if (closing.current) closing.current = false;
+              else if (!drag.wasDrag()) onAdd(dayTime(day, slotAt(e.clientY)));
+            }}
+            className="group focus-inset absolute inset-0"
           >
-            <Plus className="size-3.5 shrink-0" />
-            <span className="truncate">{timeLabel(shown, i18n.language)}</span>
-          </span>
-        </button>
-      </ItemMenu>
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-x-0.5 h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums",
+                menuOpen ? "flex" : "hidden",
+                !drag.range && "pointer-fine:group-hover:flex",
+              )}
+              style={{ top: `calc(var(--hour) * ${shown / 60})` }}
+            >
+              <Plus className="size-3.5 shrink-0" />
+              <span className="truncate">{timeLabel(shown, i18n.language)}</span>
+            </span>
+          </button>
+        </ItemMenu>
+      )}
       {layoutDay(items, day).map((p) => (
         <TimedBlock key={p.item.id} p={p} onOpen={() => onOpen(p.item)} />
       ))}

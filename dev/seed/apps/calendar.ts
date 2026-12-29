@@ -142,5 +142,10 @@ export default async function calendar(seed: Seed) {
     space: "mine",
     tz: "Europe/Zurich",
   });
-  seed.log("Family calendar with weekly events, private Foot and Travail calendars");
+  // The football parents see the matches and add theirs, without an account.
+  await sebastien.api.post("/api/calendar-shares", {
+    calendar_ids: [sport.id],
+    allow_edit: true,
+  });
+  seed.log("Family calendar with weekly events, private Foot (shared by link) and Travail");
 }

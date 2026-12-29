@@ -73,15 +73,25 @@ export function DayNumber({
   );
 }
 
+/** Where a visitor with a link sees the events, what they can do to them and where they are. */
+export interface VisitorCalendar {
+  actions: (o: Occurrence, onOpen?: () => void) => ItemActions;
+  calendarName: (id: string) => string | undefined;
+}
+export const VisitorContext = createContext<VisitorCalendar | null>(null);
+
 /** An item's calendar and its space, when that is marked, and both after its title (`words`). */
 export function useWhere() {
   const calendars = useCalendars().data;
   const of = useSpaceOf();
   const isMarked = useIsMarked();
   const nameOf = useSpaceName();
+  const visitor = useContext(VisitorContext);
   return (o: Occurrence) => {
     const space = isMarked(o.space_id) ? of(o.space_id).space : undefined;
-    const calendar = calendars?.find((c) => c.id === o.calendar_id)?.name;
+    const calendar = visitor
+      ? visitor.calendarName(o.calendar_id ?? "")
+      : calendars?.find((c) => c.id === o.calendar_id)?.name;
     // A calendar often has its space's name: say it once.
     const names = new Set([calendar, space && nameOf(space)].filter(Boolean));
     return { calendar, space, words: [o.title, ...names].join(" · ") };
@@ -92,7 +102,7 @@ export function useWhere() {
 export const DuplicateContext = createContext<((copy: CopiedEvent) => void) | null>(null);
 
 /** Where an event's place leads: its own link, or a search on the map. */
-function placeUrl(location: string): { url: string; link: boolean } | null {
+export function placeUrl(location: string): { url: string; link: boolean } | null {
   const place = location.trim();
   if (!place) return null;
   if (/^https?:\/\/\S+$/i.test(place)) return { url: place, link: true };
@@ -160,6 +170,8 @@ export function useOccurrenceActions(): {
   const actionsOf = useCalendarActions();
   const eventActions = useEventActions();
   const [deleting, setDeleting] = useState<Occurrence | null>(null);
+  const visitor = useContext(VisitorContext);
+  if (visitor) return { actions: visitor.actions, dialog: null };
   return {
     actions: (o, onOpen) => {
       const calendar = calendars?.find((c) => c.id === o.calendar_id);

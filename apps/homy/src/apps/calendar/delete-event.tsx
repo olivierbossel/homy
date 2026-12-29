@@ -1,4 +1,5 @@
 import { useDeleteEvent } from "@homy/core";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,14 +19,18 @@ export function DeleteEventDialog({
   event,
   onClose,
   onDeleted,
+  remove,
 }: {
   open: boolean;
   event: { id: string; title: string; recurring: boolean } | undefined;
   onClose: () => void;
   onDeleted?: () => void;
+  /** How a visitor deletes it; a member's way without it. */
+  remove?: (id: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const del = useDeleteEvent();
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -42,17 +47,20 @@ export function DeleteEventDialog({
           <Button
             variant="destructive"
             className="rounded-full"
-            disabled={del.isPending}
-            onClick={() =>
-              event &&
-              del.mutate(event.id, {
-                onSuccess: () => {
-                  onClose();
-                  onDeleted?.();
-                },
-                onError: (e) => toast.error(errorMessage(e, t)),
-              })
-            }
+            disabled={busy}
+            onClick={async () => {
+              if (!event) return;
+              setBusy(true);
+              try {
+                await (remove ?? del.mutateAsync)(event.id);
+                onClose();
+                onDeleted?.();
+              } catch (e) {
+                toast.error(errorMessage(e, t));
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
             {t("calendar.delete")}
           </Button>
