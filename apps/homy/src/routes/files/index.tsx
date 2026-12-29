@@ -1013,7 +1013,8 @@ export function FilesPage() {
             className="rounded-full pl-11"
           />
         </div>
-        {selectedCount > 0 && !mode && (
+        {/* Not for one clicked file: the header would grow and move it from under a second click. */}
+        {selectedCount > (selecting ? 0 : 1) && !mode && (
           <Button
             variant="outline"
             disabled={zipping}

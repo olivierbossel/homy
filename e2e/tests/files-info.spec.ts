@@ -109,7 +109,11 @@ for (const width of [390, 1280])
     browser,
   }) => {
     const page = await listed(browser, width);
-    await file(page, "lease").click();
+    // The first click moves nothing: the second one lands on the same file.
+    const lease = page.locator('[data-path="shared/Files/lease.txt"]');
+    const before = await lease.boundingBox();
+    await lease.click();
+    expect(await lease.boundingBox()).toEqual(before);
     const drawer = page.getByTestId("files-info");
     await expect(page.getByRole("dialog", { name: "lease.txt" })).toBeVisible();
     await expect(drawer.getByText("The lease.txt", { exact: true })).toBeVisible();
