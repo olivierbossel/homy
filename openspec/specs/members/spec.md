@@ -105,7 +105,7 @@ an admin shares it with the Family or keeps it private.
 - **THEN** it belongs to the child, is marked waiting, and other adults do not see it
 
 #### Scenario: Guardian decides
-- **WHEN** the owner shares it from Today
+- **WHEN** the owner shares it from their Inbox
 - **THEN** it is in the Family space and every member sees it
 - **AND WHEN** the owner keeps another one private, it stays the child's and is no longer waiting
 

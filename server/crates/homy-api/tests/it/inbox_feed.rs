@@ -97,7 +97,10 @@ async fn what_a_child_asks_waits_for_a_guardian(db: PgPool) {
     let link = send(&app, "POST", "/api/calendar-shares", Some(&leo), Some(ask)).await;
     assert_eq!(waiting(&app, &mom, "link").await.len(), 1);
     let uri = format!("/api/calendar-shares/{}", link.json["id"].as_str().unwrap());
-    assert_eq!(send(&app, "DELETE", &uri, Some(&leo), None).await.status, 204);
+    assert_eq!(
+        send(&app, "DELETE", &uri, Some(&leo), None).await.status,
+        204
+    );
     assert!(waiting(&app, &mom, "link").await.is_empty());
 }
 
