@@ -53,7 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -354,7 +354,7 @@ export function SpacePicker({
   const shared = useSharedSpaces().filter((sp) => sp.role === "edit");
   return (
     <fieldset className={cn("grid gap-2", className)}>
-      <legend className="mb-2 text-sm font-medium">{t("spaces.saveTo")}</legend>
+      <Legend>{t("spaces.saveTo")}</Legend>
       <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
         {(["mine", "family"] as const).map((s) => (
           <button
@@ -831,7 +831,7 @@ export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () =>
           </fieldset>
           {audience === "some" && (
             <fieldset className="grid gap-1">
-              <legend className="mb-2 text-sm font-medium">{t("spaces.members")}</legend>
+              <Legend>{t("spaces.members")}</Legend>
               {members.map((m) => {
                 const id = `share-${m.user_id}`;
                 return (
@@ -935,7 +935,7 @@ export function CreateSpaceDialog({
           </div>
           <IconPicker value={icon} onChange={setIcon} />
           <fieldset className="grid gap-1">
-            <legend className="mb-2 text-sm font-medium">{t("spaces.members")}</legend>
+            <Legend>{t("spaces.members")}</Legend>
             {members.map((m) => {
               const id = `new-space-${m.user_id}`;
               const role = roles[m.user_id];

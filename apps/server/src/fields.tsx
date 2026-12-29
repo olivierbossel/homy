@@ -6,6 +6,7 @@ import { FieldError } from "@/components/auth-layout";
 import { Choice } from "@/components/settings-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { type Folder, native } from "./native";
 
 // The options that are checked before they are used, in the first steps and in Options.
@@ -44,9 +45,7 @@ export function FolderField({
         : undefined);
   return (
     <div className="grid gap-2">
-      <p id={id} className="text-sm font-medium">
-        {t("serverApp.folder")}
-      </p>
+      <Label id={id}>{t("serverApp.folder")}</Label>
       <p className="rounded-xl bg-muted px-4 py-3 text-sm break-all" data-testid="folder">
         {path}
       </p>
@@ -105,12 +104,7 @@ export function PortField({ field }: { field: ReturnType<typeof usePort> }) {
   const next = taken ? field.answer?.next : null;
   return (
     <div className="grid gap-2">
-      <div>
-        <label htmlFor={id} className="text-sm font-medium">
-          {t("serverApp.port")}
-        </label>
-        <p className="text-sm text-muted-foreground">{t("serverApp.portHint")}</p>
-      </div>
+      <Label htmlFor={id}>{t("serverApp.port")}</Label>
       <Input
         id={id}
         inputMode="numeric"
@@ -118,8 +112,12 @@ export function PortField({ field }: { field: ReturnType<typeof usePort> }) {
         className="w-32 tabular-nums"
         value={field.text}
         aria-invalid={!field.valid || taken}
+        aria-describedby={`${id}-hint`}
         onChange={(e) => field.setText(e.target.value)}
       />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {t("serverApp.portHint")}
+      </p>
       {!field.valid && <FieldError message={t("serverApp.portInvalid")} />}
       {taken && (
         <div className="flex flex-wrap items-center gap-3">

@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -127,7 +127,7 @@ export function ShareBooksDialog({
         </DialogHeader>
         <DialogBody>
           <fieldset className="grid gap-3">
-            <legend className="mb-2 text-sm font-medium">{t("contacts.links.books")}</legend>
+            <Legend>{t("contacts.links.books")}</Legend>
             <BySpace items={books}>
               {(b) => (
                 <li key={b.id} className="rounded-row transition hover:bg-accent">

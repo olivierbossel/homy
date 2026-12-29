@@ -36,7 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -514,7 +514,7 @@ function Rows({
 }) {
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-2 text-sm font-medium">{title}</legend>
+      <Legend>{title}</Legend>
       {count > 0 && <div className="grid gap-2">{children}</div>}
       <Button
         type="button"

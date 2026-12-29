@@ -31,7 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -345,7 +345,7 @@ export function SharedExpenseDialog({ tx, onClose }: { tx?: Transaction; onClose
             </Select>
           </div>
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-sm font-medium">{t("planning.shared.split")}</legend>
+            <Legend>{t("planning.shared.split")}</Legend>
             {members.map((m) => (
               <div key={m.user_id} className="flex items-center gap-3 text-sm">
                 <Checkbox

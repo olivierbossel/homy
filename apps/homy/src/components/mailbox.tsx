@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -316,7 +316,7 @@ export function MonitorsEditor({
   };
   return (
     <fieldset className="grid gap-3">
-      <legend className="mb-1 text-sm font-medium">{t("mailboxes.monitors")}</legend>
+      <Legend>{t("mailboxes.monitors")}</Legend>
       <p className="text-sm text-muted-foreground">{t("mailboxes.monitorsHint")}</p>
       {kinds.map((kind) => {
         const m = value.find((x) => x.kind === kind);

@@ -347,7 +347,7 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 - **Sidebar rows:** 10px corners (pages, household, spaces, settings, account), all from `navRow`.
 - **Modal, drawer:** 22px (`rounded-3xl`), all four corners.
 - **Inputs:** shadcn's `rounded-lg` corner (0.625rem); text fields are not pills.
-- **Field labels:** a caption above the field (`Label`): 14px, regular, Ink Soft, so that what the member typed stands out, not its name. The text beside a checkbox or a switch is content: 16px medium in Ink, `<Label variant="choice">`.
+- **Field labels:** a caption above the field (`Label`): 14px, regular, Ink Soft, so that what the member typed stands out, not its name. The text beside a checkbox or a switch is content: 16px medium in Ink, `<Label variant="choice">`. A group of controls is named by `<Legend>`, the same caption. A hint goes under the field, 14px (`text-xs`). Never write the style of a label by hand: a form that does is left behind when the style changes (`labels.test.ts` finds them). Settings sheets use `settings-fields.tsx`.
 - **Borders:** 1px, Hairline or Card Edge only.
 
 ## Components

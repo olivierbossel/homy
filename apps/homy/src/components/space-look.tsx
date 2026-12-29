@@ -21,6 +21,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Legend } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 /** How each space icon is drawn. */
@@ -114,7 +115,7 @@ export function IconPicker({
   const { t } = useTranslation();
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-2 text-sm font-medium">{t("spaces.icon")}</legend>
+      <Legend>{t("spaces.icon")}</Legend>
       <div className="flex flex-wrap gap-2">
         {SPACE_ICON_CHOICES.map((icon) => (
           <button

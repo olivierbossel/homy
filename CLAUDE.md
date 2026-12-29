@@ -142,6 +142,8 @@ What is particular to Homy:
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.
+  Name fields with `Label`, switches with `<Label variant="choice">` and groups with `Legend`
+  (`components/ui/label.tsx`, DESIGN.md → Field labels), never with classes of your own.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
 - Simple first (DESIGN.md): controls are at least 40px (44px on touch) through the size tokens
   (`--control`, `--control-sm`, `--control-xs`), a page header shows one main action in words and

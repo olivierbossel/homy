@@ -1,6 +1,7 @@
 import { COLOR_NAMES, type Color, hueOf } from "@homy/core";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { Legend } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 /** CSS variables for a color of the shared palette (calendars and address books), themed by the
@@ -40,7 +41,7 @@ export function ColorPicker({
   const { t } = useTranslation();
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-2 text-sm font-medium">{t("colors.label")}</legend>
+      <Legend>{t("colors.label")}</Legend>
       <div className="flex flex-wrap gap-2">
         {COLOR_NAMES.map((k) => (
           <button

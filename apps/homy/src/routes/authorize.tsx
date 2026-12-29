@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AuthLayout, FieldError } from "@/components/auth-layout";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -112,7 +112,7 @@ function Consent() {
         )}
 
         <fieldset className="grid gap-4">
-          <legend className="mb-3 font-medium">{t("agents.may")}</legend>
+          <Legend className="mb-3">{t("agents.may")}</Legend>
           {rights.map((r) => (
             <div key={r.id} className="flex items-start gap-4">
               <div className="min-w-0 flex-1">

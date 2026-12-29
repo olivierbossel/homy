@@ -56,7 +56,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -453,7 +453,7 @@ function ServicesPicker({
   const id = useId();
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">{t("connections.services")}</legend>
+      <Legend>{t("connections.services")}</Legend>
       {offered.map((s) => (
         <div key={s} className="flex items-start gap-3 rounded-xl border p-3">
           <Checkbox
@@ -490,7 +490,7 @@ function AccessPicker({
   const name = useId();
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">{t("connections.access")}</legend>
+      <Legend>{t("connections.access")}</Legend>
       {MAIL_ACCESS.map((a) => (
         <label
           key={a}

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -39,9 +40,9 @@ export function Toggle({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <label htmlFor={id} className="text-sm font-medium">
+        <Label variant="choice" htmlFor={id} className="leading-normal">
           {label}
-        </label>
+        </Label>
         <p className="text-sm text-muted-foreground">{hint}</p>
         {note}
       </div>
@@ -69,14 +70,9 @@ export function Choice({
   const id = useId();
   return (
     <div className="grid gap-2">
-      <div>
-        <label htmlFor={id} className="text-sm font-medium">
-          {label}
-        </label>
-        <p className="text-sm text-muted-foreground">{hint}</p>
-      </div>
+      <Label htmlFor={id}>{label}</Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger id={id} aria-describedby={`${id}-hint`} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -87,6 +83,9 @@ export function Choice({
           ))}
         </SelectContent>
       </Select>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {hint}
+      </p>
     </div>
   );
 }

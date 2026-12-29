@@ -22,4 +22,15 @@ function Label({
   );
 }
 
-export { Label };
+/** The name of a group of controls (`fieldset`): the same caption as a field's. */
+function Legend({ className, ...props }: React.ComponentProps<"legend">) {
+  return (
+    <legend
+      data-slot="legend"
+      className={cn("mb-2 text-xs leading-none font-normal text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+export { Label, Legend };

@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { attempt } from "./app";
 import { FolderField, ListenField, PortField, useFolder, usePort } from "./fields";
 import { native, type Options } from "./native";
@@ -99,18 +100,17 @@ function OptionsForm({
           onChange={(discovery) => set({ discovery })}
         />
         <div className="grid gap-2">
-          <div>
-            <label htmlFor={nameId} className="text-sm font-medium">
-              {t("serverApp.name")}
-            </label>
-            <p className="text-sm text-muted-foreground">{t("serverApp.nameHint")}</p>
-          </div>
+          <Label htmlFor={nameId}>{t("serverApp.name")}</Label>
           <Input
             id={nameId}
             maxLength={60}
             value={draft.name}
+            aria-describedby={`${nameId}-hint`}
             onChange={(e) => set({ name: e.target.value })}
           />
+          <p id={`${nameId}-hint`} className="text-xs text-muted-foreground">
+            {t("serverApp.nameHint")}
+          </p>
         </div>
         {login !== null && (
           // The system's own setting: it changes at once.
