@@ -9924,7 +9924,7 @@
         "tags": [
           "inbox"
         ],
-        "summary": "Everything that waits for the member: documents to accept and invitations to answer.",
+        "summary": "Everything that waits for the member: documents to accept, invitations, what children\nask, visitors' photos and Homy's suggestions.",
         "operationId": "feed_inbox",
         "responses": {
           "200": {
@@ -19515,6 +19515,30 @@
         }
       }
     },
+    "/api/subscriptions/suggestions/ignore": {
+      "post": {
+        "tags": [
+          "subscriptions"
+        ],
+        "summary": "Don't suggest this payee to me again.",
+        "operationId": "ignore_subscription_suggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IgnoreSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/subscriptions/summary": {
       "get": {
         "tags": [
@@ -28108,6 +28132,22 @@
           }
         }
       },
+      "IgnoreSuggestion": {
+        "type": "object",
+        "description": "A suggestion the member doesn't want: the same payee isn't suggested to them again.",
+        "required": [
+          "name",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ImageEdit": {
         "type": "object",
         "description": "What to do to a picture, in this order.",
@@ -28627,6 +28667,138 @@
                 "enum": [
                   "event"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A document or photo a child asked to share.",
+            "required": [
+              "approval",
+              "kind"
+            ],
+            "properties": {
+              "approval": {
+                "$ref": "#/components/schemas/Approval"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A link a child made, which opens once a guardian agrees.",
+            "required": [
+              "link",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "link"
+                ]
+              },
+              "link": {
+                "$ref": "#/components/schemas/PendingLink"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A chore a child ticked.",
+            "required": [
+              "chore",
+              "kind"
+            ],
+            "properties": {
+              "chore": {
+                "$ref": "#/components/schemas/PendingChore"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chore"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What one visitor sent to an album through its link.",
+            "required": [
+              "album_id",
+              "album_name",
+              "photos",
+              "kind"
+            ],
+            "properties": {
+              "album_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "album_name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "visitor_photos"
+                ]
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VisitorPhoto"
+                }
+              },
+              "visitor_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Something a document just read could give another app.",
+            "required": [
+              "suggestion",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_entry"
+                ]
+              },
+              "suggestion": {
+                "$ref": "#/components/schemas/WaitingEntry"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A payment that comes back regularly and isn't followed as a subscription.",
+            "required": [
+              "suggestion",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "subscription"
+                ]
+              },
+              "suggestion": {
+                "$ref": "#/components/schemas/SubscriptionSuggestion"
               }
             }
           }
@@ -29369,6 +29541,15 @@
           "contacts",
           "calendar",
           "todo"
+        ]
+      },
+      "LinkOf": {
+        "type": "string",
+        "description": "Which kind of link a child made.",
+        "enum": [
+          "files",
+          "calendar",
+          "contacts"
         ]
       },
       "LinkedDocument": {
@@ -33976,6 +34157,58 @@
             "format": "int64"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PendingLink": {
+        "type": "object",
+        "description": "A link a child made, which opens once a guardian agrees.",
+        "required": [
+          "of",
+          "id",
+          "name",
+          "owner_id",
+          "owner_name",
+          "allow_edit",
+          "has_password",
+          "created_at"
+        ],
+        "properties": {
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may change what it shows."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "The link's name, else the names of what it shows."
+          },
+          "of": {
+            "$ref": "#/components/schemas/LinkOf"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner_name": {
             "type": "string"
           }
         }
@@ -42052,6 +42285,32 @@
           "listening": {
             "type": "boolean",
             "description": "Something can write down what they say, now."
+          }
+        }
+      },
+      "WaitingEntry": {
+        "type": "object",
+        "description": "A suggestion of a document just read, waiting in the Inbox.",
+        "required": [
+          "document_id",
+          "document_title",
+          "entry",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_title": {
+            "type": "string"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/DocumentEntry"
           }
         }
       },

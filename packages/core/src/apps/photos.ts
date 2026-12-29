@@ -896,7 +896,15 @@ export function useVisitorPhotoImage(p: VisitorPhoto) {
 
 /** Add visitors' photos to their album (`accept`), or delete them. */
 export function useDecideVisitorPhotos() {
-  return usePhotoMutation(async (api, body: { ids: string[]; accept: boolean }) =>
-    unwrap(await api.POST("/api/visitor-photos/decision", { body })),
-  );
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (body: { ids: string[]; accept: boolean }) =>
+      unwrap(await api.POST("/api/visitor-photos/decision", { body })),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox", hid] });
+      return qc.invalidateQueries({ queryKey: photoKeys.all(hid) });
+    },
+  });
 }

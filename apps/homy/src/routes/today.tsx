@@ -3,8 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useApps } from "@/apps";
-import { VisitorPhotosToday } from "@/apps/photos/visitor-photos";
-import { ApprovalsPanel } from "@/components/approvals";
 import { TodayEmpty, TodayPanel } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDescribe } from "@/routes/inbox/kinds";
@@ -55,8 +53,6 @@ export function TodayPage() {
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
-        <ApprovalsPanel />
-        <VisitorPhotosToday />
         {primary.map((a) => (
           <AppCard key={a.id} app={a} />
         ))}
@@ -99,6 +95,7 @@ function ReviewList() {
           <li key={entry.id}>
             <Link
               to="/inbox"
+              search={{ open: entry.id }}
               className="flex items-center gap-3 rounded-row px-2 py-2.5 transition-colors hover:bg-accent/60"
             >
               <span className="min-w-0 flex-1">

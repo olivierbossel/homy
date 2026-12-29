@@ -82,7 +82,8 @@ async fn list_inbox(
     Ok(Json(inbox::list(&s.db, &a.viewer(), q).await?))
 }
 
-/// Everything that waits for the member: documents to accept and invitations to answer.
+/// Everything that waits for the member: documents to accept, invitations, what children
+/// ask, visitors' photos and Homy's suggestions.
 #[utoipa::path(get, path = "/inbox/feed", tag = "inbox",
     responses((status = 200, body = InboxFeed)))]
 async fn feed_inbox(State(s): State<AppState>, a: Auth) -> Result<Json<InboxFeed>> {

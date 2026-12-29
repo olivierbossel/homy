@@ -445,7 +445,7 @@ else the item's.
 - Files and documents: **Allow changes** lets visitors edit them and, in a folder, add, rename and
   delete files. Earlier versions are kept, and deleted files go to the Trash.
 - Albums: the link opens the albums inside too. You can remove where the photos were taken, and let
-  visitors add photos: theirs wait in the album and on Today until someone who can edit it accepts them.
+  visitors add photos: theirs wait in the album and in the Inbox until someone who can edit it accepts them.
 
 **By email** sends a link from Homy. It shows once the server has `HOMY_SMTP_URL` and a public address.
 Find, change and stop your links in the same window, or open **Shared** in the account menu: it lists

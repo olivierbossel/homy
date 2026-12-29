@@ -4,12 +4,18 @@
 
 use super::{InboxItem, InboxQuery, SELECT};
 use crate::Result;
+use crate::approvals::{self, Approval, PendingLink};
 use crate::apps::AppId;
 use crate::auth::AuthContext;
 use crate::calendar::{self, Event};
+use crate::chores::{self, PendingChore};
+use crate::documents::entries::{self, WaitingEntry};
+use crate::photos::shared::{self, VisitorPhoto};
 use crate::spaces::Viewer;
-use chrono::{DateTime, Utc};
+use crate::subscriptions::{self, SubscriptionSuggestion};
+use chrono::{DateTime, NaiveTime, Utc};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -28,6 +34,35 @@ pub enum Thing {
     Document { item: Box<InboxItem> },
     /// An event the member is invited to.
     Event { event: Box<Event> },
+    /// A document or photo a child asked to share.
+    Approval { approval: Approval },
+    /// A link a child made, which opens once a guardian agrees.
+    Link { link: PendingLink },
+    /// A chore a child ticked.
+    Chore { chore: PendingChore },
+    /// What one visitor sent to an album through its link.
+    VisitorPhotos {
+        album_id: Uuid,
+        album_name: String,
+        visitor_name: Option<String>,
+        photos: Vec<VisitorPhoto>,
+    },
+    /// Something a document just read could give another app.
+    DocumentEntry { suggestion: WaitingEntry },
+    /// A payment that comes back regularly and isn't followed as a subscription.
+    Subscription { suggestion: SubscriptionSuggestion },
+}
+
+/// The same id each time for what has none of its own.
+fn stable_id(parts: &[&str]) -> Uuid {
+    let mut hash = Sha256::new();
+    for p in parts {
+        hash.update(p.as_bytes());
+        hash.update([0]);
+    }
+    let mut id = [0; 16];
+    id.copy_from_slice(&hash.finalize()[..16]);
+    Uuid::from_bytes(id)
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -83,6 +118,67 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
         }));
     }
 
+    entries.extend(
+        approvals::list(db, ctx)
+            .await?
+            .into_iter()
+            .map(|approval| InboxEntry {
+                id: approval.id,
+                at: approval.requested_at,
+                thing: Thing::Approval { approval },
+            }),
+    );
+    entries.extend(
+        approvals::links(db, ctx)
+            .await?
+            .into_iter()
+            .map(|link| InboxEntry {
+                id: link.id,
+                at: link.created_at,
+                thing: Thing::Link { link },
+            }),
+    );
+    if ctx.apps.contains(AppId::Chores) {
+        entries.extend(
+            chores::waiting(db, ctx)
+                .await?
+                .into_iter()
+                .map(|chore| InboxEntry {
+                    id: chore.completion_id,
+                    at: chore.created_at,
+                    thing: Thing::Chore { chore },
+                }),
+        );
+    }
+    if ctx.apps.contains(AppId::Photos) {
+        entries.extend(visitors(shared::waiting(db, ctx, None).await?));
+    }
+    if ctx.apps.contains(AppId::Documents) {
+        entries.extend(
+            entries::waiting(db, &v)
+                .await?
+                .into_iter()
+                .map(|s| InboxEntry {
+                    id: stable_id(&["entry", &s.document_id.to_string(), s.entry.key()]),
+                    at: s.at,
+                    thing: Thing::DocumentEntry { suggestion: s },
+                }),
+        );
+    }
+    if ctx.apps.contains(AppId::Money) {
+        let now = Utc::now();
+        entries.extend(
+            subscriptions::suggestions(db, &v, now.date_naive())
+                .await?
+                .into_iter()
+                .map(|s| InboxEntry {
+                    id: stable_id(&["subscription", &s.name.to_lowercase(), &s.currency]),
+                    at: s.anchor_date.and_time(NaiveTime::MIN).and_utc().min(now),
+                    thing: Thing::Subscription { suggestion: s },
+                }),
+        );
+    }
+
     entries.sort_by(|a, b| b.at.cmp(&a.at).then(b.id.cmp(&a.id)));
     Ok(InboxFeed {
         entries,
@@ -90,6 +186,40 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
         processing: counts.processing,
         accepted: accepted(db, &v).await?,
     })
+}
+
+/// One entry per album and visitor: a hundred photos of a wedding are one thing to answer.
+fn visitors(photos: Vec<VisitorPhoto>) -> Vec<InboxEntry> {
+    let mut groups: Vec<InboxEntry> = Vec::new();
+    for p in photos {
+        let same = groups.iter_mut().find(|g| {
+            matches!(&g.thing, Thing::VisitorPhotos { album_id, visitor_name, .. }
+                if *album_id == p.album_id && *visitor_name == p.visitor_name)
+        });
+        match same {
+            Some(g) => {
+                g.at = g.at.max(p.created_at);
+                if let Thing::VisitorPhotos { photos, .. } = &mut g.thing {
+                    photos.push(p);
+                }
+            }
+            None => groups.push(InboxEntry {
+                id: stable_id(&[
+                    "visitor",
+                    &p.album_id.to_string(),
+                    p.visitor_name.as_deref().unwrap_or_default(),
+                ]),
+                at: p.created_at,
+                thing: Thing::VisitorPhotos {
+                    album_id: p.album_id,
+                    album_name: p.album_name.clone(),
+                    visitor_name: p.visitor_name.clone(),
+                    photos: vec![p],
+                },
+            }),
+        }
+    }
+    groups
 }
 
 async fn accepted(db: &PgPool, v: &Viewer) -> Result<Vec<InboxItem>> {

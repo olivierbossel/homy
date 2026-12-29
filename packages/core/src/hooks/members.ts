@@ -15,18 +15,6 @@ export function useIsGuest(): boolean {
   return useMe().data?.policy?.profile === "guest";
 }
 
-/** Uploads children asked to share with the Family; empty for members who supervise no one. */
-export function useApprovals() {
-  const api = useApi();
-  const hid = useSession((s) => s.householdId);
-  const me = useMe().data;
-  return useQuery({
-    queryKey: keys.approvals(hid),
-    enabled: !!me && me.role !== "member",
-    queryFn: async () => unwrap(await api.GET("/api/households/current/approvals")),
-  });
-}
-
 /** Share a waiting upload with the Family (`approve`), or leave it in the child's space. */
 export function useDecideApproval() {
   const api = useApi();
@@ -42,7 +30,7 @@ export function useDecideApproval() {
       );
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.approvals(hid) });
+      void qc.invalidateQueries({ queryKey: ["inbox", hid] });
       void qc.invalidateQueries({
         predicate: (q) => q.queryKey[0] === "documents" || q.queryKey[0] === "photos",
       });

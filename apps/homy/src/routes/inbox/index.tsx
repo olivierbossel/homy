@@ -1,11 +1,4 @@
-import {
-  formatDate,
-  type InboxEntry,
-  type InboxItem,
-  type InboxKind,
-  inboxTitle,
-  useInboxFeed,
-} from "@homy/core";
+import { formatDate, type InboxEntry, type InboxItem, inboxTitle, useInboxFeed } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import {
   Camera,
@@ -39,9 +32,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMedia } from "@/lib/media";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { useSendFiles } from "@/lib/send-files";
 import { EditDialog } from "./edit-dialog";
-import { type Act, KINDS, useDescribe } from "./kinds";
+import { type Act, GROUPS, groupOf, type InboxGroup, useDescribe } from "./kinds";
 import { InboxPanel } from "./panel";
 import { InboxRow, rowId } from "./row";
 import { InboxSettingsDialog } from "./settings-dialog";
@@ -59,19 +53,34 @@ export function InboxPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [asked, setAsked] = useState<{ entry: InboxEntry; act: Act } | null>(null);
   const [settings, setSettings] = useState(false);
-  const [only, setOnly] = useState<InboxKind | "all">("all");
+  const [only, setOnly] = useState<InboxGroup | "all">("all");
   // Answered entries fold away while the list is asked for again.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
 
   const entries = feed.data?.entries ?? [];
-  const kinds = KINDS.filter((k) => entries.some((e) => e.thing.kind === k));
+  const kinds = GROUPS.filter((k) => entries.some((e) => groupOf(e) === k));
   const filter = only !== "all" && kinds.includes(only) ? only : "all";
-  const listed = entries.filter((e) => filter === "all" || e.thing.kind === filter);
+  const listed = entries.filter((e) => filter === "all" || groupOf(e) === filter);
   const left = entries.filter((e) => !gone.has(e.id));
   const open = left.find((e) => e.id === openId);
   const editing = left.find((e) => e.id === editId)?.thing;
   const documents = entries.filter((e) => e.thing.kind === "document").length;
   const older = Math.max(0, (feed.data?.documents_total ?? 0) - documents);
+
+  // An entry that has really left is forgotten: another one may come back in its place, such as new
+  // photos from the same visitor.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the list was asked for again
+  useEffect(() => {
+    setGone((g) => {
+      const still = [...g].filter((id) => entries.some((e) => e.id === id));
+      return still.length === g.size ? g : new Set(still);
+    });
+  }, [feed.data]);
+  // Today opens one of them here.
+  const linked = useOpenParam("/inbox")?.id;
+  useEffect(() => {
+    if (linked) setOpenId(linked);
+  }, [linked]);
 
   // The keyboard goes on from the next entry once the one it was on has left.
   const next = useRef<string | null>(null);
@@ -174,7 +183,7 @@ export function InboxPage() {
       </PageHeader>
 
       {kinds.length > 1 && (
-        <Select value={filter} onValueChange={(v) => setOnly(v as InboxKind | "all")}>
+        <Select value={filter} onValueChange={(v) => setOnly(v as InboxGroup | "all")}>
           <SelectTrigger aria-label={t("inbox.filter")} className="w-fit">
             <SelectValue />
           </SelectTrigger>

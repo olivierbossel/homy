@@ -525,6 +525,8 @@ function useRefreshEntries() {
   return (documentId: string, target: EntryTarget) => {
     qc.invalidateQueries({ queryKey: docKeys.entries(hid, documentId) });
     qc.invalidateQueries({ queryKey: ["documents", hid, "source"] });
+    // Its other suggestions may still wait there.
+    qc.invalidateQueries({ queryKey: ["inbox", hid] });
     for (const k of entryQueries[target]) qc.invalidateQueries({ queryKey: [k, hid] });
   };
 }

@@ -201,10 +201,14 @@ test("a visitor adds a photo, a member accepts it, then closes the link to photo
   await guest.reload();
   await expect(thumbs(guest)).toHaveCount(1);
 
-  // Today says so, and the album offers both.
+  // The Inbox says so, in one entry, and the album offers both.
   const page = await signedIn(browser, owner);
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Photos from visitors" })).toBeVisible();
+  await page.goto("/inbox");
+  await page
+    .getByRole("button", { name: /2 photos for Party/ })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: "Accept b.png" })).toBeVisible();
   await page.goto("/photos");
   await pickAlbum(page, "Party");
   const waiting = page.getByTestId("visitor-photos");

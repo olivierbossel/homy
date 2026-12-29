@@ -73,9 +73,17 @@ function useSubMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Pr
     mutationFn: (arg: T) => fn(api, arg),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: subKeys.all(hid) });
+      qc.invalidateQueries({ queryKey: ["inbox", hid] });
       qc.invalidateQueries({ queryKey: ["calendar", hid] });
     },
   });
+}
+
+/** Don't suggest this payee to me again. */
+export function useIgnoreSubscription() {
+  return useSubMutation(async (api, body: Schemas["IgnoreSuggestion"]) =>
+    unwrap(await api.POST("/api/subscriptions/suggestions/ignore", { body })),
+  );
 }
 
 export function useCreateSubscription() {

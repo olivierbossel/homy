@@ -68,7 +68,11 @@ function useChoresMutation<T, R>(
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationFn: (arg: T) => fn(api, arg, isoDay()),
-    onSettled: () => qc.invalidateQueries({ queryKey: choreKeys.all(hid) }),
+    onSettled: () => {
+      // What a child ticked waits in the Inbox.
+      void qc.invalidateQueries({ queryKey: ["inbox", hid] });
+      return qc.invalidateQueries({ queryKey: choreKeys.all(hid) });
+    },
   });
 }
 

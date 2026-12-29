@@ -91,6 +91,63 @@ async fn set_auto(app: &Router, t: &str, auto: &str) {
     assert_eq!(r.status, 200, "{:?}", r.json);
 }
 
+/// The document suggestions that wait in a member's Inbox.
+async fn in_inbox(app: &Router, t: &str) -> Vec<Value> {
+    let r = send(app, "GET", "/api/inbox/feed", Some(t), None).await;
+    let all = r.json["entries"].as_array().unwrap().clone();
+    all.into_iter()
+        .map(|e| e["thing"].clone())
+        .filter(|t| t["kind"] == "document_entry")
+        .collect()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn what_a_new_document_could_give_waits_in_the_inbox_of_who_added_it(db: PgPool) {
+    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let invite = Some(json!({"role": "member"}));
+    let uri = "/api/households/current/invites";
+    let inv = send(&app, "POST", uri, Some(&t), invite).await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str()).await;
+    let ana = ana.json["token"].as_str().unwrap().to_string();
+    let mut x = reading("letter", 0.9);
+    x["appointment"] =
+        json!({ "title": "Dentist", "date": "2027-01-12", "time": "14:30", "location": "" });
+    let doc = read_as(&app, &state, &t, "letter.txt", x).await;
+
+    let found = in_inbox(&app, &t).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["suggestion"]["document_id"], doc.as_str());
+    assert_eq!(found[0]["suggestion"]["entry"]["title"], "Dentist");
+    // Ana sees the document, not what waits for someone else.
+    assert!(in_inbox(&app, &ana).await.is_empty());
+
+    // A document read before this, or an old one read again, brings nothing.
+    let told = "UPDATE documents SET suggested_at = NULL, created_at = now() - interval '30 days'";
+    sqlx::query(told).execute(&db).await.unwrap();
+    let id: uuid::Uuid = doc.parse().unwrap();
+    let home: uuid::Uuid = sqlx::query_scalar("SELECT household_id FROM documents")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    homy_core::documents::entries::tell(&db, home, id)
+        .await
+        .unwrap();
+    assert!(in_inbox(&app, &t).await.is_empty());
+    sqlx::query("UPDATE documents SET created_at = now()")
+        .execute(&db)
+        .await
+        .unwrap();
+    homy_core::documents::entries::tell(&db, home, id)
+        .await
+        .unwrap();
+    assert_eq!(in_inbox(&app, &t).await.len(), 1);
+
+    let uri = format!("/api/documents/{doc}/entries/event/dismiss?key=event:0");
+    assert!(send(&app, "POST", &uri, Some(&t), None).await.status < 300);
+    assert!(in_inbox(&app, &t).await.is_empty());
+}
+
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn an_invoice_suggests_a_bill_and_a_sure_one_makes_it(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[]);

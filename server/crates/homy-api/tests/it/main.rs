@@ -51,6 +51,7 @@ mod foundation;
 mod guests;
 mod households_multi;
 mod inbox;
+mod inbox_feed;
 mod instance;
 mod invoices;
 mod local_language;

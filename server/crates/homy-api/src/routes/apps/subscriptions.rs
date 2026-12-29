@@ -8,8 +8,8 @@ use chrono::{NaiveDate, Utc};
 use homy_core::{
     Result,
     subscriptions::{
-        self, NewSubscription, Subscription, SubscriptionQuery, SubscriptionSuggestion,
-        SubscriptionSummary, UpdateSubscription,
+        self, IgnoreSuggestion, NewSubscription, Subscription, SubscriptionQuery,
+        SubscriptionSuggestion, SubscriptionSummary, UpdateSubscription,
     },
 };
 use serde::Deserialize;
@@ -22,6 +22,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_subscriptions, create_subscription))
         .routes(routes!(subscription_summary))
         .routes(routes!(subscription_suggestions))
+        .routes(routes!(ignore_subscription_suggestion))
         .routes(routes!(
             get_subscription,
             update_subscription,
@@ -88,6 +89,18 @@ async fn subscription_suggestions(
     Ok(Json(
         subscriptions::suggestions(&s.db, &a.viewer(), t.day()).await?,
     ))
+}
+
+/// Don't suggest this payee to me again.
+#[utoipa::path(post, path = "/subscriptions/suggestions/ignore", tag = "subscriptions",
+    request_body = IgnoreSuggestion, responses((status = 204)))]
+async fn ignore_subscription_suggestion(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<IgnoreSuggestion>,
+) -> Result<StatusCode> {
+    subscriptions::ignore(&s.db, a.household_id, a.user_id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/subscriptions/{id}", tag = "subscriptions", params(Today),

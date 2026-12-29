@@ -1,5 +1,9 @@
 import {
+  type Approval,
   type CalendarEvent,
+  type ChildLink,
+  type DocumentEntry,
+  type EntryTarget,
   formatDate,
   formatMoney,
   type GuestAnswer,
@@ -9,29 +13,49 @@ import {
   inboxDetails,
   inboxPlace,
   inboxTitle,
+  localTimeZone,
   PHOTO_TYPES,
+  type SubscriptionSuggestion,
   useAcceptInboxItem,
   useAnswerEvent,
   useAppEnabled,
+  useCreateDocumentEntry,
+  useCreateSubscription,
+  useDecideApproval,
+  useDecideChildLink,
+  useDecideChore,
+  useDecideVisitorPhotos,
+  useDismissDocumentEntry,
+  useIgnoreSubscription,
   useRejectInboxItem,
   useRetryInboxItem,
+  type WaitingEntry,
 } from "@homy/core";
+import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   CalendarDays,
   Check,
   CircleHelp,
+  ExternalLink,
   FileText,
   ImageIcon,
+  Images,
+  Link2,
+  ListChecks,
   type LucideIcon,
   Pencil,
+  Plus,
   Receipt,
+  Repeat,
   RotateCcw,
+  Wallet,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { timeOf } from "@/apps/calendar/occurrence";
+import { isReady } from "@/apps/documents/entries";
 import { errorMessage } from "@/lib/errors";
 
 /** One answer to an entry: a button of its row and its panel, and a line of its menu. */
@@ -71,6 +95,42 @@ export function eventWhen(ev: CalendarEvent, t: TFunction, locale: string): stri
 
 export const isImage = (item: InboxItem) => (PHOTO_TYPES as readonly string[]).includes(item.mime);
 
+export type VisitorPhotos = Extract<InboxEntry["thing"], { kind: "visitor_photos" }>;
+export type PendingChore = Extract<InboxEntry["thing"], { kind: "chore" }>["chore"];
+
+const ENTRY_ICONS: Record<EntryTarget, LucideIcon> = {
+  bill: Receipt,
+  expense: Wallet,
+  subscription: Repeat,
+  event: CalendarDays,
+};
+
+/** What a suggested entry is about, whatever app it is for. */
+export function entryAbout(e: DocumentEntry): {
+  title: string;
+  date?: string | null;
+  amount?: { minor: number; currency: string };
+} {
+  switch (e.target) {
+    case "bill":
+      return {
+        title: e.payee,
+        date: e.due_date,
+        amount: { minor: e.amount_minor, currency: e.currency },
+      };
+    case "expense":
+      return {
+        title: e.payee ?? "",
+        date: e.booked_on,
+        amount: { minor: e.amount_minor, currency: e.currency },
+      };
+    case "subscription":
+      return { title: e.name, amount: { minor: e.amount_minor, currency: e.currency } };
+    case "event":
+      return { title: e.title, date: e.date };
+  }
+}
+
 /** The kind and the answers of every entry. A new kind of entry is a case here and in `Preview`. */
 export function useDescribe(): (entry: InboxEntry) => Described {
   const { t, i18n } = useTranslation();
@@ -79,6 +139,15 @@ export function useDescribe(): (entry: InboxEntry) => Described {
   const reject = useRejectInboxItem();
   const retry = useRetryInboxItem();
   const answer = useAnswerEvent();
+  const navigate = useNavigate();
+  const decide = useDecideApproval();
+  const decideLink = useDecideChildLink();
+  const decideChore = useDecideChore();
+  const decidePhotos = useDecideVisitorPhotos();
+  const addEntry = useCreateDocumentEntry();
+  const ignoreEntry = useDismissDocumentEntry();
+  const addSub = useCreateSubscription();
+  const ignoreSub = useIgnoreSubscription();
   const on = {
     money: useAppEnabled("money"),
     photos: useAppEnabled("photos"),
@@ -225,15 +294,288 @@ export function useDescribe(): (entry: InboxEntry) => Described {
     };
   };
 
+  /** An answer that says what happened once it is given. */
+  const says = (done: () => void, text: string) => ({
+    onSuccess: () => {
+      done();
+      toast.success(text);
+    },
+    onError,
+  });
+
+  /** What a child asks: agreed, or kept to themselves. */
+  const asks = (
+    title: string,
+    name: string,
+    pending: boolean,
+    run: (approve: boolean, done: () => void) => void,
+  ): Act[] => [
+    {
+      id: "share",
+      label: t("approvals.share"),
+      icon: Check,
+      main: true,
+      disabled: pending,
+      run: (done) => run(true, done),
+    },
+    {
+      id: "keep",
+      label: t("approvals.keep"),
+      icon: X,
+      disabled: pending,
+      refuses: { title: t("inbox.keepTitle", { title }), body: t("inbox.keepBody", { name }) },
+      run: (done) => run(false, done),
+    },
+  ];
+
+  const approval = (a: Approval): Described => ({
+    title: a.title,
+    icon: a.kind === "photo" ? ImageIcon : FileText,
+    line: [
+      t("inbox.asksToShare", { name: a.owner_name }),
+      a.space_name || t("spaces.family"),
+      formatDate(a.requested_at, locale),
+    ],
+    acts: asks(a.title, a.owner_name, decide.isPending, (approve, done) =>
+      decide.mutate(
+        { kind: a.kind, id: a.id, approve },
+        says(done, approve ? t("inbox.sharedNow") : t("approvals.kept", { name: a.owner_name })),
+      ),
+    ),
+  });
+
+  const link = (l: ChildLink): Described => ({
+    title: l.name,
+    icon: Link2,
+    line: [t("inbox.asksForLink", { name: l.owner_name }), formatDate(l.created_at, locale)],
+    acts: asks(l.name, l.owner_name, decideLink.isPending, (approve, done) =>
+      decideLink.mutate(
+        { of: l.of, id: l.id, approve },
+        says(done, approve ? t("inbox.linkWorks") : t("inbox.linkRefused")),
+      ),
+    ),
+  });
+
+  const chore = (c: PendingChore): Described => ({
+    title: c.title,
+    icon: ListChecks,
+    line: [t("inbox.didChore", { name: c.done_by_name }), formatDate(c.created_at, locale)],
+    amount: c.reward_minor ? formatMoney(c.reward_minor, c.currency, locale) : undefined,
+    acts: [
+      {
+        id: "approve",
+        label: t("inbox.approve"),
+        icon: Check,
+        main: true,
+        disabled: decideChore.isPending,
+        run: (done) =>
+          decideChore.mutate(
+            { completionId: c.completion_id, approve: true },
+            says(done, t("inbox.choreApproved")),
+          ),
+      },
+      {
+        id: "reject",
+        label: t("inbox.reject"),
+        icon: X,
+        disabled: decideChore.isPending,
+        refuses: {
+          title: t("inbox.choreRejectTitle", { title: c.title }),
+          body: t("inbox.choreRejectBody", { name: c.done_by_name }),
+        },
+        run: (done) =>
+          decideChore.mutate(
+            { completionId: c.completion_id, approve: false },
+            says(done, t("inbox.choreRejected")),
+          ),
+      },
+    ],
+  });
+
+  const visitors = (v: VisitorPhotos): Described => {
+    const count = v.photos.length;
+    const ids = v.photos.map((p) => p.id);
+    const answerAll = (accept: boolean) => (done: () => void) =>
+      decidePhotos.mutate(
+        { ids, accept },
+        says(done, t(accept ? "visitors.accepted" : "visitors.declined", { count })),
+      );
+    return {
+      title: t("inbox.visitorPhotos", { count, album: v.album_name }),
+      icon: Images,
+      line: [
+        v.visitor_name ? t("visitors.from", { name: v.visitor_name }) : t("visitors.unnamed"),
+        formatDate(v.photos[count - 1]?.created_at ?? "", locale),
+      ],
+      acts: [
+        {
+          id: "accept",
+          label: t(count > 1 ? "visitors.acceptAll" : "visitors.accept"),
+          icon: Check,
+          main: true,
+          disabled: decidePhotos.isPending,
+          run: answerAll(true),
+        },
+        {
+          id: "reject",
+          label: t(count > 1 ? "visitors.declineAll" : "visitors.decline"),
+          icon: X,
+          disabled: decidePhotos.isPending,
+          refuses: {
+            title: t("visitors.declineConfirm", { count }),
+            body: t("visitors.declineConfirmHint"),
+          },
+          run: answerAll(false),
+        },
+      ],
+    };
+  };
+
+  /** Add it, or ignore it for good. */
+  const suggests = (title: string, ignore: Act["run"], pending: boolean, first: Act[]): Act[] => [
+    ...first,
+    {
+      id: "ignore",
+      label: t("inbox.ignore"),
+      icon: X,
+      disabled: pending,
+      refuses: { title: t("inbox.ignoreTitle", { title }), body: t("inbox.ignoreBody") },
+      run: ignore,
+    },
+  ];
+
+  const suggestion = (s: WaitingEntry): Described => {
+    const { entry } = s;
+    const about = entryAbout(entry);
+    const title = about.title || s.document_title;
+    const pending = addEntry.isPending || ignoreEntry.isPending;
+    const ready = isReady(entry);
+    return {
+      title,
+      icon: ENTRY_ICONS[entry.target],
+      line: [
+        t(`docs.entries.create.${entry.target}`),
+        s.document_title,
+        about.date ? formatDate(about.date, locale) : "",
+      ].filter(Boolean),
+      amount: about.amount
+        ? formatMoney(about.amount.minor, about.amount.currency, locale)
+        : undefined,
+      acts: suggests(
+        title,
+        (done) =>
+          ignoreEntry.mutate(
+            { documentId: s.document_id, target: entry.target, key: entry.key || undefined },
+            says(done, t("inbox.ignored")),
+          ),
+        pending,
+        [
+          ...(ready
+            ? [
+                {
+                  id: "add",
+                  label: t("inbox.add"),
+                  icon: Plus,
+                  main: true,
+                  disabled: pending,
+                  run: (done: () => void) =>
+                    addEntry.mutate(
+                      {
+                        documentId: s.document_id,
+                        entry: entry.target === "event" ? { ...entry, tz: localTimeZone() } : entry,
+                      },
+                      says(done, t(`docs.entries.created.${entry.target}`)),
+                    ),
+                },
+              ]
+            : []),
+          {
+            // The document has the fields to complete it, such as the account of an expense.
+            id: "open",
+            label: t("inbox.openDocument"),
+            icon: ExternalLink,
+            main: !ready,
+            minor: ready,
+            run: () => void navigate({ to: "/documents", search: { open: s.document_id } }),
+          },
+        ],
+      ),
+    };
+  };
+
+  const subscription = (s: SubscriptionSuggestion): Described => ({
+    title: s.name,
+    icon: Repeat,
+    line: [t("docs.entries.create.subscription"), t("inbox.seenTimes", { count: s.occurrences })],
+    amount: formatMoney(s.amount_minor, s.currency, locale),
+    acts: suggests(
+      s.name,
+      (done) =>
+        ignoreSub.mutate({ name: s.name, currency: s.currency }, says(done, t("inbox.ignored"))),
+      addSub.isPending || ignoreSub.isPending,
+      [
+        {
+          id: "add",
+          label: t("inbox.add"),
+          icon: Plus,
+          main: true,
+          disabled: addSub.isPending,
+          run: (done) =>
+            addSub.mutate(
+              {
+                name: s.name,
+                amount_minor: s.amount_minor,
+                currency: s.currency,
+                interval: s.interval,
+                anchor_date: s.anchor_date,
+              },
+              says(done, t("docs.entries.created.subscription")),
+            ),
+        },
+      ],
+    ),
+  });
+
   return ({ thing }) => {
     switch (thing.kind) {
       case "document":
         return document(thing.item);
       case "event":
         return event(thing.event);
+      case "approval":
+        return approval(thing.approval);
+      case "link":
+        return link(thing.link);
+      case "chore":
+        return chore(thing.chore);
+      case "visitor_photos":
+        return visitors(thing);
+      case "document_entry":
+        return suggestion(thing.suggestion);
+      case "subscription":
+        return subscription(thing.suggestion);
     }
   };
 }
 
-/** The order of the kinds in the filter. */
-export const KINDS: InboxKind[] = ["document", "event"];
+/** What the filter offers: kinds a member thinks of as one thing are together. */
+export type InboxGroup = "document" | "event" | "request" | "chore" | "visitors" | "suggestion";
+export const GROUPS: InboxGroup[] = [
+  "document",
+  "event",
+  "request",
+  "chore",
+  "visitors",
+  "suggestion",
+];
+const GROUP_OF: Record<InboxKind, InboxGroup> = {
+  document: "document",
+  event: "event",
+  approval: "request",
+  link: "request",
+  chore: "chore",
+  visitor_photos: "visitors",
+  document_entry: "suggestion",
+  subscription: "suggestion",
+};
+export const groupOf = (entry: InboxEntry) => GROUP_OF[entry.thing.kind];

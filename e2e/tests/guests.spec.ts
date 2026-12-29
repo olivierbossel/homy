@@ -140,22 +140,20 @@ test("a child's Family uploads wait for a parent", async ({ browser }) => {
   const row = leoPage.getByRole("button", { name: /Dragon drawing/ });
   await expect(row.getByText("Waiting for approval")).toBeVisible();
 
-  // Nora decides on Today.
+  // Nora decides in the Inbox, from Today.
   const page = await signedIn(browser, owner);
   await page.goto("/");
-  const card = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Waiting for your OK" }) });
-  await expect(card.getByText("Léo Keller wants to share these with the Family.")).toBeVisible();
-  await card.getByRole("button", { name: "Share: Dragon drawing" }).click();
-  await expect(page.getByText("Shared with the Family")).toBeVisible();
-  await card
-    .getByRole("listitem")
-    .filter({ hasText: "Secret diary" })
-    .getByRole("button", { name: "Keep private" })
-    .click();
+  await page.getByRole("link", { name: /Dragon drawing/ }).click();
+  const waiting = page.getByRole("listitem").filter({ hasText: "Dragon drawing" });
+  await expect(waiting.getByText(/Léo Keller asks to share/)).toBeVisible();
+  await waiting.getByRole("button", { name: "Share: Dragon drawing" }).click();
+  await expect(page.getByText("Shared", { exact: true })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await page.getByRole("button", { name: "Keep private: Secret diary" }).click();
+  const ask = page.getByRole("dialog", { name: "Keep “Secret diary” private?" });
+  await ask.getByRole("button", { name: "Keep private" }).click();
   await expect(page.getByText("Kept private to Léo Keller")).toBeVisible();
-  await expect(card).toHaveCount(0);
+  await expect(page.getByText("Inbox zero")).toBeVisible();
 
   // Ana sees the shared one only.
   const docs = await api("GET", "/api/documents", ana.token);

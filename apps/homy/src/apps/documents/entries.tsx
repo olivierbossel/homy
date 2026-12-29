@@ -133,7 +133,7 @@ function Suggestion({ documentId, entry }: { documentId: string; entry: Document
   const Icon = icons[e.target];
   const attaching = e.target === "expense" && !!e.transaction_id;
   const label = attaching ? t("docs.entries.attach") : t(`docs.entries.create.${e.target}`);
-  const valid = isValid(e);
+  const valid = isReady(e);
   return (
     <form
       className="grid gap-4 rounded-2xl bg-secondary/60 p-4"
@@ -184,7 +184,8 @@ function Suggestion({ documentId, entry }: { documentId: string; entry: Document
   );
 }
 
-function isValid(e: DocumentEntry): boolean {
+/** Nothing is missing to add it as it is. */
+export function isReady(e: DocumentEntry): boolean {
   switch (e.target) {
     case "bill":
       return !!e.payee.trim() && e.amount_minor > 0;

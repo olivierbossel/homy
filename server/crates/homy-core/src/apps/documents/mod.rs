@@ -1124,6 +1124,10 @@ pub async fn index(
     if let Err(e) = entries::auto(db, household_id, document_id).await {
         tracing::warn!(%document_id, "automatic entries: {e}");
     }
+    // What it could still give waits in the Inbox of who added it.
+    if let Err(e) = entries::tell(db, household_id, document_id).await {
+        tracing::warn!(%document_id, "suggestions for the Inbox: {e}");
+    }
 
     // Apps that react to a document being read.
     if let Some(x) = x.filter(|x| !x.guessed)

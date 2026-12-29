@@ -315,3 +315,44 @@ test("without AI, simple rules suggest what a bill says and the member accepts i
   const bills = await api("GET", "/api/invoices", owner.token);
   expect(JSON.stringify(bills.json)).toContain('"amount_minor":124315');
 });
+
+test("a chore to approve and a payment to follow wait with the rest", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Léo Keller", child: true }]);
+  const chore = await api("POST", "/api/chores", owner.token, {
+    title: "Feed the cat",
+    reward_minor: 200,
+  });
+  await api("POST", `/api/chores/${chore.json.id}/done`, members[0].token);
+  const day = (months: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - months, 10);
+    return d.toISOString().slice(0, 10);
+  };
+  for (const payee of ["Swisscom", "Fitness Pully"])
+    for (const months of [1, 2, 3])
+      await api("POST", "/api/invoices", owner.token, {
+        payee,
+        amount_minor: 8450,
+        issue_date: day(months),
+      });
+  const page = await signedIn(browser, owner);
+  await page.goto("/inbox");
+
+  // With the keyboard: open the chore, then approve it.
+  await row(page, "Feed the cat")
+    .getByRole("button", { name: /^Feed the cat/ })
+    .press("Enter");
+  const preview = page.getByRole("complementary", { name: "Preview" });
+  await expect(preview.getByText("Léo Keller")).toBeVisible();
+  await preview.getByRole("button", { name: "Approve: Feed the cat" }).press("Enter");
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(row(page, "Feed the cat")).toHaveCount(0);
+
+  await row(page, "Swisscom").getByRole("button", { name: "Add: Swisscom" }).click();
+  await expect(row(page, "Swisscom")).toHaveCount(0);
+  await row(page, "Fitness Pully").getByRole("button", { name: "Ignore: Fitness Pully" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ignore" }).click();
+  await expect(page.getByText("Inbox zero")).toBeVisible();
+  const subs = await api("GET", "/api/subscriptions", owner.token);
+  expect(subs.json.map((s: { name: string }) => s.name)).toEqual(["Swisscom"]);
+});

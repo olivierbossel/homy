@@ -309,6 +309,13 @@ pub struct SubscriptionSuggestion {
     pub occurrences: i64,
 }
 
+/// A suggestion the member doesn't want: the same payee isn't suggested to them again.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct IgnoreSuggestion {
+    pub name: String,
+    pub currency: String,
+}
+
 // ---------------------------------------------------------------- validation
 
 fn clean_name(n: &str) -> Result<String> {
@@ -640,7 +647,7 @@ fn classify_gap(days: i64) -> Option<&'static str> {
 }
 
 /// Untracked payees whose bills or bank charges (of the accounts the viewer sees) recur at a
-/// regular interval with stable amounts.
+/// regular interval with stable amounts, but for those the member ignored.
 pub async fn suggestions(
     db: &PgPool,
     v: &Viewer,
@@ -678,6 +685,21 @@ pub async fn suggestions(
     .fetch_all(db)
     .await?;
 
+    let ignored: Vec<(String, String)> = match v.user_id {
+        Some(user) => {
+            sqlx::query_as(
+                "SELECT payee, currency FROM ignored_suggestions
+                 WHERE household_id = $1 AND user_id = $2",
+            )
+            .bind(household_id)
+            .bind(user)
+            .fetch_all(db)
+            .await?
+        }
+        None => vec![],
+    };
+    let mut seen: std::collections::HashSet<(String, String)> = ignored.into_iter().collect();
+
     // Bills and their bank payments are analysed separately so their dates don't interleave.
     let mut groups: BTreeMap<(String, String, String), Vec<BillRow>> = BTreeMap::new();
     for b in bills {
@@ -687,7 +709,6 @@ pub async fn suggestions(
             .push(b);
     }
     let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
     for ((key, currency, _), bills) in groups {
         if seen.contains(&(key.clone(), currency.clone())) {
             continue;
@@ -721,6 +742,28 @@ pub async fn suggestions(
     }
     out.sort_by(|a, b| b.occurrences.cmp(&a.occurrences).then(a.name.cmp(&b.name)));
     Ok(out)
+}
+
+/// Never suggest this payee to the member again.
+pub async fn ignore(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Uuid,
+    input: IgnoreSuggestion,
+) -> Result<()> {
+    let payee = clean_name(&input.name)?.to_lowercase();
+    let currency = crate::money::currency(&input.currency)?;
+    sqlx::query(
+        "INSERT INTO ignored_suggestions (household_id, user_id, payee, currency)
+         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(payee)
+    .bind(currency)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -4,13 +4,12 @@ import {
   useVisitorPhotos,
   type VisitorPhoto,
 } from "@homy/core";
-import { Check, Film, ImageIcon, Images, X } from "lucide-react";
+import { Check, Film, ImageIcon, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu } from "@/components/item-menu";
 import { PhotoPicture } from "@/components/photo-picture";
-import { TodayPanel } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,20 +46,12 @@ export function VisitorPhotosPanel({ albumId }: { albumId: string }) {
   );
 }
 
-/** On Today, for who can edit the albums: everything visitors sent. */
-export function VisitorPhotosToday() {
-  const { t } = useTranslation();
-  const items = useVisitorPhotos().data ?? [];
-  if (!items.length) return null;
-  return (
-    <TodayPanel id="photos" icon={<Images />} title={t("visitors.title")} to="/photos">
-      <p className="mb-4 text-sm text-muted-foreground">{t("visitors.hint")}</p>
-      <Waiting items={items} albums />
-    </TodayPanel>
-  );
+/** In the Inbox, each of one visitor's photos: the entry has the answers for all of them. */
+export function VisitorPhotosList({ items }: { items: VisitorPhoto[] }) {
+  return <Waiting items={items} each />;
 }
 
-function Waiting({ items, albums = false }: { items: VisitorPhoto[]; albums?: boolean }) {
+function Waiting({ items, each = false }: { items: VisitorPhoto[]; each?: boolean }) {
   const { t } = useTranslation();
   const decide = useDecideVisitorPhotos();
   const [all, setAll] = useState(false);
@@ -102,7 +93,6 @@ function Waiting({ items, albums = false }: { items: VisitorPhoto[]; albums?: bo
                     ? t("visitors.from", { name: p.visitor_name })
                     : t("visitors.unnamed")}
                 </span>
-                {albums && <span className="block truncate">{p.album_name}</span>}
               </span>
               <span className="flex gap-1.5">
                 <Button
@@ -128,21 +118,25 @@ function Waiting({ items, albums = false }: { items: VisitorPhoto[]; albums?: bo
           </ItemMenu>
         ))}
       </ul>
-      {items.length > 1 && (
+      {items.length > (each ? FIRST : 1) && (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={decide.isPending} onClick={() => run(ids, true)}>
-            <Check />
-            {t("visitors.acceptAll")}
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            disabled={decide.isPending}
-            onClick={() => setDeclining(ids)}
-          >
-            <X />
-            {t("visitors.declineAll")}
-          </Button>
+          {!each && (
+            <>
+              <Button size="sm" disabled={decide.isPending} onClick={() => run(ids, true)}>
+                <Check />
+                {t("visitors.acceptAll")}
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={decide.isPending}
+                onClick={() => setDeclining(ids)}
+              >
+                <X />
+                {t("visitors.declineAll")}
+              </Button>
+            </>
+          )}
           {!all && items.length > FIRST && (
             <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
               {t("visitors.showAll", { count: items.length })}

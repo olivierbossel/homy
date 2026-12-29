@@ -10,6 +10,8 @@ export type InboxItem = Schemas["InboxItem"];
 export type Extraction = Schemas["Extraction"];
 export type InboxEntry = Schemas["InboxEntry"];
 export type InboxKind = InboxEntry["thing"]["kind"];
+export type ChildLink = Schemas["PendingLink"];
+export type WaitingEntry = Schemas["WaitingEntry"];
 export type InboxEdits = Schemas["FileRequest"];
 export type InboxMissing = Schemas["Missing"];
 export type InboxPlace = "document" | "invoice" | "photo";
@@ -97,6 +99,35 @@ function useInboxMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => 
       void qc.invalidateQueries({ queryKey: ["documents", hid] });
       void qc.invalidateQueries({ queryKey: ["invoices", hid] });
       void qc.invalidateQueries({ queryKey: ["photos", hid] });
+    },
+  });
+}
+
+/** Let a link a child made work (`approve`), or refuse it. */
+export function useDecideChildLink() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({
+      of,
+      id,
+      approve,
+    }: Pick<ChildLink, "of" | "id"> & { approve: boolean }) => {
+      const answer = { params: { path: { id } }, body: { approve } };
+      if (of === "calendar") unwrap(await api.POST("/api/calendar-shares/{id}/decision", answer));
+      else if (of === "contacts")
+        unwrap(await api.POST("/api/contact-shares/{id}/decision", answer));
+      else unwrap(await api.POST("/api/files/shares/{id}/decision", answer));
+    },
+    onSettled: () => {
+      for (const key of [
+        ["households", hid, "files-shares"],
+        ["calendar", hid],
+        ["contacts", hid],
+      ])
+        void qc.invalidateQueries({ queryKey: key });
+      return qc.invalidateQueries({ queryKey: inboxKeys.all(hid) });
     },
   });
 }

@@ -66,6 +66,63 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Approval>> {
     .await?)
 }
 
+/// Which kind of link a child made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum LinkOf {
+    Files,
+    Calendar,
+    Contacts,
+}
+
+/// A link a child made, which opens once a guardian agrees.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct PendingLink {
+    pub of: LinkOf,
+    pub id: Uuid,
+    /// The link's name, else the names of what it shows.
+    pub name: String,
+    pub owner_id: Uuid,
+    pub owner_name: String,
+    /// Visitors may change what it shows.
+    pub allow_edit: bool,
+    pub has_password: bool,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The links of the children this guardian supervises that wait for their OK. Each is answered in
+/// its own app (`files_share::decide` and the same for calendars and contacts).
+pub async fn links(db: &PgPool, ctx: &AuthContext) -> Result<Vec<PendingLink>> {
+    if ctx.role < Role::Admin || ctx.supervised.is_empty() {
+        return Ok(vec![]);
+    }
+    let of = |kind: &str, table: &str, on: &str| {
+        format!(
+            "SELECT '{kind}' AS of, l.id, coalesce(l.title, l.name) AS name,
+                    l.created_by AS owner_id, u.name AS owner_name, l.allow_edit,
+                    l.password_hash IS NOT NULL AS has_password, l.expires_at, l.created_at
+             FROM {table} l JOIN users u ON u.id = l.created_by
+             WHERE {on} AND l.household_id = $1 AND l.created_by = ANY($2)
+               AND l.status = 'pending' AND l.revoked_at IS NULL
+               AND (l.expires_at IS NULL OR l.expires_at > now())"
+        )
+    };
+    Ok(sqlx::query_as(&format!(
+        "{} UNION ALL {} UNION ALL {} ORDER BY created_at",
+        of("files", "file_shares", "true"),
+        of("calendar", "calendar_shares", "$3"),
+        of("contacts", "contact_shares", "$4"),
+    ))
+    .bind(ctx.household_id)
+    .bind(&ctx.supervised)
+    .bind(ctx.apps.contains(AppId::Calendar))
+    .bind(ctx.apps.contains(AppId::Contacts))
+    .fetch_all(db)
+    .await?)
+}
+
 /// Share a waiting upload as the child asked, or leave it in the child's space.
 pub async fn decide(
     db: &PgPool,

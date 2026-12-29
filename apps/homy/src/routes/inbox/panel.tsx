@@ -1,14 +1,22 @@
 import {
+  type Approval,
   type CalendarEvent,
+  type ChildLink,
   formatDate,
   formatMoney,
   type InboxEntry,
   type InboxItem,
   inboxDetails,
+  type SubscriptionSuggestion,
+  useDocument,
+  useDocumentFile,
   useInboxFile,
+  usePhotoImage,
+  type WaitingEntry,
 } from "@homy/core";
 import { useTranslation } from "react-i18next";
 import { placeUrl } from "@/apps/calendar/occurrence";
+import { VisitorPhotosList } from "@/apps/photos/visitor-photos";
 import { FilePreview } from "@/components/file-preview";
 import { Fact, Facts, InfoHeader } from "@/components/item-info";
 import {
@@ -22,7 +30,7 @@ import { useMedia } from "@/lib/media";
 import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { openLink } from "@/platform/open-link";
-import { type Act, type Described, eventWhen } from "./kinds";
+import { type Act, type Described, entryAbout, eventWhen, type PendingChore } from "./kinds";
 import { ActButtons, rowId } from "./row";
 
 interface Shown {
@@ -104,6 +112,22 @@ function Preview({ entry }: { entry: InboxEntry }) {
       return <DocumentPreview key={entry.id} item={thing.item} />;
     case "event":
       return <EventPreview event={thing.event} />;
+    case "approval":
+      return thing.approval.kind === "photo" ? (
+        <ApprovalPhoto id={thing.approval.id} approval={thing.approval} />
+      ) : (
+        <ApprovalDocument id={thing.approval.id} approval={thing.approval} />
+      );
+    case "link":
+      return <LinkPreview link={thing.link} />;
+    case "chore":
+      return <ChorePreview chore={thing.chore} />;
+    case "visitor_photos":
+      return <VisitorPhotosList items={thing.photos} />;
+    case "document_entry":
+      return <EntryPreview suggestion={thing.suggestion} />;
+    case "subscription":
+      return <SubscriptionPreview suggestion={thing.suggestion} />;
   }
 }
 
@@ -212,5 +236,137 @@ function EventPreview({ event }: { event: CalendarEvent }) {
         </Fact>
       )}
     </Facts>
+  );
+}
+
+function ApprovalPhoto({ id, approval }: { id: string; approval: Approval }) {
+  const image = usePhotoImage(id, false);
+  return (
+    <>
+      <FilePreview
+        blob={image.data}
+        mime={image.data?.type || "image/jpeg"}
+        name={approval.title}
+        className="h-80 max-h-80"
+      />
+      <ApprovalFacts approval={approval} />
+    </>
+  );
+}
+
+function ApprovalDocument({ id, approval }: { id: string; approval: Approval }) {
+  const file = useDocumentFile(id);
+  const mime = useDocument(id).data?.mime;
+  return (
+    <>
+      {mime && (
+        <FilePreview blob={file.data} mime={mime} name={approval.title} className="h-80 max-h-80" />
+      )}
+      <ApprovalFacts approval={approval} />
+    </>
+  );
+}
+
+function ApprovalFacts({ approval }: { approval: Approval }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Facts>
+      <Fact label={t("inbox.askedBy")}>{approval.owner_name}</Fact>
+      <Fact label={t("inbox.shareTo")}>{approval.space_name || t("spaces.family")}</Fact>
+      <Fact label={t("inbox.when")}>{formatDate(approval.requested_at, i18n.language)}</Fact>
+    </Facts>
+  );
+}
+
+function LinkPreview({ link }: { link: ChildLink }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t("inbox.linkHint")}</p>
+      <Facts>
+        <Fact label={t("inbox.askedBy")}>{link.owner_name}</Fact>
+        <Fact label={t("inbox.linkOf")}>{t(`inbox.linksOf.${link.of}`)}</Fact>
+        <Fact label={t("inbox.visitorsMay")}>
+          {t(link.allow_edit ? "inbox.mayEdit" : "inbox.mayView")}
+        </Fact>
+        <Fact label={t("inbox.password")}>{t(link.has_password ? "inbox.yes" : "inbox.no")}</Fact>
+        <Fact label={t("inbox.ends")}>
+          {link.expires_at ? formatDate(link.expires_at, i18n.language) : t("inbox.never")}
+        </Fact>
+      </Facts>
+    </>
+  );
+}
+
+function ChorePreview({ chore }: { chore: PendingChore }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Facts>
+      <Fact label={t("inbox.doneBy")}>{chore.done_by_name}</Fact>
+      <Fact label={t("inbox.when")}>{formatDate(chore.created_at, i18n.language)}</Fact>
+      {chore.reward_minor > 0 && (
+        <Fact label={t("inbox.reward")}>
+          <span className="tabular-nums">
+            {formatMoney(chore.reward_minor, chore.currency, i18n.language)}
+          </span>
+        </Fact>
+      )}
+    </Facts>
+  );
+}
+
+function EntryPreview({ suggestion }: { suggestion: WaitingEntry }) {
+  const { t, i18n } = useTranslation();
+  const { entry } = suggestion;
+  const about = entryAbout(entry);
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t("inbox.suggestionHint")}</p>
+      <Facts>
+        <Fact label={t("inbox.document")}>{suggestion.document_title}</Fact>
+        {about.amount && (
+          <Fact label={t("inbox.amount")}>
+            <span className="tabular-nums">
+              {formatMoney(about.amount.minor, about.amount.currency, i18n.language)}
+            </span>
+          </Fact>
+        )}
+        {entry.target === "subscription" && (
+          <Fact label={t("docs.entries.interval")}>{t(`subs.everyOne.${entry.interval}`)}</Fact>
+        )}
+        {about.date && (
+          <Fact label={t(entry.target === "bill" ? "inbox.due" : "inbox.when")}>
+            {formatDate(about.date, i18n.language)}
+            {entry.target === "event" && entry.time ? ` · ${entry.time}` : ""}
+          </Fact>
+        )}
+        {entry.target === "event" && entry.location && (
+          <Fact label={t("calendar.location")}>{entry.location}</Fact>
+        )}
+        {entry.target === "expense" && entry.matched && (
+          <Fact label={t("inbox.matches")}>
+            {entry.matched.payee} · {entry.matched.account}
+          </Fact>
+        )}
+      </Facts>
+    </>
+  );
+}
+
+function SubscriptionPreview({ suggestion: s }: { suggestion: SubscriptionSuggestion }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t("inbox.subscriptionHint")}</p>
+      <Facts>
+        <Fact label={t("inbox.amount")}>
+          <span className="tabular-nums">
+            {formatMoney(s.amount_minor, s.currency, i18n.language)}
+          </span>
+        </Fact>
+        <Fact label={t("docs.entries.interval")}>{t(`subs.everyOne.${s.interval}`)}</Fact>
+        <Fact label={t("inbox.lastPaid")}>{formatDate(s.anchor_date, i18n.language)}</Fact>
+      </Facts>
+    </>
   );
 }

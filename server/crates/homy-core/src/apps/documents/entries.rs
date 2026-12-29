@@ -797,6 +797,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
     if let Some(key) = &key {
         settle(db, document_id, key).await?;
     }
+    answered(db, v, document_id).await?;
     let apps = apps::enabled(db, household_id).await?;
     links(db, v, document_id, apps)
         .await?
@@ -828,7 +829,81 @@ pub async fn dismiss(
 ) -> Result<()> {
     super::get_document(db, v, document_id).await?;
     let key = checked_key(key.unwrap_or_default(), target)?.unwrap_or(target.as_str());
-    settle(db, document_id, key).await
+    settle(db, document_id, key).await?;
+    answered(db, v, document_id).await
+}
+
+/// How long after it was added a document's reading still brings its suggestions to the Inbox: an
+/// old document read again (another model) doesn't.
+const TOLD_DAYS: i32 = 7;
+/// The most documents whose suggestions wait in the Inbox.
+const MAX_WAITING: i64 = 30;
+
+/// Once a document is read: what it could still give waits in the Inbox of who added it.
+pub async fn tell(db: &PgPool, household_id: Uuid, document_id: Uuid) -> Result<()> {
+    let found = list(db, &Viewer::system(household_id), document_id).await?;
+    if found.suggestions.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE documents SET suggested_at = now()
+         WHERE id = $1 AND household_id = $2 AND suggested_at IS NULL
+           AND created_at > now() - make_interval(days => $3)",
+    )
+    .bind(document_id)
+    .bind(household_id)
+    .bind(TOLD_DAYS)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Nothing left to answer: the document leaves the Inbox.
+async fn answered(db: &PgPool, v: &Viewer, document_id: Uuid) -> Result<()> {
+    if list(db, v, document_id).await?.suggestions.is_empty() {
+        sqlx::query("UPDATE documents SET suggested_at = NULL WHERE id = $1")
+            .bind(document_id)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
+/// A suggestion of a document just read, waiting in the Inbox.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WaitingEntry {
+    pub document_id: Uuid,
+    pub document_title: String,
+    pub entry: Entry,
+    pub at: chrono::DateTime<Utc>,
+}
+
+/// What the documents this member added could still give, the latest first.
+pub async fn waiting(db: &PgPool, v: &Viewer) -> Result<Vec<WaitingEntry>> {
+    let rows: Vec<(Uuid, String, chrono::DateTime<Utc>)> = sqlx::query_as(&format!(
+        "SELECT id, title, suggested_at FROM documents
+         WHERE household_id = $1 AND created_by = $2 AND suggested_at IS NOT NULL AND {}
+         ORDER BY suggested_at DESC LIMIT $4",
+        Viewer::sql("space_id", 3)
+    ))
+    .bind(v.household_id)
+    .bind(v.user_id)
+    .bind(v.bind_list())
+    .bind(MAX_WAITING)
+    .fetch_all(db)
+    .await?;
+    let mut out = Vec::new();
+    for (document_id, document_title, at) in rows {
+        for entry in list(db, v, document_id).await?.suggestions {
+            out.push(WaitingEntry {
+                document_id,
+                document_title: document_title.clone(),
+                entry,
+                at,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// The entry stays; it is no longer linked to the document.

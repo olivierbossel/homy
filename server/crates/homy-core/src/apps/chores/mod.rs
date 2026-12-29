@@ -225,6 +225,11 @@ pub async fn board(db: &PgPool, ctx: &AuthContext, today: NaiveDate) -> Result<C
     })
 }
 
+/// For parents: what children ticked, waiting for their OK, oldest first.
+pub async fn waiting(db: &PgPool, ctx: &AuthContext) -> Result<Vec<PendingChore>> {
+    pending(db, ctx, &currency(db, ctx.household_id).await?).await
+}
+
 async fn pending(db: &PgPool, ctx: &AuthContext, currency: &str) -> Result<Vec<PendingChore>> {
     if !guardian(ctx) {
         return Ok(vec![]);
