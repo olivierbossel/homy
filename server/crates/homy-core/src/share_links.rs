@@ -1,12 +1,20 @@
-//! What the links to lists have in common (address books, calendars): their password, the grant it
-//! gives, and whether they still work.
+//! The rules every share link follows, whatever it opens (files, folders, documents, albums, address
+//! books, calendars): its name, its password and how many wrong ones it takes, the grant a right one
+//! gives, and whether it still works. A new kind of link uses them, and writes none of its own.
 
 use crate::{Error, Result, auth};
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 const MIN_PASSWORD: usize = 4;
 const MAX_NAME: usize = 100;
+/// How many wrong passwords a link takes in a while.
+const MAX_GUESSES: usize = 10;
+const GUESSES_FOR: Duration = Duration::from_secs(5 * 60);
 
 /// The hash to keep of the password given for a new link; none for a blank one.
 pub(crate) fn password_hash(password: Option<&str>) -> Result<Option<String>> {
@@ -21,7 +29,7 @@ pub(crate) fn password_hash(password: Option<&str>) -> Result<Option<String>> {
     Ok(Some(auth::hash_password(p)?))
 }
 
-/// The name given to a link; none for a blank one, which goes by the names of its lists.
+/// The name given to a link; none for a blank one, which goes by the name of what it shares.
 pub(crate) fn name(name: Option<&str>) -> Result<Option<String>> {
     let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) else {
         return Ok(None);
@@ -53,8 +61,24 @@ pub(crate) fn grant(token_hash: &[u8], password_hash: Option<&str>) -> Option<St
     Some(hex::encode(h.finalize()))
 }
 
+/// Count a guess of a link's password, or take back a right one. Too many wrong ones, and the link
+/// takes no more for a while.
+fn guess(link: Uuid, right: bool) -> bool {
+    static SEEN: LazyLock<Mutex<HashMap<Uuid, (Instant, usize)>>> = LazyLock::new(Default::default);
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    seen.retain(|_, (since, _)| since.elapsed() < GUESSES_FOR);
+    let (_, n) = seen.entry(link).or_insert((Instant::now(), 0));
+    if right {
+        *n = n.saturating_sub(1);
+        return true;
+    }
+    *n += 1;
+    *n <= MAX_GUESSES
+}
+
 /// Check the password a visitor gave; the answer is the grant.
 pub(crate) fn unlock(
+    link: Uuid,
     token_hash: &[u8],
     password_hash: Option<&str>,
     given: &str,
@@ -62,9 +86,16 @@ pub(crate) fn unlock(
     let Some(hash) = password_hash else {
         return Ok(String::new());
     };
+    // Counted first, so that many at once are no way around it.
+    if !guess(link, false) {
+        return Err(Error::TooMany(
+            "Too many wrong passwords. Try again in a few minutes.".into(),
+        ));
+    }
     if !auth::verify_password(given.trim(), hash) {
         return Err(Error::Unauthorized("That's not the password.".into()));
     }
+    guess(link, true);
     Ok(grant(token_hash, Some(hash)).unwrap_or_default())
 }
 
@@ -129,6 +160,15 @@ mod tests {
         assert_eq!(password_hash(Some("  ")).unwrap(), None);
         assert!(password_hash(Some("abc")).is_err());
         assert!(password_hash(Some("cake")).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_link_takes_ten_wrong_passwords() {
+        let (one, other) = (Uuid::new_v4(), Uuid::new_v4());
+        assert!((0..MAX_GUESSES).all(|_| guess(one, false)));
+        assert!(!guess(one, false));
+        assert!(guess(other, false), "each link has its own count");
+        assert!((0..50).all(|_| guess(other, false) && guess(other, true)));
     }
 
     #[test]

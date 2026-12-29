@@ -508,7 +508,7 @@ pub async fn open(db: &PgPool, token: &str, grant: Option<&str>) -> Result<Opene
 /// Check a link's password; the answer is the grant to send with every request.
 pub async fn unlock(db: &PgPool, token: &str, password: &str) -> Result<String> {
     let r = row_of(db, token).await?;
-    share_links::unlock(&r.token_hash, r.password_hash.as_deref(), password)
+    share_links::unlock(r.id, &r.token_hash, r.password_hash.as_deref(), password)
 }
 
 /// Count a visit.
