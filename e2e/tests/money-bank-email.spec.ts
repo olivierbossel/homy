@@ -29,7 +29,11 @@ async function connectBank(page: Page, email: string) {
   await dialog.getByLabel("Port").fill(String(IMAP_PORT));
   await dialog.getByRole("checkbox", { name: /^Bills/ }).uncheck();
   await dialog.getByRole("checkbox", { name: /^Bank statements/ }).check();
-  await dialog.getByLabel("From (words, comma-separated)").fill("postfinance");
+  // Every kind of mail that is picked up has its own words.
+  await dialog
+    .getByRole("group", { name: "Bank statements", exact: true })
+    .getByLabel("From (words, comma-separated)")
+    .fill("postfinance");
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText(`${email} is connected`)).toBeVisible();
   const row = page.getByTestId("connection");

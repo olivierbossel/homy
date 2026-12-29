@@ -326,7 +326,11 @@ export function MonitorsEditor({
       {kinds.map((kind) => {
         const m = value.find((x) => x.kind === kind);
         return (
-          <div key={kind} className="grid gap-3 rounded-xl border p-3">
+          <fieldset
+            key={kind}
+            aria-labelledby={`kind-${kind}-name`}
+            className="grid min-w-0 gap-3 rounded-xl border p-3"
+          >
             <div className="flex items-start gap-3">
               <Checkbox
                 id={`kind-${kind}`}
@@ -334,7 +338,7 @@ export function MonitorsEditor({
                 onCheckedChange={(c) => set(kind, c ? {} : null)}
               />
               <Label variant="choice" htmlFor={`kind-${kind}`} className="grid gap-0.5">
-                <span>{t(`mailboxes.kind_${kind}`)}</span>
+                <span id={`kind-${kind}-name`}>{t(`mailboxes.kind_${kind}`)}</span>
                 <span className="font-normal text-muted-foreground">
                   {t(`mailboxes.kind_${kind}_hint`)}
                 </span>
@@ -364,7 +368,7 @@ export function MonitorsEditor({
                 </div>
               </div>
             )}
-          </div>
+          </fieldset>
         );
       })}
     </fieldset>
