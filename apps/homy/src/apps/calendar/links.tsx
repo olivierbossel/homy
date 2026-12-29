@@ -1,7 +1,8 @@
 import { calendarShareUrl, useCalendarShareOps, useCalendarShares, useCalendars } from "@homy/core";
 import { useTranslation } from "react-i18next";
 import { EmailPanel } from "@/components/share/email";
-import { LinksSection, type ListKind, ListsPanel } from "@/components/share/lists";
+import { LinksSection, type ListKind, ListPeople, ListsPanel } from "@/components/share/lists";
+import { useShareCalendar } from "@/components/share/ways";
 
 function useKind(): ListKind {
   const { revoke, decide } = useCalendarShareOps();
@@ -13,6 +14,20 @@ function useKind(): ListKind {
     revoke,
     decide,
   };
+}
+
+/** In the Share window: who sees one of them, in Homy. */
+export function ShareCalendarsPeople({ first, onClose }: { first?: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <ListPeople
+      label={t("calendar.calendars.calendar")}
+      first={first}
+      items={useCalendars().data ?? []}
+      shareable={useShareCalendar()}
+      onClose={onClose}
+    />
+  );
 }
 
 /** In the Share window: calendars by one link. */

@@ -12188,8 +12188,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description `document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `address_book`,
-             *     `account`, `goal`, `invoice`, `subscription` or `inbox_item`.
+             * @description `document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `event`,
+             *     `address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`.
              */
             kind: string;
             space: components["schemas"]["Space"];

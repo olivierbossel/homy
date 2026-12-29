@@ -25,7 +25,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Share2,
   Star,
   Trash2,
   Upload,
@@ -40,6 +39,7 @@ import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-me
 import { PageHeader } from "@/components/page-bar";
 import { saveVcard } from "@/components/share/contact";
 import { openShare } from "@/components/share/store";
+import { shareEntry, useShareContact } from "@/components/share/ways";
 import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,9 +74,6 @@ export { Avatar };
 
 type Open = { id: string | null; edit: boolean } | null;
 
-/** A contact goes as a card; its address book is what is shared in Homy or by link. */
-const shareContact = (contact: Contact) => openShare({ name: contact.name, contact });
-
 export function ContactsPage() {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
@@ -105,6 +102,7 @@ export function ContactsPage() {
   const searchField = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const card = useSpaceCard();
+  const shareable = useShareContact();
   const items = list.data ?? [];
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const bookOf = (c: Contact) => books.find((b) => b.id === c.address_book_id);
@@ -142,8 +140,8 @@ export function ContactsPage() {
         icon: Star,
         onSelect: () => update.mutate({ id: c.id, favorite: !c.favorite }, { onError }),
       },
-      { label: t("spaces.share"), icon: Share2, onSelect: () => shareContact(c) },
-      card.action(book?.space_id),
+      shareEntry(t, shareable(c, book?.read_only)),
+      card.action(c.space_id, canEdit && (() => openShare(shareable(c)))),
       others.length > 0 && {
         label: t("contacts.copyTo"),
         icon: Copy,
@@ -251,16 +249,12 @@ export function ContactsPage() {
             disabled: exportVcard.isPending,
             onSelect: () => onExport(),
           },
-          !guest && {
-            label: t("spaces.share"),
-            icon: Share2,
-            onSelect: () =>
-              openShare({
-                name: t("contacts.links.title"),
-                title: t("contacts.links.title"),
-                lists: { app: "contacts", ids: only ? [only] : [] },
-              }),
-          },
+          !guest &&
+            shareEntry(t, {
+              name: t("contacts.links.title"),
+              title: t("contacts.links.title"),
+              lists: { app: "contacts", ids: only ? [only] : [] },
+            }),
           {
             label: t("contacts.sync.button"),
             icon: RefreshCw,
@@ -415,7 +409,12 @@ export function ContactsPage() {
         />
       </div>
 
-      <ContactDialog open={open} setOpen={setOpen} bookId={only} onShare={shareContact} />
+      <ContactDialog
+        open={open}
+        setOpen={setOpen}
+        bookId={only}
+        onShare={(c) => openShare(shareable(c, bookOf(c)?.read_only))}
+      />
       {card.dialog}
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SyncDialog open={syncing} onClose={() => setSyncing(false)} />

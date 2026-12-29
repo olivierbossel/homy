@@ -156,6 +156,7 @@ test("the context menu moves, shares and merges contacts", async ({ browser }) =
   await page.getByRole("button", { name: "More actions: Coach Jaccard" }).click();
   await page.getByRole("menuitem", { name: "Share…" }).click();
   const share = page.getByRole("dialog", { name: "Share “Coach Jaccard”" });
+  await share.getByRole("tab", { name: "As a contact card" }).click();
   await expect(share.getByRole("img", { name: "QR code with this contact" })).toBeVisible({
     timeout: 15_000,
   });

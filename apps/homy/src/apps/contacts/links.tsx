@@ -1,7 +1,8 @@
 import { contactShareUrl, useAddressBooks, useContactShareOps, useContactShares } from "@homy/core";
 import { useTranslation } from "react-i18next";
 import { EmailPanel } from "@/components/share/email";
-import { LinksSection, type ListKind, ListsPanel } from "@/components/share/lists";
+import { LinksSection, type ListKind, ListPeople, ListsPanel } from "@/components/share/lists";
+import { useShareBook } from "@/components/share/ways";
 
 function useKind(): ListKind {
   const { revoke, decide } = useContactShareOps();
@@ -13,6 +14,20 @@ function useKind(): ListKind {
     revoke,
     decide,
   };
+}
+
+/** In the Share window: who sees one of them, in Homy. */
+export function ShareBooksPeople({ first, onClose }: { first?: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <ListPeople
+      label={t("contacts.books.book")}
+      first={first}
+      items={useAddressBooks().data ?? []}
+      shareable={useShareBook()}
+      onClose={onClose}
+    />
+  );
 }
 
 /** In the Share window: address books by one link. */

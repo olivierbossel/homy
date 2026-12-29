@@ -691,3 +691,138 @@ async fn each_space_has_its_own_budget(db: PgPool) {
     .await;
     assert_eq!(f.status, 200, "{:?}", f.json);
 }
+
+/// "Share…" on `kind`/`id`: the answer's status and the space it is in then.
+async fn share(app: &Router, t: &str, kind: &str, id: &str, space: &str) -> (u16, Value) {
+    let r = send(
+        app,
+        "POST",
+        "/api/spaces/share",
+        Some(t),
+        Some(json!({"kind": kind, "id": id, "space": space})),
+    )
+    .await;
+    (r.status, r.json["space_id"].clone())
+}
+
+async fn add(app: &Router, t: &str, url: &str, body: Value) -> String {
+    let r = send(app, "POST", url, Some(t), Some(body)).await;
+    assert_eq!(r.status, 201, "{url}: {:?}", r.json);
+    r.json["id"].as_str().unwrap().to_string()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_contact_and_an_event_are_shared_alone(db: PgPool) {
+    let app = test_app(db);
+    let [(mom, _), (dad, dad_id), (lea, _)] = household(&app).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces/for",
+        Some(&mom),
+        Some(json!({"members": [dad_id]})),
+    )
+    .await;
+    let parents = r.json["id"].as_str().unwrap().to_string();
+    let contact = add(
+        &app,
+        &mom,
+        "/api/contacts",
+        json!({"name": "Notary", "space": "mine"}),
+    )
+    .await;
+    let event = add(
+        &app,
+        &mom,
+        "/api/events",
+        json!({"title": "Signing", "starts_at": "2026-12-10T09:00:00Z", "space": "mine"}),
+    )
+    .await;
+    for (kind, id, url) in [
+        ("contact", &contact, format!("/api/contacts/{contact}")),
+        ("event", &event, format!("/api/events/{event}")),
+    ] {
+        // Dad can't move what he can't see.
+        assert_eq!(share(&app, &dad, kind, id, "family").await.0, 404, "{kind}");
+        assert_eq!(
+            share(&app, &mom, kind, id, &parents).await,
+            (200, json!(parents)),
+            "{kind}"
+        );
+        assert_eq!(send(&app, "GET", &url, Some(&dad), None).await.status, 200);
+        assert_eq!(send(&app, "GET", &url, Some(&lea), None).await.status, 404);
+        // Dad shares it with everyone, though he manages no Family list; Mom takes it back.
+        assert_eq!(share(&app, &dad, kind, id, "family").await.0, 200, "{kind}");
+        assert_eq!(send(&app, "GET", &url, Some(&lea), None).await.status, 200);
+        assert_eq!(share(&app, &mom, kind, id, "mine").await.0, 200, "{kind}");
+        assert_eq!(send(&app, "GET", &url, Some(&dad), None).await.status, 404);
+    }
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_shared_default_leaves_an_empty_one(db: PgPool) {
+    let app = test_app(db);
+    let [(mom, _), (dad, dad_id), (lea, _)] = household(&app).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces/for",
+        Some(&mom),
+        Some(json!({"members": [dad_id]})),
+    )
+    .await;
+    let parents = r.json["id"].as_str().unwrap().to_string();
+    for (kind, lists, url, item) in [
+        (
+            "address_book",
+            "/api/contact-books",
+            "/api/contacts",
+            json!({"name": "Notary", "space": "mine"}),
+        ),
+        (
+            "calendar",
+            "/api/calendars",
+            "/api/events",
+            json!({"title": "Signing", "starts_at": "2026-12-10T09:00:00Z", "space": "mine"}),
+        ),
+    ] {
+        let item = add(&app, &mom, url, item).await;
+        let all = send(&app, "GET", lists, Some(&mom), None).await.json;
+        let own = items(&all)
+            .into_iter()
+            .find(|l| l["is_default"] == true && l["name"] == "Personal")
+            .unwrap();
+        let (id, mine) = (own["id"].as_str().unwrap(), &own["space_id"]);
+        let defaults = |all: &Value, space: &Value| -> Vec<String> {
+            items(all)
+                .iter()
+                .filter(|l| l["is_default"] == true && l["space_id"] == *space)
+                .map(|l| l["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+
+        // The parents' space has no default yet: it becomes theirs, and Mom gets a new one.
+        assert_eq!(share(&app, &mom, kind, id, &parents).await.0, 200, "{kind}");
+        let url = format!("{url}/{item}");
+        assert_eq!(send(&app, "GET", &url, Some(&dad), None).await.status, 200);
+        assert_eq!(send(&app, "GET", &url, Some(&lea), None).await.status, 404);
+        let all = send(&app, "GET", lists, Some(&mom), None).await.json;
+        assert_eq!(defaults(&all, &json!(parents)), [id], "{kind}");
+        let new = defaults(&all, mine);
+        assert!(new.len() == 1 && new[0] != id, "{kind}: {new:?}");
+
+        // Back in her space, which has a default: it is a list like any other, and can go.
+        assert_eq!(share(&app, &mom, kind, id, "mine").await.0, 200, "{kind}");
+        assert_eq!(send(&app, "GET", &url, Some(&dad), None).await.status, 404);
+        let all = send(&app, "GET", lists, Some(&mom), None).await.json;
+        assert_eq!(defaults(&all, mine), new, "{kind}");
+        let r = send(&app, "DELETE", &format!("{lists}/{id}"), Some(&mom), None).await;
+        assert_eq!(r.status, 204, "{kind}: {:?}", r.json);
+    }
+    // A member who doesn't manage the Family's lists can't take them.
+    let all = send(&app, "GET", "/api/calendars", Some(&dad), None)
+        .await
+        .json;
+    let family = all[0]["id"].as_str().unwrap();
+    assert_eq!(share(&app, &dad, "calendar", family, "mine").await.0, 403);
+}

@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
 import { type LinkedItem, openShare, type Shareable } from "@/components/share/store";
+import { shareEntry } from "@/components/share/ways";
 import { navRow } from "@/components/shell/nav-row";
 import { IconPicker, SPACE_GLYPHS, SpaceBadge, SpaceIcon } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
@@ -629,6 +630,7 @@ export function useSpaceCard(): {
       return {
         label: t("spaces.spaceIs", { name: name(space) }),
         icon: isMarked(spaceId) ? SPACE_GLYPHS[iconOf(space)] : Layers,
+        share: true,
         onSelect: () => setOpen({ space, onShare: onShare || undefined }),
       };
     },
@@ -683,7 +685,9 @@ export type ShareKind =
   | "album"
   | "shopping_list"
   | "calendar"
+  | "event"
   | "address_book"
+  | "contact"
   | "account"
   | "goal"
   | "invoice"
@@ -704,11 +708,7 @@ export function useShareAction(): {
   const { t } = useTranslation();
   const card = useSpaceCard();
   return {
-    action: (it) => ({
-      label: t("spaces.share"),
-      icon: Share2,
-      onSelect: () => openShare(shareable(it)),
-    }),
+    action: (it) => shareEntry(t, shareable(it)),
     space: (it) => card.action(it.spaceId, () => openShare(shareable(it))),
     dialog: card.dialog,
   };

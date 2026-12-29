@@ -31,7 +31,6 @@ import {
   Plus,
   RefreshCw,
   Settings2,
-  Share2,
   Trash2,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -39,7 +38,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorPicker, ColorSquare, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { openShare } from "@/components/share/store";
+import { shareEntry, useShareCalendar } from "@/components/share/ways";
 import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,6 +153,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
   const [deleting, setDeleting] = useState(false);
   const guest = useIsGuest();
   const canEdit = useCanEdit(c);
+  const shareable = useShareCalendar();
   const toggle = () =>
     update.mutate(
       { id: c.id, hidden: !c.hidden },
@@ -166,19 +166,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
       icon: c.hidden ? Eye : EyeOff,
       onSelect: toggle,
     },
-    (!guest || canEdit) && {
-      label: t("spaces.share"),
-      icon: Share2,
-      onSelect: () =>
-        openShare({
-          name: c.name,
-          people:
-            canEdit && !c.is_default
-              ? { kind: "calendar", id: c.id, spaceId: c.space_id }
-              : undefined,
-          lists: { app: "calendar", ids: [c.id] },
-        }),
-    },
+    (!guest || canEdit) && shareEntry(t, shareable(c)),
     !!c.account_id && {
       label: t("calendar.external.syncNow"),
       icon: RefreshCw,

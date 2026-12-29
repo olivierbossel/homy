@@ -12,11 +12,11 @@ import {
   useTickChore,
   useUpdateShoppingItem,
 } from "@homy/core";
-import { Check, Copy, Download, RotateCcw, Share2, Undo2 } from "lucide-react";
+import { Check, Copy, Download, RotateCcw, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemAction, shownActions } from "@/components/item-menu";
-import { openShare } from "@/components/share/store";
+import { shareEntry, useShareContact, useShareFile } from "@/components/share/ways";
 import { useShareAction } from "@/components/spaces";
 import { callAction, mailAction } from "@/lib/contact-actions";
 import { errorMessage } from "@/lib/errors";
@@ -35,6 +35,8 @@ export function useFoundActions(): (f: Found) => ItemAction[] {
   const document = useDownloadDocument();
   const file = useFilesDownload();
   const share = useShareAction();
+  const sharedContact = useShareContact();
+  const sharedFile = useShareFile();
   const canEdit = useCanEditIn();
 
   // Awaited: the palette is gone when the answer comes.
@@ -63,6 +65,7 @@ export function useFoundActions(): (f: Found) => ItemAction[] {
           !!email && mailAction(t, email),
           !!phone && copy(phone),
           !!email && copy(email),
+          shareEntry(t, sharedContact(f.item)),
         ]);
       }
       case "bill":
@@ -130,20 +133,7 @@ export function useFoundActions(): (f: Found) => ItemAction[] {
       case "file":
         return [
           download(f.title, () => file.file(f.item.id)),
-          {
-            label: t("spaces.share"),
-            icon: Share2,
-            onSelect: () =>
-              openShare({
-                name: f.title,
-                link: {
-                  path: f.item.path,
-                  name: f.title,
-                  folder: false,
-                  editable: f.item.can_edit,
-                },
-              }),
-          },
+          shareEntry(t, sharedFile({ ...f.item, name: f.title })),
         ];
       default:
         return [];

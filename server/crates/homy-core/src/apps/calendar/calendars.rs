@@ -359,14 +359,16 @@ pub async fn update(
         .transpose()?;
     let mut tx = db.begin().await?;
     if let Some(owner) = target.filter(|t| *t != cur.space_id) {
-        if cur.is_default {
-            return Err(Error::validation("a default calendar stays in its space"));
-        }
-        sqlx::query("UPDATE calendars SET space_id = $2 WHERE id = $1")
-            .bind(id)
-            .bind(owner)
-            .execute(&mut *tx)
-            .await?;
+        // A default is the default of its new space, unless that one has its own.
+        sqlx::query(
+            "UPDATE calendars SET space_id = $2, is_default = is_default AND NOT EXISTS (
+                 SELECT 1 FROM calendars o WHERE o.space_id = $2 AND o.is_default)
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("UPDATE events SET space_id = $2 WHERE calendar_id = $1")
             .bind(id)
             .bind(owner)
@@ -400,6 +402,10 @@ pub async fn update(
             .await?;
     }
     tx.commit().await?;
+    // The space it left gets a new, empty default.
+    if cur.is_default && target.is_some_and(|t| t != cur.space_id) {
+        ensure_default(db, v.household_id, cur.space_id).await?;
+    }
     get(db, v, id).await
 }
 

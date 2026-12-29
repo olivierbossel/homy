@@ -2218,6 +2218,10 @@ export const fr: Messages = {
     wayLink: "Par lien",
     wayEmail: "Par e-mail",
     wayCard: "Fiche de contact",
+    contactMoves: "Le contact passe dans le carnet d’adresses des personnes choisies.",
+    eventMoves: "L’événement passe dans le calendrier des personnes choisies.",
+    defaultMoves: "Tout son contenu le suit, et son espace en reçoit un nouveau, vide.",
+    fixedPeople: "Vous pouvez le voir, mais pas changer qui le voit.",
     emailTo: "À",
     emailToHint:
       "Adresses e-mail, séparées par des virgules. Chaque personne reçoit son propre e-mail.",

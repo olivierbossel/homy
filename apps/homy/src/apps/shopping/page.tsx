@@ -2,6 +2,7 @@ import {
   AISLES,
   type Aisle,
   type ShoppingItem,
+  type ShoppingList,
   type Space,
   useAddShoppingItems,
   useClearShoppingList,
@@ -21,10 +22,8 @@ import {
   Expand,
   ListRestart,
   Loader2,
-  MoreHorizontal,
   Pencil,
   Plus,
-  Share2,
   ShoppingBasket,
   Store,
   Trash2,
@@ -44,12 +43,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -100,6 +93,36 @@ export function ShoppingPage() {
     return [...map.entries()];
   }, [open]);
 
+  /** What a list offers, on its tab and in its own menu. */
+  const listActions = (l: ShoppingList): ItemActions => {
+    const shared = {
+      kind: "shopping_list" as const,
+      id: l.id,
+      name: l.name,
+      spaceId: l.space_id,
+    };
+    return [
+      {
+        label: t("shopping.rename"),
+        icon: Pencil,
+        onSelect: () =>
+          setListDialog({ mode: "rename", id: l.id, name: l.name, space: spaceWord(l.space_id) }),
+      },
+      share.action(shared),
+      share.space(shared),
+      all.length > 1 && {
+        label: t("shopping.deleteList"),
+        icon: Trash2,
+        destructive: true,
+        separated: true,
+        onSelect: () => {
+          setListId(l.id);
+          setConfirmDelete(true);
+        },
+      },
+    ];
+  };
+
   return (
     <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <PageHeader
@@ -146,39 +169,7 @@ export function ShoppingPage() {
               key={l.id}
               actions={[
                 { label: t("itemMenu.open"), icon: Expand, onSelect: () => setListId(l.id) },
-                {
-                  label: t("shopping.rename"),
-                  icon: Pencil,
-                  onSelect: () =>
-                    setListDialog({
-                      mode: "rename",
-                      id: l.id,
-                      name: l.name,
-                      space: spaceWord(l.space_id),
-                    }),
-                },
-                share.action({
-                  kind: "shopping_list",
-                  id: l.id,
-                  name: l.name,
-                  spaceId: l.space_id,
-                }),
-                share.space({
-                  kind: "shopping_list",
-                  id: l.id,
-                  name: l.name,
-                  spaceId: l.space_id,
-                }),
-                {
-                  label: t("shopping.deleteList"),
-                  icon: Trash2,
-                  destructive: true,
-                  separated: true,
-                  onSelect: () => {
-                    setListId(l.id);
-                    setConfirmDelete(true);
-                  },
-                },
+                ...listActions(l),
               ]}
             >
               <button
@@ -227,54 +218,11 @@ export function ShoppingPage() {
                 item={{ kind: "shopping_list", id: current.id, name: current.name }}
               />
               <span className="flex-1" />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-(--control-sm) rounded-full"
-                    aria-label={t("shopping.rename")}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      setListDialog({
-                        mode: "rename",
-                        id: current.id,
-                        name: current.name,
-                        space: spaceWord(current.space_id),
-                      })
-                    }
-                  >
-                    <Pencil />
-                    {t("shopping.rename")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      share
-                        .action({
-                          kind: "shopping_list",
-                          id: current.id,
-                          name: current.name,
-                          spaceId: current.space_id,
-                        })
-                        .onSelect?.()
-                    }
-                  >
-                    <Share2 />
-                    {t("spaces.share")}
-                  </DropdownMenuItem>
-                  {all.length > 1 && (
-                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                      <Trash2 />
-                      {t("shopping.deleteList")}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ItemMenuButton
+                actions={listActions(current)}
+                label={t("shopping.rename")}
+                className="size-(--control-sm)"
+              />
             </div>
             <QuickAdd listId={current.id} />
             <Staples listId={current.id} />

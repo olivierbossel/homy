@@ -2,8 +2,12 @@ import { useIsGuest, useShareWays } from "@homy/core";
 import { IdCard, Link2, type LucideIcon, Mail, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ShareCalendarsEmail, ShareCalendarsPanel } from "@/apps/calendar/links";
-import { ShareBooksEmail, ShareBooksPanel } from "@/apps/contacts/links";
+import {
+  ShareCalendarsEmail,
+  ShareCalendarsPanel,
+  ShareCalendarsPeople,
+} from "@/apps/calendar/links";
+import { ShareBooksEmail, ShareBooksPanel, ShareBooksPeople } from "@/apps/contacts/links";
 import {
   Dialog,
   DialogBody,
@@ -42,12 +46,18 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
   const lists = item.lists;
 
   const ways: { id: Way; label: string; icon: LucideIcon; panel: ReactNode }[] = [];
-  if (item.people)
+  if (item.people || lists)
     ways.push({
       id: "people",
       label: t("shares.wayPeople"),
       icon: UsersRound,
-      panel: <PeoplePanel name={item.name} item={item.people} onClose={onClose} />,
+      panel: item.people ? (
+        <PeoplePanel name={item.name} item={item.people} onClose={onClose} />
+      ) : lists?.app === "contacts" ? (
+        <ShareBooksPeople first={lists.ids[0]} onClose={onClose} />
+      ) : (
+        <ShareCalendarsPeople first={lists?.ids[0]} onClose={onClose} />
+      ),
     });
   if (linked)
     ways.push({

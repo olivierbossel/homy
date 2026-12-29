@@ -50,6 +50,8 @@ export interface ItemAction {
   disabled?: boolean;
   /** A line above it, to set it apart (delete, usually). */
   separated?: boolean;
+  /** Who sees the item: "Share…" and what goes with it, which have their place in every menu. */
+  share?: boolean;
   /** A submenu instead of an action (an album to add to…). */
   items?: ItemAction[];
 }
@@ -57,7 +59,23 @@ export interface ItemAction {
 /** Actions with `false`, `null` or `undefined` left out, so callers can write `cond && {…}`. */
 export type ItemActions = (ItemAction | false | null | undefined)[];
 
-export const shownActions = (actions: ItemActions) => actions.filter((a): a is ItemAction => !!a);
+/**
+ * The actions to show, in the order of every menu: what the item does, then sharing in a part of
+ * its own, then what removes something. A member finds "Share…" at the same place in every app.
+ */
+export function shownActions(actions: ItemActions): ItemAction[] {
+  const all = actions.filter((a): a is ItemAction => !!a);
+  const removes = (a: ItemAction) => !!a.destructive && !a.share;
+  const parts = [
+    all.filter((a) => !a.share && !removes(a)),
+    all.filter((a) => a.share).map((a, i) => ({ ...a, separated: i === 0 })),
+    all.filter(removes),
+  ];
+  // Menus without sharing keep the lines they ask for.
+  if (parts[1]?.length && parts[2]?.[0]) parts[2][0] = { ...parts[2][0], separated: true };
+  // Never a line above the first one.
+  return parts.flat().map((a, i) => (i === 0 && a.separated ? { ...a, separated: false } : a));
+}
 
 /**
  * Wrap an item so right click (desktop) or a long press (touch screens) opens a menu of its

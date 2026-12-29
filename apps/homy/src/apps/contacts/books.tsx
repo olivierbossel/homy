@@ -25,7 +25,6 @@ import {
   Loader2,
   Plus,
   Settings2,
-  Share2,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -39,7 +38,7 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
-import { openShare } from "@/components/share/store";
+import { shareEntry, useShareBook } from "@/components/share/ways";
 import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,6 +132,7 @@ function BookRow({
   const [deleting, setDeleting] = useState(false);
   const canEdit = useCanEditBook(b);
   const guest = useIsGuest();
+  const shareable = useShareBook();
   const toggle = () =>
     update.mutate(
       { id: b.id, hidden: !b.hidden },
@@ -156,20 +156,7 @@ function BookRow({
       onSelect: () => onImport(b),
     },
     { label: t("contacts.books.export"), icon: Upload, onSelect: () => onExport(b) },
-    (!guest || canEdit) && {
-      label: t("spaces.share"),
-      icon: Share2,
-      onSelect: () =>
-        openShare({
-          name: b.name,
-          // The default book of a space stays there, and one that is synced keeps its place.
-          people:
-            canEdit && !b.is_default
-              ? { kind: "address_book", id: b.id, spaceId: b.space_id }
-              : undefined,
-          lists: { app: "contacts", ids: [b.id] },
-        }),
-    },
+    (!guest || canEdit) && shareEntry(t, shareable(b)),
     canEdit &&
       !b.is_default && {
         label: t("contacts.books.delete"),

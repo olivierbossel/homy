@@ -30,6 +30,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { openShare, type Shareable } from "@/components/share/store";
+import { shareEntry } from "@/components/share/ways";
 import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -112,6 +114,12 @@ export function placeUrl(location: string): { url: string; link: boolean } | nul
   };
 }
 
+/** An event, for the Share window. A series goes as a whole. */
+export const sharedEvent = (id: string, name: string, spaceId: string): Shareable => ({
+  name,
+  people: { kind: "event", id, spaceId },
+});
+
 /** Join an event, see where it is, and take it to another day: what changes nothing to it. */
 export function useEventActions(): (o: Occurrence) => ItemActions {
   const { t } = useTranslation();
@@ -178,6 +186,8 @@ export function useOccurrenceActions(): {
       const mayChange =
         !!onOpen && o.kind === "event" && !o.invited && !!calendar && !calendar.read_only;
       const others = writable.filter((c) => c.id !== o.calendar_id);
+      const mayShare = mayChange && writable.length > others.length;
+      const shared = sharedEvent(o.ref_id, o.title, o.space_id ?? calendar?.space_id ?? "");
       return [
         !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
         ...eventActions(o),
@@ -215,7 +225,8 @@ export function useOccurrenceActions(): {
                 },
               ),
           },
-        card.action(o.space_id),
+        mayShare && shareEntry(t, shared),
+        card.action(o.space_id, mayShare && (() => openShare(shared))),
         mayChange && {
           label: o.recurring ? t("calendar.deleteSeries") : t("calendar.delete"),
           icon: Trash2,

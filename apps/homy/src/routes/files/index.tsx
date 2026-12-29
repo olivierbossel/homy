@@ -45,7 +45,6 @@ import {
   Plus,
   Scissors,
   Search,
-  Share2,
   Star,
   StarOff,
   Trash2,
@@ -57,7 +56,7 @@ import { toast } from "sonner";
 import { openEditor, showVersions } from "@/components/editor/store";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
-import { openShare } from "@/components/share/store";
+import { shareEntry, useShareFile } from "@/components/share/ways";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -377,21 +376,9 @@ export function FilesPage() {
     setSearch({ reveal: undefined });
     reveal(search.reveal);
   }, [search.reveal]);
+  const sharedFile = useShareFile();
   const shareAction = (item: FilesItem) =>
-    shareable(item) && {
-      label: t("spaces.share"),
-      icon: Share2,
-      onSelect: () =>
-        openShare({
-          name: item.name,
-          link: {
-            path: item.path,
-            name: item.name,
-            folder: item.type !== "file",
-            editable: item.can_edit,
-          },
-        }),
-    };
+    shareable(item) && shareEntry(t, sharedFile(item, item.type !== "file"));
   const favoriteOf = (path: string) => favorites.data?.find((f) => f.path === path);
   const favoriteAction = (path: string) => {
     const fav = favoriteOf(path);

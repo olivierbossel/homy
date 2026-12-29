@@ -1094,7 +1094,9 @@ const SHAREABLE: &[(&str, &str, Option<crate::apps::AppId>)] = {
         ("album", "albums", Some(AppId::Photos)),
         ("shopping_list", "shopping_lists", Some(AppId::Shopping)),
         ("calendar", "calendars", Some(AppId::Calendar)),
+        ("event", "events", Some(AppId::Calendar)),
         ("address_book", "address_books", Some(AppId::Contacts)),
+        ("contact", "contacts", Some(AppId::Contacts)),
         ("account", "accounts", Some(AppId::Money)),
         ("goal", "money_goals", Some(AppId::Money)),
         ("invoice", "invoices", Some(AppId::Money)),
@@ -1103,8 +1105,22 @@ const SHAREABLE: &[(&str, &str, Option<crate::apps::AppId>)] = {
     ]
 };
 
+/// Where an item of `current` goes when it is shared to `space`: the member must be able to change
+/// both, and a guardian keeps a child's private item in the child's space.
+async fn share_target(db: &PgPool, v: &Viewer, current: Uuid, space: Space) -> Result<Uuid> {
+    v.require_edit(current)?;
+    match space {
+        Space::Mine if is_personal(db, current).await? => Ok(current),
+        other => {
+            let target = v.resolve(db, other).await?;
+            v.require_edit(target)?;
+            Ok(target)
+        }
+    }
+}
+
 /// Move one item to `space` ("Share…"). Calendars and address books keep their own rules (a
-/// manager for Family); events and contacts move with their calendar or book.
+/// manager for Family). An event or a contact goes to the default calendar or book of the space.
 /// Move the item `kind`/`id` to `space` for `v`; `manager` is an owner or admin (who manages
 /// the Family's calendars and address books).
 pub async fn share(
@@ -1117,11 +1133,7 @@ pub async fn share(
     space: Space,
 ) -> Result<Uuid> {
     let Some((_, table, app)) = SHAREABLE.iter().find(|(k, _, _)| *k == kind) else {
-        return Err(match kind {
-            "event" => Error::validation("an event goes with its calendar: share the calendar"),
-            "contact" => Error::validation("a contact goes with its address book: share the book"),
-            _ => Error::validation(format!("{kind} can't be shared")),
-        });
+        return Err(Error::validation(format!("{kind} can't be shared")));
     };
     if let Some(app) = app {
         apps.require(*app)?;
@@ -1154,6 +1166,41 @@ pub async fn share(
             )
             .await?;
             Ok(b.space_id)
+        }
+        "events" => {
+            // A changed occurrence goes with its series.
+            let id = crate::apps::calendar::get(db, v, id)
+                .await?
+                .parent_id
+                .unwrap_or(id);
+            let current = crate::apps::calendar::get(db, v, id).await?.space_id;
+            let target = share_target(db, v, current, space).await?;
+            if target != current {
+                let to =
+                    crate::apps::calendar::calendars::ensure_default(db, v.household_id, target)
+                        .await?;
+                crate::apps::calendar::update(
+                    db,
+                    v,
+                    id,
+                    crate::apps::calendar::UpdateEvent {
+                        calendar_id: Some(to),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            }
+            Ok(target)
+        }
+        "contacts" => {
+            let current = visible_space(db, v, table, id).await?;
+            let target = share_target(db, v, current, space).await?;
+            if target != current {
+                let to = crate::apps::contacts::books::ensure_default(db, v.household_id, target)
+                    .await?;
+                crate::apps::contacts::move_to(db, v, id, to).await?;
+            }
+            Ok(target)
         }
         t => move_item(db, v, t, id, space).await,
     }

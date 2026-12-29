@@ -34006,7 +34006,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `address_book`,\n`account`, `goal`, `invoice`, `subscription` or `inbox_item`."
+            "description": "`document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `event`,\n`address_book`, `contact`, `account`, `goal`, `invoice`, `subscription` or `inbox_item`."
           },
           "space": {
             "$ref": "#/components/schemas/Space"

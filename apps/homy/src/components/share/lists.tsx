@@ -4,10 +4,19 @@ import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
-import { BySpace } from "@/components/spaces";
+import { BySpace, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label, Legend } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import {
   LinkFields,
@@ -18,7 +27,8 @@ import {
   useCopyAddress,
   useLinkOrigin,
 } from "./fields";
-import { type AnyLink, type LinkKind, openShare } from "./store";
+import { PeoplePanel } from "./people";
+import { type AnyLink, type LinkKind, openShare, type Shareable } from "./store";
 
 /** A link to lists of the member (address books, calendars). */
 export interface ListLink extends AnyLink {
@@ -45,6 +55,59 @@ export interface ListKind {
   urlOf: (link: ListLink, origin: string) => string;
   revoke: (id: string) => Promise<unknown>;
   decide: (id: string, approve: boolean) => Promise<unknown>;
+}
+
+/** In Homy, from the menu of a page: pick one of the member's lists, then who sees it. */
+export function ListPeople<
+  T extends { id: string; name: string; color: string; space_id: string },
+>({
+  label,
+  first,
+  items,
+  shareable,
+  onClose,
+}: {
+  label: string;
+  /** The one picked first. */
+  first?: string;
+  items: T[];
+  shareable: (item: T) => Shareable;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const groups = useBySpace()(items);
+  const spaceName = useSpaceName();
+  const [picked, setPicked] = useState(first);
+  // The member's own come first.
+  const item = items.find((i) => i.id === picked) ?? groups[0]?.list[0];
+  const people = item && shareable(item).people;
+  if (!people) return null;
+  return (
+    <>
+      <div className="grid gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        <Select value={item.id} onValueChange={setPicked}>
+          <SelectTrigger id={id} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {groups.map((g) => (
+              <SelectGroup key={g.space.id}>
+                <SelectLabel>{spaceName(g.space)}</SelectLabel>
+                {g.list.map((i) => (
+                  <SelectItem key={i.id} value={i.id}>
+                    <ColorSquare color={i.color} />
+                    {i.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <PeoplePanel key={item.id} name={item.name} item={people} onClose={onClose} />
+    </>
+  );
 }
 
 /**

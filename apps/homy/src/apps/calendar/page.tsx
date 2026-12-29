@@ -29,7 +29,6 @@ import {
   Plus,
   RefreshCw,
   Settings2,
-  Share2,
   SkipForward,
   Trash2,
 } from "lucide-react";
@@ -38,7 +37,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
-import { openShare } from "@/components/share/store";
+import { shareEntry } from "@/components/share/ways";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,7 +66,7 @@ import {
   usePasteAction,
   useWritableCalendars,
 } from "./free-time-menu";
-import { DuplicateContext, timeOf, useEventActions } from "./occurrence";
+import { DuplicateContext, sharedEvent, timeOf, useEventActions } from "./occurrence";
 import { DayAgenda, onDay, PeriodPanel, periodLabel, useView } from "./period";
 import { RemindersField } from "./reminders";
 import {
@@ -195,16 +194,12 @@ export function CalendarPage() {
               icon: RefreshCw,
               onSelect: () => setFeedOpen(true),
             },
-            !guest && {
-              label: t("spaces.share"),
-              icon: Share2,
-              onSelect: () =>
-                openShare({
-                  name: t("calendar.links.title"),
-                  title: t("calendar.links.title"),
-                  lists: { app: "calendar", ids: [] },
-                }),
-            },
+            !guest &&
+              shareEntry(t, {
+                name: t("calendar.links.title"),
+                title: t("calendar.links.title"),
+                lists: { app: "calendar", ids: [] },
+              }),
             {
               label: t("calendar.settings.title"),
               icon: Settings2,
@@ -441,7 +436,12 @@ function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
             </DialogTitle>
             {existing && (
               <ItemMenuButton
-                actions={eventActions(occ ?? occurrenceOf(existing))}
+                actions={[
+                  ...eventActions(occ ?? occurrenceOf(existing)),
+                  !invited &&
+                    writable.some((c) => c.id === existing.calendar_id) &&
+                    shareEntry(t, sharedEvent(existing.id, existing.title, existing.space_id)),
+                ]}
                 label={t("itemMenu.actions", { name: existing.title })}
                 className="size-(--control-sm)"
               />

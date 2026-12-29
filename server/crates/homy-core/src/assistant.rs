@@ -187,9 +187,9 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
         out.push(spec(
             "share_item",
             "Move an item to another space, to share it or make it private again. kind is one \
-             of document, folder, photo, album, shopping_list, calendar, address_book, account, \
-             goal, invoice, subscription, inbox_item; an event goes with its calendar and a \
-             contact with its address book.",
+             of document, folder, photo, album, shopping_list, calendar, event, address_book, \
+             contact, account, goal, invoice, subscription, inbox_item; an event or a contact goes \
+             to the default calendar or address book of the space.",
             obj(
                 json!({
                     "kind": {"type": "string"},

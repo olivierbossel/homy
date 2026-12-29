@@ -1,5 +1,7 @@
 import {
+  filesRoot,
   type Space,
+  useFilesOps,
   useMe,
   useMembers,
   useShareItem,
@@ -13,22 +15,62 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { SpaceIcon } from "@/components/space-look";
+import { useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Legend } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
-import type { Shareable } from "./store";
+import type { SharedWith } from "./store";
 
 type Audience = "mine" | "family" | "some";
 
-/** In Homy: pick who sees an item: only me, everyone, or some people. */
-export function PeoplePanel({
+/** What a member who picks other people should know first. */
+function useMoveNote() {
+  const { t } = useTranslation();
+  return (item: SharedWith) => {
+    if (item.isDefault) return t("shares.defaultMoves");
+    if (!("kind" in item)) return null;
+    if (item.kind === "contact") return t("shares.contactMoves");
+    if (item.kind === "event") return t("shares.eventMoves");
+    return null;
+  };
+}
+
+/** In Homy: who sees an item, to change it when the member may. */
+export function PeoplePanel(props: { name: string; item: SharedWith; onClose: () => void }) {
+  return props.item.fixed ? <WhoSees {...props} /> : <PickPeople {...props} />;
+}
+
+function WhoSees({ name, item }: { name: string; item: SharedWith }) {
+  const { t } = useTranslation();
+  const { space } = useSpaceOf()(item.spaceId);
+  const nameOf = useSpaceName();
+  const audience = useAudience();
+  return (
+    <div className="grid gap-4">
+      <h3 className="text-sm font-medium">{t("spaces.shareTitle", { name })}</h3>
+      {space && (
+        <div className="flex items-center gap-3 rounded-2xl p-3 ring-1 ring-border">
+          <SpaceIcon space={space} slot className="size-4" />
+          <span className="grid">
+            <span className="text-sm font-medium">{nameOf(space)}</span>
+            <span className="text-xs text-muted-foreground">{audience(space)}</span>
+          </span>
+        </div>
+      )}
+      <p className="text-sm text-muted-foreground">{t("shares.fixedPeople")}</p>
+    </div>
+  );
+}
+
+/** Pick who sees an item: only me, everyone, or some people. */
+function PickPeople({
   name,
   item,
   onClose,
 }: {
   name: string;
-  item: NonNullable<Shareable["people"]>;
+  item: SharedWith;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -38,6 +80,9 @@ export function PeoplePanel({
   const byWord = useSpaceByWord();
   const spaceFor = useSpaceFor();
   const share = useShareItem();
+  const files = useFilesOps();
+  const [moving, setMoving] = useState(false);
+  const note = useMoveNote()(item);
   const [audience, setAudience] = useState<Audience>(
     ownership === "family" ? "family" : ownership === "shared" ? "some" : "mine",
   );
@@ -46,18 +91,35 @@ export function PeoplePanel({
       ? space.members.map((m) => m.user_id).filter((id) => id !== me)
       : [],
   );
-  const busy = spaceFor.isPending || share.isPending;
+  const busy = spaceFor.isPending || share.isPending || moving;
   const names = members.filter((m) => picked.includes(m.user_id)).map((m) => m.name.split(" ")[0]);
 
+  /** Put it in the space of these people; answers where it is then. */
+  const move = async (target: Space, folder: string | undefined): Promise<string | null> => {
+    if ("kind" in item)
+      return (await share.mutateAsync({ kind: item.kind, id: item.id, space: target })).space_id;
+    if (!folder) throw new Error("no such space");
+    // Already there: it stays in its folder.
+    if (folder !== space?.folder)
+      await files.transfer([item.path], filesRoot(folder), false, "keep_both");
+    return null;
+  };
+
   const submit = async () => {
+    setMoving(true);
     try {
       let target: Space = audience;
+      // A child's private file stays the child's, like every other item (the server does it).
+      let folder =
+        audience === "mine" && ownership === "other" ? space?.folder : byWord(audience)?.folder;
       if (audience === "some") {
         if (picked.length === 0) return;
-        target = (await spaceFor.mutateAsync(picked)).id;
+        const theirs = await spaceFor.mutateAsync(picked);
+        target = theirs.id;
+        folder = theirs.folder;
       }
-      const r = await share.mutateAsync({ kind: item.kind, id: item.id, space: target });
-      const waiting = audience !== "mine" && r.space_id === item.spaceId && ownership === "mine";
+      const now = await move(target, folder);
+      const waiting = audience !== "mine" && now === item.spaceId && ownership === "mine";
       toast.success(
         waiting
           ? t("spaces.shareWaiting")
@@ -73,6 +135,8 @@ export function PeoplePanel({
       onClose();
     } catch (e) {
       toast.error(errorMessage(e, t));
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -98,6 +162,7 @@ export function PeoplePanel({
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">{t("spaces.shareTitle", { name })}</h3>
         <p className="text-sm text-muted-foreground">{t("spaces.shareHint")}</p>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
       </div>
       <fieldset className="grid gap-2">
         <legend className="sr-only">{t("spaces.share")}</legend>

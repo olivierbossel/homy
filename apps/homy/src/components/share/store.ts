@@ -30,6 +30,15 @@ export interface AnyLink {
   created_by_name: string;
 }
 
+/** An item of a space, or a file or folder by its path in Files. */
+export type SharedWith = ({ kind: ShareKind; id: string } | { path: string }) & {
+  spaceId: string;
+  /** The member sees who it is shared with, but can't change it. */
+  fixed?: boolean;
+  /** The default calendar or address book of its space, which gets a new one when it goes. */
+  isDefault?: boolean;
+};
+
 /**
  * Something to share. Each field is one way of sharing it: give those the item supports, and the
  * window shows them. A new way of sharing is a field here and its panel in `window.tsx`.
@@ -39,7 +48,7 @@ export interface Shareable {
   /** The window's title, when it isn't about one item ("Share calendars"). */
   title?: string;
   /** In Homy: who sees it. */
-  people?: { kind: ShareKind; id: string; spaceId: string };
+  people?: SharedWith;
   /** By link: a file, a folder, a document or an album. */
   link?: LinkedItem;
   /** By link: address books or calendars, those picked first. */

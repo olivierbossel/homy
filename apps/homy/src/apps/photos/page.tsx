@@ -499,9 +499,12 @@ export function PhotosPage() {
         icon: History,
         onSelect: () => showVersions(editablePhoto(p)),
       },
+      !p.awaiting_approval &&
+        share.action({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
       !p.awaiting_approval && {
         label: family ? t("spaces.moveToMine") : t("spaces.moveToFamily"),
         icon: family ? Lock : Users,
+        share: true,
         onSelect: () =>
           move.mutate(
             { id: p.id, space: family ? "mine" : "family" },
@@ -512,8 +515,6 @@ export function PhotosPage() {
             },
           ),
       },
-      !p.awaiting_approval &&
-        share.action({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
       share.space({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
       albums.length > 0 && {
         label: t("photos.addToAlbum"),
