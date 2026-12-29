@@ -100,7 +100,6 @@ function SharedList({
     c.photo_etag
       ? sharedContactsUrl(base, token, `contacts/${c.id}/photo`, { grant, v: c.photo_etag })
       : undefined;
-  const title = info.books.map((b) => b.name).join(", ");
 
   return (
     <div className="mx-auto grid min-h-dvh max-w-3xl content-start gap-6 p-4 sm:p-8">
@@ -111,7 +110,7 @@ function SharedList({
       <main className="panel grid gap-4 p-(--panel-pad)">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-light tracking-tight break-words">{title}</h1>
+            <h1 className="text-2xl font-light tracking-tight break-words">{info.name}</h1>
             {list.data && (
               <p className="text-sm text-muted-foreground tabular-nums">
                 {t("contacts.links.count", { count: found.length })}

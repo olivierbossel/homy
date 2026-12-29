@@ -3,7 +3,8 @@
 ### Requirement: Links to calendars
 The system SHALL let a member who is not a guest make one link to one or several calendars they see,
 that anyone holding it can open without an account. A link MAY expire, MAY ask for a password and
-MAY forbid saving the events. The member SHALL be able to copy the link again and stop it; a
+MAY forbid saving the events. The member
+MAY give it a name, which visitors and the lists of links show in place of the names of its calendars. The member SHALL be able to copy the link again and stop it; a
 household manager SHALL be able to see and stop every link. A link made by a member whose uploads
 need approval SHALL work only once a guardian approves it.
 
@@ -13,7 +14,12 @@ need approval SHALL work only once a guardian approves it.
 
 #### Scenario: A password first
 - **WHEN** a visitor opens a link with a password
-- **THEN** they see neither the events nor the names of the calendars until they give it
+- **THEN** they see neither the events, the name of the link nor the names of the calendars until they
+  give it
+
+#### Scenario: A name of its own
+- **WHEN** a member names a link "Season dates"
+- **THEN** visitors see that name at the top, and the lists of links show it with its calendars
 
 #### Scenario: Stopped
 - **WHEN** the member stops the link

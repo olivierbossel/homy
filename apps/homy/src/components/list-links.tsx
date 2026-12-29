@@ -36,6 +36,8 @@ const EXPIRY = ["never", "1", "7", "30"] as const;
 export interface ListLink {
   id: string;
   name: string;
+  /** The names of its lists, which it goes by without a name of its own. */
+  lists: string;
   token: string;
   url?: string | null;
   status: string;
@@ -51,6 +53,7 @@ export interface ListLink {
 
 /** What a new link lets its visitors do. */
 export interface LinkOptions {
+  name: string | null;
   expires_at: string | null;
   password: string | null;
   allow_download: boolean;
@@ -111,6 +114,7 @@ export function ShareListsDialog<
   const copy = useCopyLink(kind);
   const spaceOf = useSpaceOf();
   const [picked, setPicked] = useState<string[]>([]);
+  const [name, setName] = useState("");
   const [expiry, setExpiry] = useState<(typeof EXPIRY)[number]>("never");
   const [password, setPassword] = useState("");
   const [download, setDownload] = useState(true);
@@ -122,6 +126,7 @@ export function ShareListsDialog<
   useEffect(() => {
     if (!initial) return;
     setPicked(initial);
+    setName("");
     setExpiry("never");
     setPassword("");
     setDownload(true);
@@ -137,6 +142,7 @@ export function ShareListsDialog<
     setBusy(true);
     try {
       const link = await make(picked, {
+        name: name.trim() || null,
         expires_at:
           expiry === "never"
             ? null
@@ -147,6 +153,7 @@ export function ShareListsDialog<
         allow_edit: edit && editable,
       });
       setMade(link.id);
+      setName("");
       setPassword("");
       if (link.status === "active") await copy(link);
     } catch (e) {
@@ -191,6 +198,24 @@ export function ShareListsDialog<
               )}
             </BySpace>
           </fieldset>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${ids}-name`}>{t("shares.name")}</Label>
+            <Input
+              id={`${ids}-name`}
+              value={name}
+              maxLength={100}
+              autoComplete="off"
+              placeholder={items
+                .filter((i) => picked.includes(i.id))
+                .map((i) => i.name)
+                .join(", ")}
+              aria-describedby={`${ids}-name-hint`}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <p id={`${ids}-name-hint`} className="text-xs text-muted-foreground">
+              {t("shares.nameHint")}
+            </p>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor={`${ids}-expiry`}>{t("shares.expires")}</Label>
@@ -334,6 +359,7 @@ export function LinkRows({
             </span>
             <span className="text-xs text-muted-foreground">
               {[
+                l.name !== l.lists && l.lists,
                 !l.mine && t("shares.by", { name: l.created_by_name }),
                 l.expires_at
                   ? t("shares.until", { date: date(l.expires_at) })

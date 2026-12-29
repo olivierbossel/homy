@@ -208,9 +208,7 @@ function SharedCalendars({
         </header>
         <main className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3 px-2">
-            <h1 className="min-w-0 text-2xl font-light tracking-tight break-words">
-              {calendars.map((c) => c.name).join(", ")}
-            </h1>
+            <h1 className="min-w-0 text-2xl font-light tracking-tight break-words">{info.name}</h1>
             <div className="flex flex-wrap items-center gap-2">
               <Tabs value={view} onValueChange={(v) => setView(v as CalendarView)}>
                 <TabsList aria-label={t("calendar.view")}>

@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 
 const MIN_PASSWORD: usize = 4;
+const MAX_NAME: usize = 100;
 
 /// The hash to keep of the password given for a new link; none for a blank one.
 pub(crate) fn password_hash(password: Option<&str>) -> Result<Option<String>> {
@@ -18,6 +19,19 @@ pub(crate) fn password_hash(password: Option<&str>) -> Result<Option<String>> {
         )));
     }
     Ok(Some(auth::hash_password(p)?))
+}
+
+/// The name given to a link; none for a blank one, which goes by the names of its lists.
+pub(crate) fn name(name: Option<&str>) -> Result<Option<String>> {
+    let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) else {
+        return Ok(None);
+    };
+    if n.chars().count() > MAX_NAME {
+        return Err(Error::validation(format!(
+            "Use at most {MAX_NAME} characters for the link's name."
+        )));
+    }
+    Ok(Some(n.to_string()))
 }
 
 /// A link's last day, which must be ahead.
@@ -98,6 +112,15 @@ mod tests {
         assert!(a.is_some());
         assert_ne!(a, grant(&[1], Some("$argon2id$b")));
         assert_ne!(a, grant(&[2], Some("$argon2id$a")));
+    }
+
+    #[test]
+    fn names_are_blank_or_short_enough() {
+        assert_eq!(name(None).unwrap(), None);
+        assert_eq!(name(Some("  ")).unwrap(), None);
+        assert_eq!(name(Some(" Parents ")).unwrap().unwrap(), "Parents");
+        assert!(name(Some(&"é".repeat(100))).is_ok());
+        assert!(name(Some(&"é".repeat(101))).is_err());
     }
 
     #[test]

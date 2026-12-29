@@ -7,6 +7,8 @@ CREATE TABLE calendar_shares (
     created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     -- The calendars' names when the link was made, for the list once they are gone.
     name TEXT NOT NULL,
+    -- The name its creator gave the link, in place of the calendars' names.
+    title TEXT,
     token_hash BYTEA NOT NULL UNIQUE,
     token_sealed BYTEA NOT NULL,
     expires_at TIMESTAMPTZ,

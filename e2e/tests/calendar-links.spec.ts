@@ -48,11 +48,13 @@ test("share two calendars by one link, open it without an account, then stop it"
   await dialog.getByRole("checkbox", { name: "Club" }).focus();
   await page.keyboard.press("Space");
   // Visitors only look, unless the member says otherwise.
-  const edit = dialog.getByRole("switch", { name: "Let people add, change and delete events" });
+  const edit = dialog.getByRole("switch", { name: "Allow to edit events" });
   await expect(edit).not.toBeChecked();
+  await dialog.getByLabel("Name of the link").fill("Season dates");
   await dialog.getByLabel("Password").fill("cake4all");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   const made = dialog.getByTestId("calendar-links").getByRole("listitem");
+  await expect(made.getByText("Season dates")).toBeVisible();
   await expect(made.getByText("School, Club")).toBeVisible();
   await expect(made.getByText("People can make changes")).toHaveCount(0);
 
@@ -61,9 +63,10 @@ test("share two calendars by one link, open it without an account, then stop it"
   await visitor.goto(`/k/${links.json[0].token}`);
   await expect(visitor.getByText("This link is protected.", { exact: false })).toBeVisible();
   await expect(visitor.getByText("School")).toHaveCount(0);
+  await expect(visitor.getByText("Season dates")).toHaveCount(0);
   await visitor.getByLabel("Password").fill("cake4all");
   await visitor.getByRole("button", { name: "Open" }).click();
-  await expect(visitor.getByRole("heading", { name: "School, Club" })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Season dates" })).toBeVisible();
   // The day selected first is today.
   const play = visitor.getByRole("button", { name: /School play.*School/ });
   const match = visitor.getByRole("button", { name: /Match.*Club/ });
@@ -115,7 +118,7 @@ test("visitors add, change and delete events when the link lets them", async ({ 
   await row(page, "School").getByRole("button", { name: "Calendar actions: School" }).click();
   await page.getByRole("menuitem", { name: "Share by link…" }).click();
   const dialog = page.getByRole("dialog", { name: "Share calendars" });
-  await dialog.getByRole("switch", { name: "Let people add, change and delete events" }).focus();
+  await dialog.getByRole("switch", { name: "Allow to edit events" }).focus();
   await page.keyboard.press("Space");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   const made = dialog.getByTestId("calendar-links").getByRole("listitem");

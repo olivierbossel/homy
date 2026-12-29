@@ -36,6 +36,8 @@ const RULES: [&str; 4] = ["FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEA
 pub struct NewCalendarShare {
     /// The calendars it shows, at least one.
     pub calendar_ids: Vec<Uuid>,
+    /// What visitors and the lists of links call it. Default: the names of its calendars.
+    pub name: Option<String>,
     /// When the link stops working; none: until stopped.
     pub expires_at: Option<DateTime<Utc>>,
     /// Asked before anything is shown.
@@ -52,8 +54,10 @@ pub struct NewCalendarShare {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CalendarShareLink {
     pub id: Uuid,
-    /// The names of its calendars.
+    /// The name its creator gave it, else the names of its calendars.
     pub name: String,
+    /// The names of its calendars.
+    pub lists: String,
     /// Its calendars that still exist and that the requesting member sees.
     pub calendar_ids: Vec<Uuid>,
     /// The secret part of the link: `/k/{token}`.
@@ -85,6 +89,7 @@ struct Row {
     created_by: Uuid,
     created_by_name: String,
     name: String,
+    title: Option<String>,
     token_hash: Vec<u8>,
     token_sealed: Vec<u8>,
     expires_at: Option<DateTime<Utc>>,
@@ -100,7 +105,7 @@ struct Row {
     shared_ids: Vec<Uuid>,
 }
 
-const SELECT: &str = "SELECT s.id, s.household_id, s.created_by, u.name AS created_by_name, s.name, \
+const SELECT: &str = "SELECT s.id, s.household_id, s.created_by, u.name AS created_by_name, s.name, s.title, \
      s.token_hash, s.token_sealed, s.expires_at, s.password_hash, s.allow_download, \
      s.include_notes, s.allow_edit, s.status, s.revoked_at, s.views, s.last_viewed_at, s.created_at, \
      ARRAY(SELECT b.calendar_id FROM calendar_share_calendars b WHERE b.share_id = s.id) AS shared_ids \
@@ -188,6 +193,7 @@ pub async fn create(
         ));
     }
     share_links::check_expiry(input.expires_at)?;
+    let name = share_links::name(input.name.as_deref())?;
     let password_hash = share_links::password_hash(input.password.as_deref())?;
     let status = if spaces::needs_approval(db, ctx.household_id, ctx.user_id).await? {
         "pending"
@@ -199,8 +205,9 @@ pub async fn create(
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO calendar_shares (id, household_id, created_by, name, token_hash, token_sealed,
-            expires_at, password_hash, allow_download, include_notes, allow_edit, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            expires_at, password_hash, allow_download, include_notes, allow_edit, status,
+            title)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(id)
     .bind(ctx.household_id)
@@ -214,6 +221,7 @@ pub async fn create(
     .bind(input.include_notes.unwrap_or(false))
     .bind(allow_edit)
     .bind(status)
+    .bind(name)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -243,14 +251,15 @@ fn link(
 ) -> Result<CalendarShareLink> {
     let token = String::from_utf8(key.open(&r.token_sealed)?).map_err(Error::internal)?;
     // The names as they are now, unless some of the calendars are gone or not the member's to see.
-    let name = if !here.is_empty() && here.len() == r.shared_ids.len() {
+    let lists = if !here.is_empty() && here.len() == r.shared_ids.len() {
         title(here)
     } else {
         r.name.clone()
     };
     Ok(CalendarShareLink {
         id: r.id,
-        name,
+        name: r.title.clone().unwrap_or_else(|| lists.clone()),
+        lists,
         calendar_ids: here.iter().map(|b| b.id).collect(),
         url: public_url.map(|u| format!("{}/k/{token}", u.trim_end_matches('/'))),
         token,
@@ -456,6 +465,7 @@ pub struct Opened {
     /// Visitors see the notes and meeting links.
     pub include_notes: bool,
     allow_edit: bool,
+    title: Option<String>,
     calendars: Vec<Cal>,
     /// The creator's eyes.
     viewer: Viewer,
@@ -489,6 +499,7 @@ pub async fn open(db: &PgPool, token: &str, grant: Option<&str>) -> Result<Opene
             .is_some_and(|want| grant != Some(want.as_str())),
         include_notes: r.include_notes,
         allow_edit: r.allow_edit,
+        title: r.title,
         calendars,
         viewer,
     })
@@ -517,6 +528,19 @@ impl Opened {
             Err(share_links::locked())
         } else {
             Ok(())
+        }
+    }
+
+    fn title(&self) -> String {
+        (self.title.clone()).unwrap_or_else(|| title(&self.calendars))
+    }
+
+    /// What it is called; empty while locked.
+    pub fn name(&self) -> String {
+        if self.locked {
+            String::new()
+        } else {
+            self.title()
         }
     }
 
@@ -725,7 +749,7 @@ impl Opened {
                 super::out_event(e)
             })
             .collect();
-        let name = title(&self.calendars);
+        let name = self.title();
         let text = ics::write(&name, &out, Utc::now());
         Ok((format!("{}.ics", file_name(&name)), text))
     }

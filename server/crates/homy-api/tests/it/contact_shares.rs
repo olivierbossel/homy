@@ -172,16 +172,21 @@ async fn a_link_with_a_password_notes_and_no_downloads(db: PgPool) {
     let (s, link) = share(
         &app,
         &mom,
-        json!({"address_book_ids": [school], "password": "cake4all", "allow_download": false,
+        json!({"address_book_ids": [school], "name": " Class 4B ", "password": "cake4all", "allow_download": false,
                "include_notes": true}),
     )
     .await;
     assert_eq!(s, 201, "{link:?}");
+    assert_eq!(
+        (&link["name"], &link["lists"]),
+        (&json!("Class 4B"), &json!("School"))
+    );
     let token = link["token"].as_str().unwrap();
     let base = format!("/api/c/{token}");
     let (s, info) = visit(&app, &base).await;
     assert_eq!((s, &info["locked"]), (200, &json!(true)));
     assert_eq!(info["books"], json!([]), "not even the names");
+    assert_eq!(info["name"], "");
     for uri in ["contacts", "contacts?grant=nope", "contacts.vcf"] {
         assert_eq!(visit(&app, &format!("{base}/{uri}")).await.0, 401, "{uri}");
     }

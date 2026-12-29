@@ -44,9 +44,11 @@ test("share two address books by one link, open it without an account, then stop
   await dialog.getByRole("checkbox", { name: "Club" }).focus();
   await page.keyboard.press("Space");
   await expect(dialog.getByRole("checkbox", { name: "Club" })).toBeChecked();
+  await dialog.getByLabel("Name of the link").fill("Class parents");
   await dialog.getByLabel("Password").fill("cake4all");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   const made = dialog.getByTestId("contact-links").getByRole("listitem");
+  await expect(made.getByText("Class parents")).toBeVisible();
   await expect(made.getByText("School, Club")).toBeVisible();
   await expect(made.getByText("Active")).toBeVisible();
   await expect(made.getByLabel("With a password")).toBeVisible();
@@ -66,7 +68,7 @@ test("share two address books by one link, open it without an account, then stop
   await expect(visitor.getByText("That's not the password.")).toBeVisible();
   await visitor.getByLabel("Password").fill("cake4all");
   await visitor.getByRole("button", { name: "Open" }).click();
-  await expect(visitor.getByRole("heading", { name: "School, Club" })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Class parents" })).toBeVisible();
   const list = visitor.getByTestId("shared-contacts");
   await expect(list.getByRole("button")).toHaveCount(2);
   await expect(visitor.getByText("Dr Rochat")).toHaveCount(0);
@@ -150,7 +152,7 @@ test("visitors add, change and delete contacts only when the link lets them", as
     await row(page, "School").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Share by link…" }).click();
   };
-  const option = dialog.getByRole("switch", { name: "Let people add, change and delete" });
+  const option = dialog.getByRole("switch", { name: "Allow to edit contacts" });
 
   // Off at first: this link only shows.
   await make();

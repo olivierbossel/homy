@@ -5,6 +5,7 @@ A shared list is often kept by several people: the parents of a class add the fa
 - A link to address books has an option that lets people add, change and delete contacts. It is off by default, each time a link is made, and for every existing link.
 - Changes apply at once. What visitors don't see of a contact (groups, favorite, linked member, private notes) stays as it is.
 - The list of links says which ones let people make changes.
+- A link may have a name of its own, which visitors see at the top.
 
 ## Impact
 - Specs: `contacts`.

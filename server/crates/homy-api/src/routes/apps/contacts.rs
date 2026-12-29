@@ -560,6 +560,8 @@ struct ContactLinkParams {
 pub struct SharedContactsInfo {
     /// A password is needed first.
     pub locked: bool,
+    /// What the link is called: its own name, else those of its books (empty while locked).
+    pub name: String,
     /// The contacts can be saved as vCard files.
     pub allow_download: bool,
     /// Visitors see (and, where they may, write) the contacts' notes.
@@ -583,6 +585,7 @@ async fn contact_link_info(
     }
     Ok(Json(SharedContactsInfo {
         locked: o.locked,
+        name: o.name(),
         allow_download: o.allow_download,
         include_notes: o.include_notes,
         expires_at: o.expires_at,

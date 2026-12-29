@@ -21584,6 +21584,7 @@
         "required": [
           "id",
           "name",
+          "lists",
           "calendar_ids",
           "token",
           "status",
@@ -21648,13 +21649,17 @@
             ],
             "format": "date-time"
           },
+          "lists": {
+            "type": "string",
+            "description": "The names of its calendars."
+          },
           "mine": {
             "type": "boolean",
             "description": "The member made it."
           },
           "name": {
             "type": "string",
-            "description": "The names of its calendars."
+            "description": "The name its creator gave it, else the names of its calendars."
           },
           "status": {
             "type": "string",
@@ -22731,6 +22736,7 @@
         "required": [
           "id",
           "name",
+          "lists",
           "address_book_ids",
           "token",
           "status",
@@ -22795,13 +22801,17 @@
             ],
             "format": "date-time"
           },
+          "lists": {
+            "type": "string",
+            "description": "The names of its books."
+          },
           "mine": {
             "type": "boolean",
             "description": "The member made it."
           },
           "name": {
             "type": "string",
-            "description": "The names of its books."
+            "description": "The name its creator gave it, else the names of its books."
           },
           "status": {
             "type": "string",
@@ -29601,6 +29611,13 @@
             ],
             "description": "Visitors see the events' notes and meeting links. Default: no."
           },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What visitors and the lists of links call it. Default: the names of its calendars."
+          },
           "password": {
             "type": [
               "string",
@@ -29887,6 +29904,13 @@
               "null"
             ],
             "description": "Visitors see the contacts' notes. Default: no."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What visitors and the lists of links call it. Default: the names of its books."
           },
           "password": {
             "type": [
@@ -33546,6 +33570,7 @@
         "description": "What a link to calendars shows.",
         "required": [
           "locked",
+          "name",
           "allow_download",
           "include_notes",
           "calendars"
@@ -33576,6 +33601,10 @@
           "locked": {
             "type": "boolean",
             "description": "A password is needed first."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the link is called: its own name, else those of its calendars (empty while locked)."
           }
         }
       },
@@ -33894,6 +33923,7 @@
         "description": "What a link to address books shows.",
         "required": [
           "locked",
+          "name",
           "allow_download",
           "include_notes",
           "books"
@@ -33924,6 +33954,10 @@
           "locked": {
             "type": "boolean",
             "description": "A password is needed first."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the link is called: its own name, else those of its books (empty while locked)."
           }
         }
       },

@@ -903,6 +903,8 @@ struct CalendarLinkRange {
 pub struct SharedCalendarsInfo {
     /// A password is needed first.
     pub locked: bool,
+    /// What the link is called: its own name, else those of its calendars (empty while locked).
+    pub name: String,
     /// The events can be saved as an .ics file.
     pub allow_download: bool,
     /// Visitors see (and, where they may, write) the events' notes.
@@ -926,6 +928,7 @@ async fn calendar_link_info(
     }
     Ok(Json(SharedCalendarsInfo {
         locked: o.locked,
+        name: o.name(),
         allow_download: o.allow_download,
         include_notes: o.include_notes,
         expires_at: o.expires_at,

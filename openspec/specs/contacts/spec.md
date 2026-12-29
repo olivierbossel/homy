@@ -327,7 +327,8 @@ fewest of the address books the member sees have.
 ### Requirement: Links to address books
 The system SHALL let a member who is not a guest make one link to one or several address books they
 see, that anyone holding it can open without an account. A link MAY expire, MAY ask for a password
-and MAY forbid saving the contacts. The member SHALL be able to copy the link again and stop it; a
+and MAY forbid saving the contacts. The member
+MAY give it a name, which visitors and the lists of links show in place of the names of its books. The member SHALL be able to copy the link again and stop it; a
 household manager SHALL be able to see and stop every link. A link made by a member whose uploads
 need approval SHALL work only once a guardian approves it.
 
@@ -337,7 +338,12 @@ need approval SHALL work only once a guardian approves it.
 
 #### Scenario: A password first
 - **WHEN** a visitor opens a link with a password
-- **THEN** they see neither the contacts nor the names of the books until they give it
+- **THEN** they see neither the contacts, the name of the link nor the names of the books until they
+  give it
+
+#### Scenario: A name of its own
+- **WHEN** a member names a link "Class parents"
+- **THEN** visitors see that name at the top, and the lists of links show it with its books
 
 #### Scenario: Stopped
 - **WHEN** the member stops the link

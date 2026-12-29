@@ -42,6 +42,8 @@ const MAX_BOOK: i64 = 5000;
 pub struct NewContactShare {
     /// The address books it shows, at least one.
     pub address_book_ids: Vec<Uuid>,
+    /// What visitors and the lists of links call it. Default: the names of its books.
+    pub name: Option<String>,
     /// When the link stops working; none: until stopped.
     pub expires_at: Option<DateTime<Utc>>,
     /// Asked before anything is shown.
@@ -58,8 +60,10 @@ pub struct NewContactShare {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ContactShareLink {
     pub id: Uuid,
-    /// The names of its books.
+    /// The name its creator gave it, else the names of its books.
     pub name: String,
+    /// The names of its books.
+    pub lists: String,
     /// Its books that still exist and that the requesting member sees.
     pub address_book_ids: Vec<Uuid>,
     /// The secret part of the link: `/c/{token}`.
@@ -91,6 +95,7 @@ struct Row {
     created_by: Uuid,
     created_by_name: String,
     name: String,
+    title: Option<String>,
     token_hash: Vec<u8>,
     token_sealed: Vec<u8>,
     expires_at: Option<DateTime<Utc>>,
@@ -106,7 +111,7 @@ struct Row {
     book_ids: Vec<Uuid>,
 }
 
-const SELECT: &str = "SELECT s.id, s.household_id, s.created_by, u.name AS created_by_name, s.name, \
+const SELECT: &str = "SELECT s.id, s.household_id, s.created_by, u.name AS created_by_name, s.name, s.title, \
      s.token_hash, s.token_sealed, s.expires_at, s.password_hash, s.allow_download, \
      s.include_notes, s.allow_edit, s.status, s.revoked_at, s.views, s.last_viewed_at, s.created_at, \
      ARRAY(SELECT b.address_book_id FROM contact_share_books b WHERE b.share_id = s.id) AS book_ids \
@@ -192,6 +197,7 @@ pub async fn create(
         ));
     }
     share_links::check_expiry(input.expires_at)?;
+    let name = share_links::name(input.name.as_deref())?;
     let password_hash = share_links::password_hash(input.password.as_deref())?;
     let status = if spaces::needs_approval(db, ctx.household_id, ctx.user_id).await? {
         "pending"
@@ -203,8 +209,9 @@ pub async fn create(
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO contact_shares (id, household_id, created_by, name, token_hash, token_sealed,
-            expires_at, password_hash, allow_download, include_notes, allow_edit, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            expires_at, password_hash, allow_download, include_notes, allow_edit, status,
+            title)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(id)
     .bind(ctx.household_id)
@@ -218,6 +225,7 @@ pub async fn create(
     .bind(input.include_notes.unwrap_or(false))
     .bind(allow_edit)
     .bind(status)
+    .bind(name)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -247,14 +255,15 @@ fn link(
 ) -> Result<ContactShareLink> {
     let token = String::from_utf8(key.open(&r.token_sealed)?).map_err(Error::internal)?;
     // The names as they are now, unless some of the books are gone or not the member's to see.
-    let name = if !here.is_empty() && here.len() == r.book_ids.len() {
+    let lists = if !here.is_empty() && here.len() == r.book_ids.len() {
         title(here)
     } else {
         r.name.clone()
     };
     Ok(ContactShareLink {
         id: r.id,
-        name,
+        name: r.title.clone().unwrap_or_else(|| lists.clone()),
+        lists,
         address_book_ids: here.iter().map(|b| b.id).collect(),
         url: public_url.map(|u| format!("{}/c/{token}", u.trim_end_matches('/'))),
         token,
@@ -552,6 +561,7 @@ pub struct Opened {
     /// Visitors see the notes.
     pub include_notes: bool,
     allow_edit: bool,
+    title: Option<String>,
     books: Vec<Book>,
     /// The creator's eyes.
     viewer: Viewer,
@@ -585,6 +595,7 @@ pub async fn open(db: &PgPool, token: &str, grant: Option<&str>) -> Result<Opene
             .is_some_and(|want| grant != Some(want.as_str())),
         include_notes: r.include_notes,
         allow_edit: r.allow_edit,
+        title: r.title,
         books,
         viewer,
     })
@@ -629,6 +640,19 @@ impl Opened {
                 can_edit: self.can_edit(b),
             })
             .collect()
+    }
+
+    fn title(&self) -> String {
+        (self.title.clone()).unwrap_or_else(|| title(&self.books))
+    }
+
+    /// What it is called; empty while locked.
+    pub fn name(&self) -> String {
+        if self.locked {
+            String::new()
+        } else {
+            self.title()
+        }
     }
 
     fn can_edit(&self, b: &Book) -> bool {
@@ -816,7 +840,7 @@ impl Opened {
                 .find(|x| x.id == b)
                 .map(|x| x.name.clone())
                 .ok_or_else(|| Error::not_found("address book"))?,
-            (None, None) => title(&self.books),
+            (None, None) => self.title(),
         };
         let text = vcard::write(&super::cards_of(db, &all).await?);
         Ok((super::vcard_name(&name), text))

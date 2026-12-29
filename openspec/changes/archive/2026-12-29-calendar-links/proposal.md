@@ -6,6 +6,7 @@ Address books can be shared by a private link, with people who may keep them up 
 - A link may expire, ask for a password and forbid saving. Notes and meeting links stay out unless the member includes them; guests, bills and birthdays are never shown.
 - An option, off by default, lets people add, change and delete events.
 - Links are listed in the dialog that makes them and in Settings → Shared links. A child's link waits for a guardian.
+- A link may have a name of its own, which visitors see at the top.
 
 ## Impact
 - Specs: `calendar`.

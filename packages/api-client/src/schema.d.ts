@@ -7694,9 +7694,11 @@ export interface components {
             include_notes: boolean;
             /** Format: date-time */
             last_viewed_at?: string | null;
+            /** @description The names of its calendars. */
+            lists: string;
             /** @description The member made it. */
             mine: boolean;
-            /** @description The names of its calendars. */
+            /** @description The name its creator gave it, else the names of its calendars. */
             name: string;
             /**
              * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`
@@ -8100,9 +8102,11 @@ export interface components {
             include_notes: boolean;
             /** Format: date-time */
             last_viewed_at?: string | null;
+            /** @description The names of its books. */
+            lists: string;
             /** @description The member made it. */
             mine: boolean;
-            /** @description The names of its books. */
+            /** @description The name its creator gave it, else the names of its books. */
             name: string;
             /**
              * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`
@@ -10682,6 +10686,8 @@ export interface components {
             expires_at?: string | null;
             /** @description Visitors see the events' notes and meeting links. Default: no. */
             include_notes?: boolean | null;
+            /** @description What visitors and the lists of links call it. Default: the names of its calendars. */
+            name?: string | null;
             /** @description Asked before anything is shown. */
             password?: string | null;
         };
@@ -10763,6 +10769,8 @@ export interface components {
             expires_at?: string | null;
             /** @description Visitors see the contacts' notes. Default: no. */
             include_notes?: boolean | null;
+            /** @description What visitors and the lists of links call it. Default: the names of its books. */
+            name?: string | null;
             /** @description Asked before anything is shown. */
             password?: string | null;
         };
@@ -12153,6 +12161,8 @@ export interface components {
             include_notes: boolean;
             /** @description A password is needed first. */
             locked: boolean;
+            /** @description What the link is called: its own name, else those of its calendars (empty while locked). */
+            name: string;
         };
         /** @description A contact seen through a link. */
         SharedContact: {
@@ -12239,6 +12249,8 @@ export interface components {
             include_notes: boolean;
             /** @description A password is needed first. */
             locked: boolean;
+            /** @description What the link is called: its own name, else those of its books (empty while locked). */
+            name: string;
         };
         /** @description An event seen through a link. */
         SharedEvent: {

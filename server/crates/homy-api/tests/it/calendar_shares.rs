@@ -98,6 +98,7 @@ async fn a_link_shows_its_calendars_and_nothing_else(db: PgPool) {
     let (s, info) = visit(&app, "GET", &base, None).await;
     assert_eq!(s, 200, "{info:?}");
     assert_eq!(info["calendars"][0]["name"], "School");
+    assert_eq!(info["name"], "School, Club");
     assert_eq!(info["calendars"][1]["can_edit"], false);
     let events = format!("{base}/events?{DECEMBER}");
     let (s, list) = visit(&app, "GET", &events, None).await;
