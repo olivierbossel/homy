@@ -23,10 +23,11 @@ export const showShortcuts = () => useHelp.setState({ open: true });
 /** How long `g` waits for its letter. */
 const SEQUENCE_MS = 1500;
 
-/** Settings pages, after `g`. Module letters come from their `key`. */
+/** Pages outside the navigation, after `g`. Module letters come from their `key`. */
 const JOBS = { key: "j", to: "/jobs", label: "jobs.title" };
 const SETTINGS: { key: string; to: string; label: string }[] = [
   { key: ",", to: "/settings", label: "nav.settings" },
+  { key: "l", to: "/shared", label: "shared.title" },
   { key: "h", to: "/household", label: "nav.householdSettings" },
 ];
 

@@ -91,13 +91,13 @@ test("share two address books by one link, open it without an account, then stop
   expect(file).toContain("FN:Léa Morel");
   expect(file).not.toContain("cake");
 
-  // In Settings: its view counted, then stopped.
-  await page.goto("/settings/links");
-  const line = page.getByTestId("contact-links").getByRole("listitem").first();
+  // On the Shared page: its view counted, then stopped.
+  await page.goto("/shared");
+  const line = page.getByTestId("shared-links").getByRole("listitem").first();
   await expect(line.getByText("School, Club")).toBeVisible();
   await expect(line.getByText("1 view")).toBeVisible();
   await line.getByRole("button", { name: "Stop" }).click();
-  await expect(line.getByText("Stopped")).toBeVisible();
+  await expect(line).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 });
@@ -121,9 +121,9 @@ test("a child's link to address books waits until a guardian approves it", async
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings/links");
+  await page.goto("/shared");
   await page.getByLabel("Everyone's links").click();
-  const line = page.getByTestId("contact-links").getByRole("listitem").first();
+  const line = page.getByTestId("shared-links").getByRole("listitem").first();
   await expect(line.getByText("by Leo")).toBeVisible();
   await line.getByRole("button", { name: "Approve" }).click();
   await expect(line.getByText("Active")).toBeVisible();

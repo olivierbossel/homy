@@ -20,6 +20,7 @@ import {
   MessageSquareWarning,
   ServerCog,
   Settings,
+  Share2,
   Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -115,6 +116,14 @@ export function useCommands(): Command[] {
     ...(guest
       ? []
       : [{ id: "go:/jobs", label: t("jobs.title"), icon: Activity, run: go("/jobs"), goes: true }]),
+    {
+      id: "go:/shared",
+      label: t("shared.title"),
+      keywords: keywords("shared"),
+      icon: Share2,
+      run: go("/shared"),
+      goes: true,
+    },
   ];
 
   const manager = household?.role === "owner" || household?.role === "admin";

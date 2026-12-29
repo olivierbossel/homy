@@ -20,6 +20,7 @@ import {
   Plus,
   ServerCog,
   Settings,
+  Share2,
   Sparkles,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -240,6 +241,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <DropdownMenuItem asChild>
             <Link to="/settings">
               <Settings /> {t("nav.settings")}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/shared">
+              <Share2 /> {t("shared.title")}
             </Link>
           </DropdownMenuItem>
           {me.is_admin && (

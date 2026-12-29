@@ -203,7 +203,7 @@ where it is.
 ### Requirement: Keyboard shortcuts
 Pressing `g` then a module's letter SHALL open that module (`t` Today, `i` Inbox, `f` Files, `m`
 Money, `d` Documents, `c` Calendar, `o` Contacts, `s` Shopping, `p` Photos, `r` Chores), `g j`
-Jobs, `g ,` Settings and `g h` Household settings. `?` SHALL list the shortcuts, including the letters of the
+Jobs, `g l` Shared, `g ,` Settings and `g h` Household settings. `?` SHALL list the shortcuts, including the letters of the
 apps that are on; a page with shortcuts of its own (Files) SHALL show its own list instead.
 Shortcuts SHALL NOT fire while the member types in a field or while a dialog, menu or popover is
 open.
@@ -284,7 +284,7 @@ keyboard. No action SHALL be reachable only by right click, long press, double c
 - **THEN** New contact is a button, and Import, Export and Sync are in Options
 
 ### Requirement: Profile menu
-The profile menu SHALL show the member's name and email, then Settings, the installation (for its
+The profile menu SHALL show the member's name and email, then Settings, Shared, the installation (for its
 administrators) and, set apart, Sign out.
 
 #### Scenario: Who is signed in

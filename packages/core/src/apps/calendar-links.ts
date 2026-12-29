@@ -9,6 +9,7 @@ import { useAppEnabled } from "./index";
 
 export type CalendarShareLink = Schemas["CalendarShareLink"];
 export type NewCalendarShare = Schemas["NewCalendarShare"];
+export type UpdateCalendarShare = Schemas["UpdateCalendarShare"];
 export type SharedCalendarsInfo = Schemas["SharedCalendarsInfo"];
 export type SharedEvent = Schemas["SharedEvent"];
 export type SharedEventInput = Schemas["SharedEventInput"];
@@ -28,7 +29,7 @@ export function useCalendarShares(all = false, enabled = true) {
   });
 }
 
-/** Make, stop and (guardians) approve links to calendars. */
+/** Make, change, stop, delete and (guardians) approve links to calendars. */
 export function useCalendarShareOps() {
   const api = useApi();
   const qc = useQueryClient();
@@ -40,6 +41,23 @@ export function useCalendarShareOps() {
       const link = unwrap(await api.POST("/api/calendar-shares", { body }));
       refresh();
       return link;
+    },
+    /** Its address stays the same; what is left out of `change` stays as it is. */
+    update: async (id: string, change: UpdateCalendarShare) => {
+      const link = unwrap(
+        await api.PATCH("/api/calendar-shares/{id}", { params: { path: { id } }, body: change }),
+      );
+      refresh();
+      return link;
+    },
+    /** Delete a link that doesn't work any more. */
+    forget: async (id: string) => {
+      unwrap(
+        await api.DELETE("/api/calendar-shares/{id}", {
+          params: { path: { id }, query: { forever: true } },
+        }),
+      );
+      refresh();
     },
     revoke: async (id: string) => {
       unwrap(await api.DELETE("/api/calendar-shares/{id}", { params: { path: { id } } }));

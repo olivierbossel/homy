@@ -16,6 +16,7 @@ test("everything clickable shows the pointer cursor, on every page", async ({ br
     "/inbox",
     "/files",
     "/jobs",
+    "/shared",
     "/money",
     "/documents",
     "/calendar",

@@ -1,4 +1,5 @@
 import type { Contact } from "@homy/core";
+import type { ReactNode } from "react";
 import { create } from "zustand";
 import type { ShareKind } from "@/components/spaces";
 
@@ -28,6 +29,7 @@ export interface AnyLink {
   views: number;
   mine: boolean;
   created_by_name: string;
+  created_at: string;
 }
 
 /** An item of a space, or a file or folder by its path in Files. */
@@ -55,6 +57,8 @@ export interface Shareable {
   lists?: { app: "contacts" | "calendar"; ids: string[] };
   /** By email: this link and no other. */
   send?: { kind: LinkKind; link: AnyLink };
+  /** Change a link and nothing else: its form, which calls `done` once saved or left. */
+  edit?: (done: () => void) => ReactNode;
   /** As a contact card: a QR code or a file. */
   contact?: Contact;
 }

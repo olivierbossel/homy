@@ -2712,9 +2712,18 @@
         "tags": [
           "calendar"
         ],
-        "summary": "Stop a link to calendars (its creator, or a manager).",
+        "summary": "Stop a link to calendars, or delete one that is over (its creator, or a manager).",
         "operationId": "revoke_calendar_share",
         "parameters": [
+          {
+            "name": "forever",
+            "in": "query",
+            "description": "Delete a link that doesn't work any more, instead of stopping it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -2727,6 +2736,55 @@
         ],
         "responses": {
           "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Change a link to calendars without changing its address (its creator, or a manager).",
+        "operationId": "update_calendar_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCalendarShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShareLink"
+                }
+              }
+            }
+          },
+          "400": {
             "description": ""
           },
           "404": {
@@ -5001,9 +5059,18 @@
         "tags": [
           "contacts"
         ],
-        "summary": "Stop a link to address books (its creator, or a manager).",
+        "summary": "Stop a link to address books, or delete one that is over (its creator, or a manager).",
         "operationId": "revoke_contact_share",
         "parameters": [
+          {
+            "name": "forever",
+            "in": "query",
+            "description": "Delete a link that doesn't work any more, instead of stopping it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -5016,6 +5083,55 @@
         ],
         "responses": {
           "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Change a link to address books without changing its address (its creator, or a manager).",
+        "operationId": "update_contact_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContactShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactShareLink"
+                }
+              }
+            }
+          },
+          "400": {
             "description": ""
           },
           "404": {
@@ -8402,9 +8518,18 @@
         "tags": [
           "files"
         ],
-        "summary": "Stop a link (its creator, or a manager).",
+        "summary": "Stop a link, or delete one that is over (its creator, or a manager).",
         "operationId": "files_revoke_share",
         "parameters": [
+          {
+            "name": "forever",
+            "in": "query",
+            "description": "Delete a link that doesn't work any more, instead of stopping it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -8420,6 +8545,9 @@
             "description": ""
           },
           "404": {
+            "description": ""
+          },
+          "409": {
             "description": ""
           }
         }
@@ -18124,6 +18252,69 @@
             "description": ""
           },
           "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/spaces/shared": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "What the member shares in Homy: the items they added that others see, or that wait for a\nguardian. In every space they see, selected or not.",
+        "operationId": "shared_items_list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind, as `POST /spaces/share` names it, or `file` or `files_folder`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Only what is in this space, or waits for it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the page before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedItems"
+                }
+              }
+            }
+          },
+          "400": {
             "description": ""
           }
         }
@@ -34032,7 +34223,8 @@
           "created_at",
           "created_by",
           "created_by_name",
-          "mine"
+          "mine",
+          "editable"
         ],
         "properties": {
           "album_id": {
@@ -34072,6 +34264,10 @@
             ],
             "format": "uuid",
             "description": "The document it shows, for a link to a document."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Its creator can change what it opens, so they may let visitors do it (for an album, add\nphotos)."
           },
           "expires_at": {
             "type": [
@@ -34687,6 +34883,23 @@
           }
         }
       },
+      "SharedCount": {
+        "type": "object",
+        "description": "How many items of a kind the member shares.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
       "SharedEvent": {
         "type": "object",
         "description": "An event seen through a link.",
@@ -35013,6 +35226,94 @@
           "name": {
             "type": "string",
             "description": "The link's name, else the item's; empty while locked."
+          }
+        }
+      },
+      "SharedItem": {
+        "type": "object",
+        "description": "Something the member shares in Homy.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "space_id",
+          "created_at",
+          "can_change",
+          "is_default"
+        ],
+        "properties": {
+          "can_change": {
+            "type": "boolean",
+            "description": "The member may change who sees it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "The default calendar or address book of its space."
+          },
+          "kind": {
+            "type": "string",
+            "description": "As `POST /spaces/share` names it, or `file` and `files_folder` for the Files area."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`file` and `files_folder`: where it is in Files."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where it is."
+          },
+          "waiting_for": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Where it goes once a guardian agrees."
+          }
+        }
+      },
+      "SharedItems": {
+        "type": "object",
+        "required": [
+          "items",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedCount"
+            },
+            "description": "How many there are of each kind, whichever kind is asked for. On the first page only."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedItem"
+            },
+            "description": "The latest added first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the next page."
           }
         }
       },
@@ -37119,6 +37420,63 @@
           }
         }
       },
+      "UpdateCalendarShare": {
+        "type": "object",
+        "description": "A change to a link to calendars: what is left out stays as it is.",
+        "properties": {
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "calendar_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The calendars it shows, at least one. Those the caller doesn't see stay."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null`: until stopped."
+          },
+          "include_notes": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` or empty: the names of its calendars."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` takes the password away. Visitors give a new one again."
+          }
+        }
+      },
       "UpdateCategory": {
         "type": "object",
         "properties": {
@@ -37399,6 +37757,63 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "UpdateContactShare": {
+        "type": "object",
+        "description": "A change to a link to address books: what is left out stays as it is.",
+        "properties": {
+          "address_book_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The address books it shows, at least one. Those the caller doesn't see stay."
+          },
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null`: until stopped."
+          },
+          "include_notes": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` or empty: the names of its address books."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` takes the password away. Visitors give a new one again."
           }
         }
       },

@@ -1,10 +1,27 @@
 import { useShareBase } from "@homy/core";
-import { Check, Copy, Lock, Mail, QrCode, Share2 } from "lucide-react";
+import {
+  Ban,
+  Check,
+  Copy,
+  Lock,
+  type LucideIcon,
+  Mail,
+  Pencil,
+  QrCode,
+  Share2,
+  Trash2,
+  X,
+} from "lucide-react";
 import QRCode from "qrcode";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ItemMenuButton } from "@/components/item-menu";
+import {
+  type ItemAction,
+  type ItemActions,
+  ItemMenu,
+  ItemMenuButton,
+} from "@/components/item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -208,96 +225,192 @@ export function useCopyAddress() {
   };
 }
 
-/** A link in a list: its name and state, what it allows, and what can be done with it. */
+/** Links that don't work any more, and stay so unless they are changed. */
+export const isOver = (link: Pick<AnyLink, "status">) =>
+  ["revoked", "refused", "expired", "gone"].includes(link.status);
+
+/** Whether its settings can still change: an expired link works again with a later end. */
+const canChange = (link: AnyLink) => ["active", "pending", "expired"].includes(link.status);
+
+/**
+ * A link in a list: its name and state, what it allows, and what can be done with it. The same
+ * actions are in its "…" menu and its context menu.
+ */
 export function LinkRow({
   link,
   address,
+  icon: Icon,
   made,
   about = [],
   onEmail,
-  children,
-  end,
+  onEdit,
+  editing,
+  onStop,
+  onForget,
+  place,
+  onDecide,
 }: {
   link: AnyLink;
   address: string;
+  /** What it opens, in a list of links to all sorts of things. */
+  icon?: LucideIcon;
   /** It was just made. */
   made?: boolean;
   /** What to say of it besides what every link has: first where it leads, then its own options. */
   about?: (string | false | null | undefined)[];
   /** Send it by email, when Homy can. */
   onEmail?: () => void;
-  /** Its buttons before "Copy link". */
-  children?: ReactNode;
-  /** Its buttons after it. */
-  end?: ReactNode;
+  /** Change its settings; `editing` while that is under way in the same window. */
+  onEdit?: () => void;
+  editing?: boolean;
+  onStop?: () => void;
+  /** Delete it for good, once it is over. */
+  onForget?: () => void;
+  /** Where what it opens is, in Homy. */
+  place?: ItemAction | null | false;
+  /** Approve or refuse a child's link that waits. */
+  onDecide?: (approve: boolean) => void;
 }) {
   const { t } = useTranslation();
   const date = useDay();
   const copy = useCopyAddress();
   const [code, setCode] = useState(false);
   const active = link.status === "active";
-  const canSend = typeof navigator.share === "function";
+  const change = !!onEdit && canChange(link);
+  const forget = !!onForget && isOver(link);
+  const stop = !!onStop && link.status !== "revoked" && !forget;
+  const decide = link.status === "pending" ? onDecide : undefined;
+  const actions: ItemActions = [
+    decide && { label: t("shares.approve"), icon: Check, onSelect: () => decide(true) },
+    decide && { label: t("shares.refuse"), icon: X, onSelect: () => decide(false) },
+    active && { label: t("shares.copy"), icon: Copy, onSelect: () => void copy(address) },
+    change && { label: t("shares.change"), icon: Pencil, onSelect: onEdit },
+    active &&
+      link.mine &&
+      !!onEmail && { label: t("shares.byEmail"), icon: Mail, onSelect: onEmail },
+    active &&
+      typeof navigator.share === "function" && {
+        label: t("shares.sendWith"),
+        icon: Share2,
+        // Closing the device's own window is no failure.
+        onSelect: () => void navigator.share({ title: link.name, url: address }).catch(() => {}),
+      },
+    active && { label: t("shares.qr"), icon: QrCode, onSelect: () => setCode(true) },
+    place,
+    stop && {
+      label: t("shares.revoke"),
+      icon: Ban,
+      destructive: true,
+      separated: true,
+      onSelect: onStop,
+    },
+    forget && {
+      label: t("shares.forget"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: onForget,
+    },
+  ];
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm">
-      <span className="grid min-w-0 flex-1 basis-48 gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium">{link.name}</span>
-          <Badge variant={active ? "secondary" : "outline"}>
-            {t(`shares.status_${link.status}` as "shares.status_active")}
-          </Badge>
-          {link.has_password && (
-            <Lock
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-label={t("shares.withPassword")}
-            />
+    <>
+      <ItemMenu actions={actions}>
+        <li className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm">
+          {Icon && <Icon className="mr-1 size-5 shrink-0 text-muted-foreground" aria-hidden />}
+          <span className="grid min-w-0 flex-1 basis-48 gap-0.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium">{link.name}</span>
+              <Badge variant={active ? "secondary" : "outline"}>
+                {t(`shares.status_${link.status}` as "shares.status_active")}
+              </Badge>
+              {link.has_password && (
+                <Lock
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                  aria-label={t("shares.withPassword")}
+                />
+              )}
+              {made && (
+                <Check className="size-3.5 shrink-0 text-primary" aria-label={t("shares.new")} />
+              )}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {[
+                about[0],
+                !link.mine && t("shares.by", { name: link.created_by_name }),
+                link.expires_at
+                  ? t("shares.until", { date: date(link.expires_at) })
+                  : t("shares.noExpiry"),
+                t("shares.views", { count: link.views }),
+                !link.allow_download && t("shares.viewOnly"),
+                link.allow_edit && t("shares.canEdit"),
+                ...about.slice(1),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </span>
+          {/* On a phone, "…" is beside the name and has Stop, so that the others fit under it. */}
+          {decide && (
+            <>
+              <Button size="sm" className="max-sm:order-1" onClick={() => decide(true)}>
+                <Check />
+                {t("shares.approve")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="max-sm:order-1"
+                onClick={() => decide(false)}
+              >
+                <X />
+                {t("shares.refuse")}
+              </Button>
+            </>
           )}
-          {made && (
-            <Check className="size-3.5 shrink-0 text-primary" aria-label={t("shares.new")} />
+          {active && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-sm:order-1"
+              onClick={() => void copy(address)}
+            >
+              <Copy />
+              {t("shares.copy")}
+            </Button>
           )}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {[
-            about[0],
-            !link.mine && t("shares.by", { name: link.created_by_name }),
-            link.expires_at
-              ? t("shares.until", { date: date(link.expires_at) })
-              : t("shares.noExpiry"),
-            t("shares.views", { count: link.views }),
-            !link.allow_download && t("shares.viewOnly"),
-            link.allow_edit && t("shares.canEdit"),
-            ...about.slice(1),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </span>
-      {children}
-      {active && (
-        <Button size="sm" variant="outline" onClick={() => void copy(address)}>
-          <Copy />
-          {t("shares.copy")}
-        </Button>
-      )}
-      {end}
-      {active && (
-        <ItemMenuButton
-          label={t("shares.more", { name: link.name })}
-          className="size-(--control-sm)"
-          actions={[
-            link.mine && !!onEmail && { label: t("shares.byEmail"), icon: Mail, onSelect: onEmail },
-            canSend && {
-              label: t("shares.sendWith"),
-              icon: Share2,
-              // Closing the device's own window is no failure.
-              onSelect: () =>
-                void navigator.share({ title: link.name, url: address }).catch(() => {}),
-            },
-            { label: t("shares.qr"), icon: QrCode, onSelect: () => setCode(true) },
-          ]}
-        />
-      )}
+          {change && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="max-sm:order-1"
+              aria-pressed={editing}
+              onClick={onEdit}
+            >
+              <Pencil />
+              {t("shares.change")}
+            </Button>
+          )}
+          {stop && (
+            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={onStop}>
+              <Ban />
+              {t("shares.revoke")}
+            </Button>
+          )}
+          {forget && (
+            <Button size="sm" variant="ghost" className="max-sm:order-1" onClick={onForget}>
+              <Trash2 />
+              {t("shares.forget")}
+            </Button>
+          )}
+          <ItemMenuButton
+            label={t("shares.more", { name: link.name })}
+            className="size-(--control-sm)"
+            actions={actions}
+          />
+        </li>
+      </ItemMenu>
       {code && <CodeDialog name={link.name} address={address} onClose={() => setCode(false)} />}
-    </li>
+    </>
   );
 }
 

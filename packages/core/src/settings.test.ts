@@ -70,7 +70,6 @@ describe("settingsSections", () => {
       "messaging",
       "spaces",
       "data",
-      "links",
       "tokens",
       "photos",
     ]);

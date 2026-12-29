@@ -122,6 +122,29 @@ pub(crate) fn status(
     }
 }
 
+/// Whether a change opens a link wider: a later end, another password or none, or more allowed
+/// (`allows`: before and after, for each thing visitors get). A child then asks again.
+pub(crate) fn wider(
+    ends: (Option<DateTime<Utc>>, Option<DateTime<Utc>>),
+    password_changed: bool,
+    allows: &[(bool, bool)],
+) -> bool {
+    let longer = match ends {
+        (Some(_), None) => true,
+        (Some(was), Some(is)) => is > was,
+        (None, _) => false,
+    };
+    longer || password_changed || allows.iter().any(|(was, is)| *is && !*was)
+}
+
+/// Only a link that doesn't work any more is deleted for good: stopping comes first.
+pub(crate) fn check_over(status: &str) -> Result<()> {
+    if matches!(status, "revoked" | "refused" | "expired" | "gone") {
+        return Ok(());
+    }
+    Err(Error::Conflict("Stop this link first.".into()))
+}
+
 /// What a visitor is told whatever the reason: a link that doesn't work says nothing more.
 pub(crate) fn gone() -> Error {
     Error::NotFound("This link doesn't work any more.".into())
@@ -169,6 +192,28 @@ mod tests {
         assert!(!guess(one, false));
         assert!(guess(other, false), "each link has its own count");
         assert!((0..50).all(|_| guess(other, false) && guess(other, true)));
+    }
+
+    #[test]
+    fn wider_links_ask_again() {
+        let now = Utc::now();
+        let (soon, late) = (Some(now), Some(now + Duration::days(1)));
+        assert!(wider((soon, late), false, &[]));
+        assert!(wider((soon, None), false, &[]));
+        assert!(!wider((late, soon), false, &[]));
+        assert!(!wider((None, soon), false, &[(true, false), (true, true)]));
+        assert!(wider((None, None), true, &[]));
+        assert!(wider((None, None), false, &[(false, false), (false, true)]));
+    }
+
+    #[test]
+    fn only_links_that_are_over_are_deleted() {
+        assert!(
+            ["revoked", "refused", "expired", "gone"]
+                .iter()
+                .all(|s| check_over(s).is_ok())
+        );
+        assert!(["active", "pending"].iter().all(|s| check_over(s).is_err()));
     }
 
     #[test]

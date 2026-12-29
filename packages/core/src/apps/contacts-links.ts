@@ -8,6 +8,7 @@ import { useAppEnabled } from "./index";
 
 export type ContactShareLink = Schemas["ContactShareLink"];
 export type NewContactShare = Schemas["NewContactShare"];
+export type UpdateContactShare = Schemas["UpdateContactShare"];
 export type SharedContactsInfo = Schemas["SharedContactsInfo"];
 export type SharedContact = Schemas["SharedContact"];
 export type SharedContactInput = Schemas["SharedContactInput"];
@@ -27,7 +28,7 @@ export function useContactShares(all = false, enabled = true) {
   });
 }
 
-/** Make, stop and (guardians) approve links to address books. */
+/** Make, change, stop, delete and (guardians) approve links to address books. */
 export function useContactShareOps() {
   const api = useApi();
   const qc = useQueryClient();
@@ -39,6 +40,23 @@ export function useContactShareOps() {
       const link = unwrap(await api.POST("/api/contact-shares", { body }));
       refresh();
       return link;
+    },
+    /** Its address stays the same; what is left out of `change` stays as it is. */
+    update: async (id: string, change: UpdateContactShare) => {
+      const link = unwrap(
+        await api.PATCH("/api/contact-shares/{id}", { params: { path: { id } }, body: change }),
+      );
+      refresh();
+      return link;
+    },
+    /** Delete a link that doesn't work any more. */
+    forget: async (id: string) => {
+      unwrap(
+        await api.DELETE("/api/contact-shares/{id}", {
+          params: { path: { id }, query: { forever: true } },
+        }),
+      );
+      refresh();
     },
     revoke: async (id: string) => {
       unwrap(await api.DELETE("/api/contact-shares/{id}", { params: { path: { id } } }));

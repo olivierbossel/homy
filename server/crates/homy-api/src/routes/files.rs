@@ -755,15 +755,27 @@ async fn files_update_share(
     ))
 }
 
-/// Stop a link (its creator, or a manager).
-#[utoipa::path(delete, path = "/files/shares/{id}", tag = "files",
-    responses((status = 204), (status = 404)))]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RevokeParams {
+    /// Delete a link that doesn't work any more, instead of stopping it.
+    pub forever: Option<bool>,
+}
+
+/// Stop a link, or delete one that is over (its creator, or a manager).
+#[utoipa::path(delete, path = "/files/shares/{id}", tag = "files", params(RevokeParams),
+    responses((status = 204), (status = 404), (status = 409)))]
 async fn files_revoke_share(
     State(s): State<AppState>,
     a: Auth,
     Path(id): Path<Uuid>,
+    Query(p): Query<RevokeParams>,
 ) -> Result<StatusCode> {
-    files_share::revoke(&s.db, &a, id).await?;
+    if p.forever.unwrap_or(false) {
+        files_share::forget(&s.db, s.storage.key(), &a, id).await?;
+    } else {
+        files_share::revoke(&s.db, &a, id).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

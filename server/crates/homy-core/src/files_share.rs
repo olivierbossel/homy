@@ -127,6 +127,9 @@ pub struct ShareLink {
     pub created_by_name: String,
     /// The member made it.
     pub mine: bool,
+    /// Its creator can change what it opens, so they may let visitors do it (for an album, add
+    /// photos).
+    pub editable: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -163,13 +166,13 @@ fn is_manager(ctx: &AuthContext) -> bool {
 }
 
 /// Where a link's item is in `idx`: a file, or a folder.
-enum Target<'a> {
+pub(crate) enum Target<'a> {
     File(&'a Entry),
     Folder(&'a files_view::Folder),
 }
 
 impl Target<'_> {
-    fn path(&self) -> &[String] {
+    pub(crate) fn path(&self) -> &[String] {
         match self {
             Target::File(e) => &e.path,
             Target::Folder(f) => &f.path,
@@ -196,7 +199,8 @@ fn edited_as(e: &Entry) -> Option<files_edit::Target> {
     }
 }
 
-fn locate<'a>(idx: &'a Index, kind: &str, item: Uuid) -> Option<Target<'a>> {
+/// Where an item is in Files, for who `idx` was made for.
+pub(crate) fn locate<'a>(idx: &'a Index, kind: &str, item: Uuid) -> Option<Target<'a>> {
     match kind {
         "album" | "docfolder" | "drive" => idx.folder_by_id(item).map(Target::Folder),
         k => kind_of(k)
@@ -415,17 +419,16 @@ pub async fn update(
         let eyes = Viewer::of(&owner);
         check_editable(db, &eyes, owner.apps, &old.item_kind, old.item_id).await?;
     }
-    let longer = match (old.expires_at, expires_at) {
-        (Some(_), None) => true,
-        (Some(was), Some(is)) => is > was,
-        (None, _) => false,
-    };
-    let wider = longer
-        || (old.password_hash.is_some() && input.password.is_some())
-        || (allow_download && !old.allow_download)
-        || (allow_edit && !old.allow_edit)
-        || (allow_uploads && !old.allow_uploads)
-        || (!strip_location && old.strip_location);
+    let wider = share_links::wider(
+        (old.expires_at, expires_at),
+        old.password_hash.is_some() && input.password.is_some(),
+        &[
+            (old.allow_download, allow_download),
+            (old.allow_edit, allow_edit),
+            (old.allow_uploads, allow_uploads),
+            (!old.strip_location, !strip_location),
+        ],
+    );
     let asks = wider
         && old.status == "active"
         && spaces::needs_approval(db, ctx.household_id, ctx.user_id).await?;
@@ -558,11 +561,15 @@ async fn links(
             slot.insert(creator_index(db, r.household_id, r.created_by).await?);
             names.insert(r.created_by, member_name(db, r.created_by).await?);
         }
-        let alive = indexes
+        let theirs = indexes
             .get(&r.created_by)
             .and_then(Option::as_ref)
-            .and_then(|(_, _, idx)| locate(idx, &r.item_kind, r.item_id))
-            .is_some();
+            .and_then(|(_, _, idx)| locate(idx, &r.item_kind, r.item_id));
+        let alive = theirs.is_some();
+        let editable = theirs.is_some_and(|t| match &t {
+            Target::Folder(f) if r.item_kind == "album" => f.can_edit,
+            t => t.can_edit(),
+        });
         let here = locate(mine_idx, &r.item_kind, r.item_id);
         let token = String::from_utf8(key.open(&r.token_sealed)?).map_err(Error::internal)?;
         let item_name = here
@@ -593,6 +600,7 @@ async fn links(
             created_by: r.created_by,
             created_by_name: names.get(&r.created_by).cloned().unwrap_or_default(),
             mine: r.created_by == ctx.user_id,
+            editable,
         });
     }
     Ok(out)
@@ -617,6 +625,23 @@ pub async fn revoke(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
     if done.rows_affected() == 0 {
         return Err(Error::not_found("link"));
     }
+    Ok(())
+}
+
+/// Delete a link that doesn't work any more (its creator, or a manager). Photos its visitors sent
+/// still wait in their album.
+pub async fn forget(db: &PgPool, key: &ServerKey, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    let links = list(db, key, ctx, None, LinksOf::default(), true).await?;
+    let link = links
+        .iter()
+        .find(|l| l.id == id)
+        .ok_or_else(|| Error::not_found("link"))?;
+    share_links::check_over(&link.status)?;
+    sqlx::query("DELETE FROM file_shares WHERE id = $1 AND household_id = $2")
+        .bind(id)
+        .bind(ctx.household_id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 

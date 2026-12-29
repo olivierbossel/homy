@@ -447,3 +447,35 @@ async fn a_link_has_a_name_visitors_see(db: PgPool) {
     let (_, info) = visit(&app, &format!("/api/s/{token}")).await;
     assert_eq!(info["name"], "Shown");
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_link_that_is_over_can_be_deleted(db: PgPool) {
+    let app = test_app(db.clone());
+    let mom = owner(&app).await;
+    let ana = member(&app, &mom, "ana@example.com").await;
+    put(&app, &ana, "shared/Files", "note.txt", b"note", "ask").await;
+    let forget = |who: &str, id: &Value| {
+        let uri = format!("/api/files/shares/{}?forever=true", id.as_str().unwrap());
+        let (app, who) = (app.clone(), who.to_string());
+        async move { send(&app, "DELETE", &uri, Some(&who), None).await.status }
+    };
+    let file = json!({"path": "shared/Files/note.txt"});
+    let (_, moms) = share(&app, &mom, file.clone()).await;
+    let (_, old) = share(&app, &ana, file.clone()).await;
+    let (_, late) = share(&app, &ana, file).await;
+    assert_eq!(forget(&ana, &old["id"]).await, 409, "it still works");
+    let uri = format!("/api/files/shares/{}", old["id"].as_str().unwrap());
+    send(&app, "DELETE", &uri, Some(&ana), None).await;
+    assert_eq!(forget(&ana, &old["id"]).await, 204);
+    assert_eq!(forget(&ana, &old["id"]).await, 404);
+    assert_eq!(forget(&ana, &moms["id"]).await, 404, "not hers");
+    // Expired: over too, and a manager may delete it.
+    sqlx::query("UPDATE file_shares SET expires_at = now() - interval '1 day' WHERE id = $1::uuid")
+        .bind(late["id"].as_str().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(forget(&mom, &late["id"]).await, 204);
+    let r = send(&app, "GET", "/api/files/shares", Some(&ana), None).await;
+    assert_eq!(r.json, json!([]));
+}

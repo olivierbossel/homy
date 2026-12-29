@@ -1,17 +1,29 @@
 import { contactShareUrl, useAddressBooks, useContactShareOps, useContactShares } from "@homy/core";
+import { useNavigate } from "@tanstack/react-router";
+import { Contact } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EmailPanel } from "@/components/share/email";
-import { LinksSection, type ListKind, ListPeople, ListsPanel } from "@/components/share/lists";
+import {
+  EditListLink,
+  type ListKind,
+  type ListLink,
+  ListPeople,
+  ListsPanel,
+  useListLinks,
+} from "@/components/share/lists";
 import { useShareBook } from "@/components/share/ways";
 
 function useKind(): ListKind {
-  const { revoke, decide } = useContactShareOps();
+  const { update, revoke, forget, decide } = useContactShareOps();
   return {
     id: "contacts",
     words: "contacts.links",
     testId: "contact-links",
     urlOf: contactShareUrl,
+    idsOf: (l) => ("address_book_ids" in l ? (l.address_book_ids as string[]) : []),
+    update: (id, address_book_ids, options) => update(id, { address_book_ids, ...options }),
     revoke,
+    forget,
     decide,
   };
 }
@@ -81,9 +93,31 @@ export function ShareBooksEmail({
   );
 }
 
-/** In Settings → Shared links: the links to address books, when there are any. */
-export function ContactLinksSettings({ everyone }: { everyone: boolean }) {
+function EditBookLink({ link, onDone }: { link: ListLink; onDone: () => void }) {
+  return (
+    <EditListLink
+      kind={useKind()}
+      items={useAddressBooks().data ?? []}
+      extra={(b) => <span className="text-xs text-muted-foreground tabular-nums">{b.count}</span>}
+      link={link}
+      onDone={onDone}
+    />
+  );
+}
+
+/** The member's links to address books, on the page of everything they share. */
+export function useBookLinks(everyone: boolean) {
   const { t } = useTranslation();
-  const links = useContactShares(everyone).data ?? [];
-  return <LinksSection kind={useKind()} title={t("contacts.books.title")} links={links} />;
+  const navigate = useNavigate();
+  return useListLinks(
+    useKind(),
+    "address_book",
+    useContactShares(everyone),
+    (link, done) => <EditBookLink link={link} onDone={done} />,
+    {
+      label: t("shares.showInContacts"),
+      icon: Contact,
+      onSelect: () => void navigate({ to: "/contacts" }),
+    },
+  );
 }

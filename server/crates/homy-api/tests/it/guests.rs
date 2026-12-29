@@ -27,7 +27,7 @@ pub(crate) async fn join(
     )
 }
 
-async fn upload(app: &Router, token: &str, name: &str, space: &str) -> (u16, Value) {
+pub(crate) async fn upload(app: &Router, token: &str, name: &str, space: &str) -> (u16, Value) {
     let b = "homyboundary";
     let body = format!(
         "--{b}\r\nContent-Disposition: form-data; name=\"space\"\r\n\r\n{space}\r\n\

@@ -12,6 +12,7 @@ const PAGES = [
   { path: "/chores", title: "Chores", main: "New chore" },
   { path: "/inbox", title: "Inbox", main: "Upload" },
   { path: "/files?path=shared/Files", title: "Files", main: "Add" },
+  { path: "/shared", title: "Shared" },
   { path: "/money", title: "Money" },
   { path: "/money/accounts", title: "Money", main: "Add account" },
   { path: "/money/budget", title: "Money" },

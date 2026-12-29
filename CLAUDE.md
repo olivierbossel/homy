@@ -174,8 +174,10 @@ The rules at the end of this file ("Working with others in this repository") hol
   - What visitors may change is off by default, never beyond the creator's own rights, and can be
     undone (a version, the Trash) where the app has them.
   - App: `LinkFields`, `LinkOption` and `LinkRow` (`components/share/fields.tsx`) for the member,
-    `LinkGate` for the visitor's page, and every link listed in Settings → Links. A new kind of link
-    joins `LinkKind` in `share_mail.rs`, so that it can be emailed.
+    `LinkGate` for the visitor's page, and every link listed on the Shared page. A new kind of link
+    joins `LinkKind` in `share_mail.rs`, so that it can be emailed, and `useSharedLinks`
+    (`components/share/sources.tsx`). A new kind of item joins `SHAREABLE` (`spaces.rs`) and `KINDS`
+    (`components/share/kinds.tsx`), which put it on the Shared page.
   - Test a visitor without an account: password, end, stop, nothing outside the item, and changes
     refused when the link doesn't allow them.
 - Drawers float (DESIGN.md → The Floating Drawer Rule): always `SheetContent` with a `side` and a `size`,

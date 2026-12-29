@@ -15,7 +15,6 @@ import {
   HardDrive,
   Home,
   KeyRound,
-  Link,
   Link2,
   type LucideIcon,
   MessageCircle,
@@ -38,7 +37,6 @@ import { ConnectionsSettings } from "./settings-connections";
 import { DataSettings } from "./settings-data";
 import { DeviceSettings } from "./settings-devices";
 import { HouseholdGeneral, MembersSettings } from "./settings-household";
-import { LinksSettings } from "./settings-links";
 import { LogsSettings } from "./settings-logs";
 import { SpacesSettings } from "./settings-spaces";
 import { StorageSettings } from "./settings-storage";
@@ -63,7 +61,6 @@ export const YOU: Record<string, CoreSection> = {
   messaging: { label: "settings.messaging", icon: MessageCircle, Component: MessagingSettings },
   spaces: { label: "settings.spaces", icon: UsersRound, Component: SpacesSettings },
   data: { label: "settings.data", icon: ArchiveRestore, Component: DataSettings },
-  links: { label: "settings.links", icon: Link, Component: LinksSettings },
   devices: { label: "settings.devices", icon: Smartphone, Component: DeviceSettings },
   tokens: { label: "settings.tokens", icon: KeyRound, Component: TokenSettings },
 };

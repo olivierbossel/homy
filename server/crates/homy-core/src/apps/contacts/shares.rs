@@ -56,6 +56,28 @@ pub struct NewContactShare {
     pub allow_edit: Option<bool>,
 }
 
+/// A change to a link to address books: what is left out stays as it is.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct UpdateContactShare {
+    /// The address books it shows, at least one. Those the caller doesn't see stay.
+    pub address_book_ids: Option<Vec<Uuid>>,
+    /// `null` or empty: the names of its address books.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub name: Option<Option<String>>,
+    /// `null`: until stopped.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<DateTime<Utc>>)]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    /// `null` takes the password away. Visitors give a new one again.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub password: Option<Option<String>>,
+    pub allow_download: Option<bool>,
+    pub include_notes: Option<bool>,
+    pub allow_edit: Option<bool>,
+}
+
 /// A link to address books, as its creator and the household's managers see it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ContactShareLink {
@@ -243,6 +265,140 @@ pub async fn create(
     link(key, ctx, public_url, row, true, &shared)
 }
 
+/// Change a link (its creator, or a manager); its address stays the same. It works through its
+/// creator's eyes, whoever changes it. A child who opens an approved link wider asks again.
+pub async fn update(
+    db: &PgPool,
+    key: &ServerKey,
+    ctx: &AuthContext,
+    public_url: Option<&str>,
+    id: Uuid,
+    input: UpdateContactShare,
+) -> Result<ContactShareLink> {
+    let old: Row = sqlx::query_as(&format!(
+        "{SELECT} WHERE s.id = $1 AND s.household_id = $2 AND ($3 OR s.created_by = $4)
+           AND s.revoked_at IS NULL"
+    ))
+    .bind(id)
+    .bind(ctx.household_id)
+    .bind(is_manager(ctx))
+    .bind(ctx.user_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("link"))?;
+    let me = Viewer::of(ctx);
+    let eyes = creator(db, ctx.household_id, old.created_by)
+        .await?
+        .ok_or_else(|| Error::not_found("link"))?;
+    let mut ids = old.book_ids.clone();
+    if let Some(mut picked) = input.address_book_ids {
+        picked.sort();
+        picked.dedup();
+        if picked.is_empty() {
+            return Err(Error::validation("Pick at least one address book."));
+        }
+        let seen: Vec<Uuid> = visible(db, &me, &ids).await?.iter().map(|b| b.id).collect();
+        let added: Vec<Uuid> = picked
+            .iter()
+            .copied()
+            .filter(|i| !ids.contains(i))
+            .collect();
+        if visible(db, &me, &added).await?.len() != added.len()
+            || visible(db, &eyes, &added).await?.len() != added.len()
+        {
+            return Err(Error::not_found("address book"));
+        }
+        ids.retain(|i| picked.contains(i) || !seen.contains(i));
+        ids.extend(added);
+    }
+    let more = ids.iter().any(|i| !old.book_ids.contains(i));
+    let shared = visible(db, &eyes, &ids).await?;
+    let title_now = match &input.name {
+        Some(n) => share_links::name(n.as_deref())?,
+        None => old.title.clone(),
+    };
+    let expires_at = match input.expires_at {
+        Some(at) => {
+            share_links::check_expiry(at)?;
+            at
+        }
+        None => old.expires_at,
+    };
+    let password = match &input.password {
+        Some(p) => share_links::password_hash(p.as_deref())?,
+        None => old.password_hash.clone(),
+    };
+    let allow_download = input.allow_download.unwrap_or(old.allow_download);
+    let include_notes = input.include_notes.unwrap_or(old.include_notes);
+    let mut allow_edit = input.allow_edit.unwrap_or(old.allow_edit);
+    if allow_edit && !shared.iter().any(|b| b.editable(&eyes)) {
+        if !old.allow_edit {
+            return Err(Error::validation(
+                "You can't change the contacts of these address books, so a link can't either.",
+            ));
+        }
+        allow_edit = false;
+    }
+    let wider = share_links::wider(
+        (old.expires_at, expires_at),
+        old.password_hash.is_some() && input.password.is_some(),
+        &[
+            (old.allow_download, allow_download),
+            (old.include_notes, include_notes),
+            (old.allow_edit, allow_edit),
+            (false, more),
+        ],
+    );
+    let asks = wider
+        && old.status == "active"
+        && spaces::needs_approval(db, ctx.household_id, ctx.user_id).await?;
+    let names = if ids == old.book_ids {
+        old.name.clone()
+    } else {
+        title(&shared)
+    };
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "UPDATE contact_shares SET name = $2, title = $3, expires_at = $4, password_hash = $5,
+                allow_download = $6, include_notes = $7, allow_edit = $8,
+                status = CASE WHEN $9 THEN 'pending' ELSE status END
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(names)
+    .bind(title_now)
+    .bind(expires_at)
+    .bind(password)
+    .bind(allow_download)
+    .bind(include_notes)
+    .bind(allow_edit)
+    .bind(asks)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM contact_share_books WHERE share_id = $1 AND address_book_id <> ALL($2)",
+    )
+    .bind(id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO contact_share_books (share_id, address_book_id)
+         SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let row: Row = sqlx::query_as(&format!("{SELECT} WHERE s.id = $1"))
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    let here = visible(db, &me, &ids).await?;
+    link(key, ctx, public_url, row, !shared.is_empty(), &here)
+}
+
 /// A row as a member sees it. `alive`: its creator still sees one of its books; `here`: those of
 /// them the requesting member sees.
 fn link(
@@ -335,6 +491,22 @@ pub async fn revoke(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
     if done.rows_affected() == 0 {
         return Err(Error::not_found("link"));
     }
+    Ok(())
+}
+
+/// Delete a link that doesn't work any more (its creator, or a manager).
+pub async fn forget(db: &PgPool, key: &ServerKey, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    let links = list(db, key, ctx, None, true).await?;
+    let link = links
+        .iter()
+        .find(|l| l.id == id)
+        .ok_or_else(|| Error::not_found("link"))?;
+    share_links::check_over(&link.status)?;
+    sqlx::query("DELETE FROM contact_shares WHERE id = $1 AND household_id = $2")
+        .bind(id)
+        .bind(ctx.household_id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 

@@ -4,15 +4,16 @@
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use homy_core::{
     Result,
+    shared_items::{self, SharedItems},
     spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceChanges, SpaceInfo, SpaceView},
 };
 use serde::Deserialize;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -24,6 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update_space, delete_space))
         .routes(routes!(set_space_member, remove_space_member))
         .routes(routes!(share_item))
+        .routes(routes!(shared_items_list))
         .routes(routes!(former_spaces))
         .routes(routes!(adopt_former_space))
         .routes(routes!(purge_former_space))
@@ -209,6 +211,40 @@ async fn share_item(
     )
     .await?;
     Ok(Json(Shared { space_id }))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SharedItemsParams {
+    /// Only this kind, as `POST /spaces/share` names it, or `file` or `files_folder`.
+    kind: Option<String>,
+    /// Only what is in this space, or waits for it.
+    space: Option<Uuid>,
+    /// Part of the name.
+    q: Option<String>,
+    /// `next_cursor` of the page before.
+    cursor: Option<String>,
+}
+
+/// What the member shares in Homy: the items they added that others see, or that wait for a
+/// guardian. In every space they see, selected or not.
+#[utoipa::path(get, path = "/spaces/shared", tag = "spaces", params(SharedItemsParams),
+    responses((status = 200, body = SharedItems), (status = 400)))]
+async fn shared_items_list(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(p): Query<SharedItemsParams>,
+) -> Result<Json<SharedItems>> {
+    let asked = shared_items::Asked {
+        kind: p.kind.as_deref(),
+        space: p.space,
+        q: p.q.as_deref(),
+        cursor: p.cursor.as_deref(),
+    };
+    let manager = a.role >= homy_core::households::Role::Admin;
+    Ok(Json(
+        shared_items::list(&s.db, &a.viewer(), a.apps, manager, asked).await?,
+    ))
 }
 
 /// Owner only: the spaces of members who left.

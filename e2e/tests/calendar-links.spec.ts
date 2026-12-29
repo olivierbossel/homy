@@ -96,12 +96,12 @@ test("share two calendars by one link, open it without an account, then stop it"
   expect(file).not.toContain("costume");
   expect(file).not.toContain("Dentist");
 
-  // In Settings: its view counted, then stopped.
-  await page.goto("/settings/links");
-  const line = page.getByTestId("calendar-links").getByRole("listitem").first();
+  // On the Shared page: its view counted, then stopped.
+  await page.goto("/shared");
+  const line = page.getByTestId("shared-links").getByRole("listitem").first();
   await expect(line.getByText("1 view")).toBeVisible();
   await line.getByRole("button", { name: "Stop" }).click();
-  await expect(line.getByText("Stopped")).toBeVisible();
+  await expect(line).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 });
@@ -196,9 +196,9 @@ test("a child's link to calendars waits until a guardian approves it", async ({ 
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings/links");
+  await page.goto("/shared");
   await page.getByLabel("Everyone's links").click();
-  const line = page.getByTestId("calendar-links").getByRole("listitem").first();
+  const line = page.getByTestId("shared-links").getByRole("listitem").first();
   await line.getByRole("button", { name: "Approve" }).click();
   await expect(line.getByText("Active")).toBeVisible();
   await visitor.reload();

@@ -57,13 +57,13 @@ test("share a folder with a password, open it without an account, then stop it",
   await items.getByText("menu.txt").click();
   await expect(visitor.getByText("soup, cake")).toBeVisible();
 
-  // The link in Settings: its view counted, then stopped.
-  await page.goto("/settings/links");
-  const row = page.getByTestId("settings-links").getByRole("listitem").first();
+  // The link on the Shared page: its view counted, then stopped.
+  await page.goto("/shared");
+  const row = page.getByTestId("shared-links").getByRole("listitem").first();
   await expect(row.getByText("Wedding", { exact: true })).toBeVisible();
   await expect(row.getByText("1 view")).toBeVisible();
   await row.getByRole("button", { name: "Stop" }).click();
-  await expect(row.getByText("Stopped")).toBeVisible();
+  await expect(row).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 });
@@ -96,8 +96,8 @@ test("name the links to a folder, to tell them apart", async ({ browser }) => {
   await expect(rows.filter({ hasText: "Builder" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Neighbours" })).toHaveCount(0);
 
-  await page.goto("/settings/links");
-  const row = page.getByTestId("settings-links").getByRole("listitem");
+  await page.goto("/shared");
+  const row = page.getByTestId("shared-links").getByRole("listitem");
   await expect(row.filter({ hasText: "Builder" })).toContainText("Plans");
 
   // Visitors see the name the link was given.
@@ -131,9 +131,9 @@ test("a child's link waits until a guardian approves it", async ({ browser }) =>
   await expect(visitor.getByText("This link doesn't work")).toBeVisible();
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings/links");
+  await page.goto("/shared");
   await page.getByLabel("Everyone's links").click();
-  const row = page.getByTestId("settings-links").getByRole("listitem").first();
+  const row = page.getByTestId("shared-links").getByRole("listitem").first();
   await expect(row.getByText("by Leo")).toBeVisible();
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(row.getByText("Active")).toBeVisible();

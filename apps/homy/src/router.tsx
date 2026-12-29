@@ -40,6 +40,8 @@ import { PreferencesSync } from "@/routes/settings-account";
 import { SetupAppsPage } from "@/routes/setup-apps";
 import { SetupPhonePage } from "@/routes/setup-phone";
 import { SharePage } from "@/routes/share-page";
+import { SharedPage } from "@/routes/shared";
+import { sharedSearch } from "@/routes/shared/parts";
 import { TodayPage } from "@/routes/today";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
@@ -167,6 +169,14 @@ const routeTree = root.addChildren([
         path: "/",
         component: () => <SettingsIndex group="you" />,
       }),
+      // The links moved to the page of everything the member shares.
+      createRoute({
+        getParentRoute: () => settings,
+        path: "links",
+        beforeLoad: () => {
+          throw redirect({ to: "/shared", replace: true });
+        },
+      }),
       createRoute({
         getParentRoute: () => settings,
         path: "$section",
@@ -193,6 +203,12 @@ const routeTree = root.addChildren([
     }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
     createRoute({ getParentRoute: () => app, path: "/jobs", component: JobsRoute }),
+    createRoute({
+      getParentRoute: () => app,
+      path: "/shared",
+      component: SharedPage,
+      validateSearch: sharedSearch,
+    }),
     // Where the page was before it was everyone's.
     createRoute({
       getParentRoute: () => app,

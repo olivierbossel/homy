@@ -376,7 +376,7 @@ approval SHALL work only once a guardian approves it.
 
 #### Scenario: A child's link
 - **WHEN** a child makes a link
-- **THEN** it doesn't work until a guardian approves it in Shared links
+- **THEN** it doesn't work until a guardian approves it on the Shared page
 
 ### Requirement: Files over WebDAV
 The system SHALL serve Files over WebDAV at `/dav/files/`, with the same paths, access and operations as
@@ -623,7 +623,7 @@ its password. Names given while they were private SHALL stay unseen by visitors.
 
 #### Scenario: Tell two links apart
 - **WHEN** a member makes two links to an album, "Grandparents" and "Friends"
-- **THEN** the share window and Settings → Links list them under these names
+- **THEN** the share window and the Shared page list them under these names
 
 #### Scenario: A visitor opens a named link
 - **WHEN** a visitor opens the link "Plans for the builder" to a folder
@@ -663,3 +663,15 @@ picked, and SHALL keep both when the name is taken there.
 #### Scenario: A file for one person
 - **WHEN** a member shares a file of their own Files with Marc
 - **THEN** it is in the Files of the space they share with him
+
+### Requirement: Delete a link that is over
+The member who made a link to files, documents or an album, or a household manager, SHALL be able to delete it for good once it
+no longer works. A link that still works SHALL be stopped first.
+
+#### Scenario: Still working
+- **WHEN** a member asks to delete a link that works
+- **THEN** the system refuses, and the link still works
+
+#### Scenario: Stopped
+- **WHEN** a member deletes a link they stopped
+- **THEN** no list of links shows it any more

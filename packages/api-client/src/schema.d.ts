@@ -922,11 +922,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stop a link to calendars (its creator, or a manager). */
+        /** Stop a link to calendars, or delete one that is over (its creator, or a manager). */
         delete: operations["revoke_calendar_share"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change a link to calendars without changing its address (its creator, or a manager). */
+        patch: operations["update_calendar_share"];
         trace?: never;
     };
     "/api/calendar-shares/{id}/decision": {
@@ -1777,11 +1778,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stop a link to address books (its creator, or a manager). */
+        /** Stop a link to address books, or delete one that is over (its creator, or a manager). */
         delete: operations["revoke_contact_share"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change a link to address books without changing its address (its creator, or a manager). */
+        patch: operations["update_contact_share"];
         trace?: never;
     };
     "/api/contact-shares/{id}/decision": {
@@ -2895,7 +2897,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stop a link (its creator, or a manager). */
+        /** Stop a link, or delete one that is over (its creator, or a manager). */
         delete: operations["files_revoke_share"];
         options?: never;
         head?: never;
@@ -6224,6 +6226,26 @@ export interface paths {
         put?: never;
         /** Move an item to another space. */
         post: operations["share_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spaces/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the member shares in Homy: the items they added that others see, or that wait for a
+         *     guardian. In every space they see, selected or not.
+         */
+        get: operations["shared_items_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12216,6 +12238,11 @@ export interface components {
              * @description The document it shows, for a link to a document.
              */
             document_id?: string | null;
+            /**
+             * @description Its creator can change what it opens, so they may let visitors do it (for an album, add
+             *     photos).
+             */
+            editable: boolean;
             /** Format: date-time */
             expires_at?: string | null;
             folder: boolean;
@@ -12404,6 +12431,12 @@ export interface components {
             /** @description What the link is called: its own name, else those of its books (empty while locked). */
             name: string;
         };
+        /** @description How many items of a kind the member shares. */
+        SharedCount: {
+            /** Format: int64 */
+            count: number;
+            kind: string;
+        };
         /** @description An event seen through a link. */
         SharedEvent: {
             all_day: boolean;
@@ -12520,6 +12553,40 @@ export interface components {
             locked: boolean;
             /** @description The link's name, else the item's; empty while locked. */
             name: string;
+        };
+        /** @description Something the member shares in Homy. */
+        SharedItem: {
+            /** @description The member may change who sees it. */
+            can_change: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The default calendar or address book of its space. */
+            is_default: boolean;
+            /** @description As `POST /spaces/share` names it, or `file` and `files_folder` for the Files area. */
+            kind: string;
+            name: string;
+            /** @description `file` and `files_folder`: where it is in Files. */
+            path?: string | null;
+            /**
+             * Format: uuid
+             * @description Where it is.
+             */
+            space_id: string;
+            /**
+             * Format: uuid
+             * @description Where it goes once a guardian agrees.
+             */
+            waiting_for?: string | null;
+        };
+        SharedItems: {
+            /** @description How many there are of each kind, whichever kind is asked for. On the first page only. */
+            counts: components["schemas"]["SharedCount"][];
+            /** @description The latest added first. */
+            items: components["schemas"]["SharedItem"][];
+            /** @description For the next page. */
+            next_cursor?: string | null;
         };
         /** @description A photo as visitors see it: never who is in it, where it was taken or whose it is. */
         SharedPhoto: {
@@ -13261,6 +13328,23 @@ export interface components {
             position?: number | null;
             space?: null | components["schemas"]["Space"];
         };
+        /** @description A change to a link to calendars: what is left out stays as it is. */
+        UpdateCalendarShare: {
+            allow_download?: boolean | null;
+            allow_edit?: boolean | null;
+            /** @description The calendars it shows, at least one. Those the caller doesn't see stay. */
+            calendar_ids?: string[] | null;
+            /**
+             * Format: date-time
+             * @description `null`: until stopped.
+             */
+            expires_at?: string | null;
+            include_notes?: boolean | null;
+            /** @description `null` or empty: the names of its calendars. */
+            name?: string | null;
+            /** @description `null` takes the password away. Visitors give a new one again. */
+            password?: string | null;
+        };
         UpdateCategory: {
             color?: string | null;
             kind?: string | null;
@@ -13313,6 +13397,23 @@ export interface components {
             urls?: components["schemas"]["Labeled"][] | null;
             /** Format: uuid */
             user_id?: string | null;
+        };
+        /** @description A change to a link to address books: what is left out stays as it is. */
+        UpdateContactShare: {
+            /** @description The address books it shows, at least one. Those the caller doesn't see stay. */
+            address_book_ids?: string[] | null;
+            allow_download?: boolean | null;
+            allow_edit?: boolean | null;
+            /**
+             * Format: date-time
+             * @description `null`: until stopped.
+             */
+            expires_at?: string | null;
+            include_notes?: boolean | null;
+            /** @description `null` or empty: the names of its address books. */
+            name?: string | null;
+            /** @description `null` takes the password away. Visitors give a new one again. */
+            password?: string | null;
         };
         UpdateDevice: {
             app_version?: string | null;
@@ -15670,7 +15771,10 @@ export interface operations {
     };
     revoke_calendar_share: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Delete a link that doesn't work any more, instead of stopping it. */
+                forever?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -15680,6 +15784,49 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_calendar_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCalendarShare"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarShareLink"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17505,7 +17652,10 @@ export interface operations {
     };
     revoke_contact_share: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Delete a link that doesn't work any more, instead of stopping it. */
+                forever?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -17515,6 +17665,49 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_contact_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactShare"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactShareLink"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19896,7 +20089,10 @@ export interface operations {
     };
     files_revoke_share: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Delete a link that doesn't work any more, instead of stopping it. */
+                forever?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -19912,6 +20108,12 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26778,6 +26980,40 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    shared_items_list: {
+        parameters: {
+            query?: {
+                /** @description Only this kind, as `POST /spaces/share` names it, or `file` or `files_folder`. */
+                kind?: string;
+                /** @description Only what is in this space, or waits for it. */
+                space?: string;
+                /** @description Part of the name. */
+                q?: string;
+                /** @description `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedItems"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -73,6 +73,7 @@ mod photos;
 mod portability;
 mod problem_reports;
 mod remote;
+mod shared_items;
 mod shared_spaces;
 mod shopping;
 mod signatures;

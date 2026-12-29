@@ -1084,24 +1084,107 @@ pub async fn archive_member(
 
 // ---------- Sharing an item ----------
 
-/// What can be shared, as the API names it: (kind, table, app).
-const SHAREABLE: &[(&str, &str, Option<crate::apps::AppId>)] = {
+/// A kind of item that can be shared. `x` is its row in the SQL parts.
+pub(crate) struct Shareable {
+    /// As the API names it.
+    pub kind: &'static str,
+    pub table: &'static str,
+    /// The app that must be on.
+    pub app: Option<crate::apps::AppId>,
+    /// SQL: its name.
+    pub title: &'static str,
+    /// SQL: whether the member's list of shared items shows it (not when it goes with another one).
+    pub listed: Option<&'static str>,
+    /// SQL: whether it can't move, whoever asks.
+    pub locked: Option<&'static str>,
+    /// It may wait for a guardian (`requested_space_id`).
+    pub waits: bool,
+    /// Each space has a default one (`is_default`).
+    pub has_default: bool,
+}
+
+impl Shareable {
+    pub const fn new(
+        kind: &'static str,
+        table: &'static str,
+        app: Option<crate::apps::AppId>,
+    ) -> Self {
+        Shareable {
+            kind,
+            table,
+            app,
+            title: "x.name",
+            listed: None,
+            locked: None,
+            waits: false,
+            has_default: false,
+        }
+    }
+}
+
+/// What can be shared. A new kind is here, and the list of shared items has it by itself.
+pub(crate) const SHAREABLE: &[Shareable] = {
     use crate::apps::AppId;
+    const FILENAME: &str = "(SELECT f.filename FROM files f WHERE f.id = x.file_id)";
     &[
-        ("document", "documents", Some(AppId::Documents)),
-        ("folder", "folders", Some(AppId::Documents)),
-        ("photo", "photos", Some(AppId::Photos)),
-        ("album", "albums", Some(AppId::Photos)),
-        ("shopping_list", "shopping_lists", Some(AppId::Shopping)),
-        ("calendar", "calendars", Some(AppId::Calendar)),
-        ("event", "events", Some(AppId::Calendar)),
-        ("address_book", "address_books", Some(AppId::Contacts)),
-        ("contact", "contacts", Some(AppId::Contacts)),
-        ("account", "accounts", Some(AppId::Money)),
-        ("goal", "money_goals", Some(AppId::Money)),
-        ("invoice", "invoices", Some(AppId::Money)),
-        ("subscription", "subscriptions", Some(AppId::Money)),
-        ("inbox_item", "inbox_items", None),
+        Shareable {
+            title: "x.title",
+            waits: true,
+            ..Shareable::new("document", "documents", Some(AppId::Documents))
+        },
+        Shareable::new("folder", "folders", Some(AppId::Documents)),
+        Shareable {
+            title: FILENAME,
+            waits: true,
+            ..Shareable::new("photo", "photos", Some(AppId::Photos))
+        },
+        Shareable::new("album", "albums", Some(AppId::Photos)),
+        Shareable::new("shopping_list", "shopping_lists", Some(AppId::Shopping)),
+        Shareable {
+            has_default: true,
+            ..Shareable::new("calendar", "calendars", Some(AppId::Calendar))
+        },
+        Shareable {
+            title: "x.title",
+            // A changed occurrence goes with its series, and an event with the member's calendar.
+            listed: Some(
+                "x.parent_id IS NULL AND NOT EXISTS (SELECT 1 FROM calendars c
+                   WHERE c.id = x.calendar_id AND c.created_by = x.created_by)",
+            ),
+            locked: Some(
+                "EXISTS (SELECT 1 FROM calendars c
+                   WHERE c.id = x.calendar_id AND (c.read_only OR c.source = 'ics'))",
+            ),
+            ..Shareable::new("event", "events", Some(AppId::Calendar))
+        },
+        Shareable {
+            has_default: true,
+            ..Shareable::new("address_book", "address_books", Some(AppId::Contacts))
+        },
+        Shareable {
+            listed: Some(
+                "NOT EXISTS (SELECT 1 FROM address_books b
+                   WHERE b.id = x.address_book_id AND b.created_by = x.created_by)",
+            ),
+            locked: Some(
+                "EXISTS (SELECT 1 FROM address_books b
+                   WHERE b.id = x.address_book_id AND b.read_only)",
+            ),
+            ..Shareable::new("contact", "contacts", Some(AppId::Contacts))
+        },
+        Shareable::new("account", "accounts", Some(AppId::Money)),
+        Shareable::new("goal", "money_goals", Some(AppId::Money)),
+        Shareable {
+            title: "x.payee",
+            ..Shareable::new("invoice", "invoices", Some(AppId::Money))
+        },
+        Shareable::new("subscription", "subscriptions", Some(AppId::Money)),
+        Shareable {
+            title: FILENAME,
+            // Once filed, what it became is the item.
+            listed: Some("x.status IN ('processing', 'review', 'failed')"),
+            ..Shareable::new("inbox_item", "inbox_items", None)
+        },
     ]
 };
 
@@ -1132,7 +1215,7 @@ pub async fn share(
     id: Uuid,
     space: Space,
 ) -> Result<Uuid> {
-    let Some((_, table, app)) = SHAREABLE.iter().find(|(k, _, _)| *k == kind) else {
+    let Some(Shareable { table, app, .. }) = SHAREABLE.iter().find(|s| s.kind == kind) else {
         return Err(Error::validation(format!("{kind} can't be shared")));
     };
     if let Some(app) = app {

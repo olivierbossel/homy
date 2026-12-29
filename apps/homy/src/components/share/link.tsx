@@ -6,7 +6,7 @@ import {
   useFilesShareOps,
   useFilesShares,
 } from "@homy/core";
-import { Check, Link2, Pencil, Trash2 } from "lucide-react";
+import { Check, Link2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -110,25 +110,9 @@ export function LinkPanel({
                   l.strip_location && t("shares.withoutLocation"),
                 ]}
                 onEmail={onEmail && (() => onEmail(l.id))}
-                end={
-                  <>
-                    {["active", "pending", "expired"].includes(l.status) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-pressed={editing?.id === l.id}
-                        onClick={() => setEditing(editing?.id === l.id ? null : l)}
-                      >
-                        <Pencil />
-                        {t("shares.change")}
-                      </Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={() => void stop(l)}>
-                      <Trash2 />
-                      {t("shares.revoke")}
-                    </Button>
-                  </>
-                }
+                editing={editing?.id === l.id}
+                onEdit={() => setEditing(editing?.id === l.id ? null : l)}
+                onStop={() => void stop(l)}
               />
             ))}
           </ul>
@@ -141,6 +125,33 @@ export function LinkPanel({
         </section>
       )}
     </>
+  );
+}
+
+/** What a link opens, as its form needs it: where it is may be out of the member's sight. */
+const itemOf = (l: FilesShareLink): LinkedItem => {
+  const item = { name: l.item_name, editable: l.editable };
+  if (l.album_id) return { ...item, albumId: l.album_id };
+  if (l.document_id) return { ...item, documentId: l.document_id };
+  if (l.folder_id) return { ...item, folderId: l.folder_id };
+  return { ...item, path: l.path ?? "", folder: l.folder };
+};
+
+/** Change one link, by itself. */
+export function EditFileLink({ link, onDone }: { link: FilesShareLink; onDone: () => void }) {
+  const { t } = useTranslation();
+  const { update } = useFilesShareOps();
+  return (
+    <LinkForm
+      item={itemOf(link)}
+      link={link}
+      onCancel={onDone}
+      onSave={async (settings) => {
+        const now = await update(link.id, settings);
+        toast.success(t(now.status === "pending" ? "shares.pendingHint" : "shares.changed"));
+        onDone();
+      }}
+    />
   );
 }
 

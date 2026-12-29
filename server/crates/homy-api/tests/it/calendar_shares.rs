@@ -351,3 +351,100 @@ async fn passwords_people_and_apps(db: PgPool) {
     ok(&app, "POST", &uri, &mom, Some(yes)).await;
     assert_eq!(visit(&app, "GET", &base, None).await.0, 200);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_link_changes_and_keeps_its_address(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let (ana, _) = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let child = json!({"role": "member", "profile": "child"});
+    let (leo, _) = join(&app, &mom, "leo@example.com", child).await;
+    let school = calendar(&app, &mom, "School", "family").await;
+    let club = calendar(&app, &mom, "Club", "family").await;
+    let private = calendar(&app, &ana, "Private", "mine").await;
+
+    let body = json!({"calendar_ids": [school, private], "password": "cake4all"});
+    let (_, link) = share(&app, &ana, body).await;
+    let base = format!("/api/k/{}", link["token"].as_str().unwrap());
+    let uri = format!("/api/calendar-shares/{}", link["id"].as_str().unwrap());
+    let change = |who: &str, body: Value| {
+        let (app, uri, who) = (app.clone(), uri.clone(), who.to_string());
+        async move {
+            let r = send(&app, "PATCH", &uri, Some(&who), Some(body)).await;
+            (r.status, r.json)
+        }
+    };
+    // What is left out stays.
+    let (s, now) = change(&ana, json!({"name": "Grandparents"})).await;
+    assert_eq!(s, 200, "{now:?}");
+    assert_eq!(now["name"], "Grandparents");
+    assert_eq!(
+        (&now["token"], &now["has_password"]),
+        (&link["token"], &json!(true))
+    );
+    assert_eq!(now["calendar_ids"], link["calendar_ids"]);
+    let body = json!({"name": null, "password": null, "include_notes": true, "allow_edit": true,
+        "allow_download": false, "expires_at": "2999-01-01T00:00:00Z"});
+    let (_, now) = change(&ana, body).await;
+    assert_eq!(now["has_password"], false);
+    assert_eq!(
+        (&now["include_notes"], &now["allow_edit"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(now["allow_download"], false);
+    let (s, info) = visit(&app, "GET", &base, None).await;
+    assert_eq!((s, info["calendars"].as_array().unwrap().len()), (200, 2));
+
+    // A manager changes it too, without losing what they don't see, nor adding it.
+    let (s, now) = change(&mom, json!({"calendar_ids": [club]})).await;
+    assert_eq!((s, &now["calendar_ids"]), (200, &json!([club])), "{now:?}");
+    let (_, info) = visit(&app, "GET", &base, None).await;
+    let shown = info["calendars"].to_string();
+    assert!(shown.contains("Private") && shown.contains("Club") && !shown.contains("School"));
+    let hers = calendar(&app, &mom, "Hers", "mine").await;
+    assert_eq!(change(&mom, json!({"calendar_ids": [hers]})).await.0, 404);
+    assert_eq!(change(&ana, json!({"calendar_ids": [hers]})).await.0, 404);
+    assert_eq!(change(&ana, json!({"calendar_ids": []})).await.0, 400);
+    assert_eq!(change(&ana, json!({"password": "abc"})).await.0, 400);
+    let past = json!({"expires_at": "2020-01-01T00:00:00Z"});
+    assert_eq!(change(&ana, past).await.0, 400);
+    assert_eq!(change(&leo, json!({"name": "Mine"})).await.0, 404);
+
+    // Stopped first, then deleted for good; never changed again.
+    let gone = format!("{uri}?forever=true");
+    assert_eq!(
+        send(&app, "DELETE", &gone, Some(&ana), None).await.status,
+        409
+    );
+    ok(&app, "DELETE", &uri, &ana, None).await;
+    assert_eq!(change(&ana, json!({"name": "Back"})).await.0, 404);
+    assert_eq!(
+        send(&app, "DELETE", &gone, Some(&leo), None).await.status,
+        404
+    );
+    ok(&app, "DELETE", &gone, &ana, None).await;
+    let left = ok(&app, "GET", "/api/calendar-shares", &ana, None).await;
+    assert_eq!(left, json!([]));
+    assert_eq!(visit(&app, "GET", &base, None).await.0, 404);
+
+    // A child's approved link waits again once it opens wider, not when it closes.
+    let (_, kid) = share(&app, &leo, json!({"calendar_ids": [school]})).await;
+    let uri = format!("/api/calendar-shares/{}", kid["id"].as_str().unwrap());
+    let yes = Some(json!({"approve": true}));
+    let decide = format!("{uri}/decision");
+    ok(&app, "POST", &decide, &mom, yes.clone()).await;
+    let narrower = json!({"allow_download": false, "expires_at": "2999-01-01T00:00:00Z",
+        "password": "cake4all"});
+    let now = ok(&app, "PATCH", &uri, &leo, Some(narrower)).await;
+    assert_eq!(now["status"], "active");
+    for wider in [
+        json!({"calendar_ids": [school, club]}),
+        json!({"include_notes": true}),
+        json!({"password": null}),
+        json!({"expires_at": null}),
+    ] {
+        let now = ok(&app, "PATCH", &uri, &leo, Some(wider.clone())).await;
+        assert_eq!(now["status"], "pending", "{wider}");
+        ok(&app, "POST", &decide, &mom, yes.clone()).await;
+    }
+}

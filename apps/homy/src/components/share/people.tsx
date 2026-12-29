@@ -24,6 +24,28 @@ import type { SharedWith } from "./store";
 
 type Audience = "mine" | "family" | "some";
 
+/**
+ * Put an item in a space (`folder`: that space's place in Files, or a folder of it, for what is in
+ * Files). Answers where it is then: a child's item stays until a guardian agrees.
+ */
+export function useMoveItem() {
+  const share = useShareItem();
+  const files = useFilesOps();
+  return async (
+    item: SharedWith,
+    space: Space,
+    folder: string | undefined,
+  ): Promise<{ spaceId?: string; path?: string }> => {
+    if ("kind" in item)
+      return {
+        spaceId: (await share.mutateAsync({ kind: item.kind, id: item.id, space })).space_id,
+      };
+    if (!folder) throw new Error("no such space");
+    const { done } = await files.transfer([item.path], folder, false, "keep_both");
+    return { path: done[0]?.to ?? undefined };
+  };
+}
+
 /** What a member who picks other people should know first. */
 function useMoveNote() {
   const { t } = useTranslation();
@@ -79,8 +101,7 @@ function PickPeople({
   const { ownership, space } = useSpaceOf()(item.spaceId);
   const byWord = useSpaceByWord();
   const spaceFor = useSpaceFor();
-  const share = useShareItem();
-  const files = useFilesOps();
+  const moveItem = useMoveItem();
   const [moving, setMoving] = useState(false);
   const note = useMoveNote()(item);
   const [audience, setAudience] = useState<Audience>(
@@ -91,19 +112,8 @@ function PickPeople({
       ? space.members.map((m) => m.user_id).filter((id) => id !== me)
       : [],
   );
-  const busy = spaceFor.isPending || share.isPending || moving;
+  const busy = spaceFor.isPending || moving;
   const names = members.filter((m) => picked.includes(m.user_id)).map((m) => m.name.split(" ")[0]);
-
-  /** Put it in the space of these people; answers where it is then. */
-  const move = async (target: Space, folder: string | undefined): Promise<string | null> => {
-    if ("kind" in item)
-      return (await share.mutateAsync({ kind: item.kind, id: item.id, space: target })).space_id;
-    if (!folder) throw new Error("no such space");
-    // Already there: it stays in its folder.
-    if (folder !== space?.folder)
-      await files.transfer([item.path], filesRoot(folder), false, "keep_both");
-    return null;
-  };
 
   const submit = async () => {
     setMoving(true);
@@ -118,8 +128,10 @@ function PickPeople({
         target = theirs.id;
         folder = theirs.folder;
       }
-      const now = await move(target, folder);
-      const waiting = audience !== "mine" && now === item.spaceId && ownership === "mine";
+      // A file that is there already stays in its folder.
+      const stays = !("kind" in item) && !!folder && folder === space?.folder;
+      const now = stays ? {} : await moveItem(item, target, folder && filesRoot(folder));
+      const waiting = audience !== "mine" && now.spaceId === item.spaceId && ownership === "mine";
       toast.success(
         waiting
           ? t("spaces.shareWaiting")

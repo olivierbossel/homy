@@ -40,7 +40,7 @@ export function useFilesShares(
   });
 }
 
-/** Make, change, stop and (guardians) approve share links. */
+/** Make, change, stop, delete and (guardians) approve share links. */
 export function useFilesShareOps() {
   const api = useApi();
   const qc = useQueryClient();
@@ -60,6 +60,15 @@ export function useFilesShareOps() {
       );
       refresh();
       return link;
+    },
+    /** Delete a link that doesn't work any more. */
+    forget: async (id: string) => {
+      unwrap(
+        await api.DELETE("/api/files/shares/{id}", {
+          params: { path: { id }, query: { forever: true } },
+        }),
+      );
+      refresh();
     },
     revoke: async (id: string) => {
       unwrap(await api.DELETE("/api/files/shares/{id}", { params: { path: { id } } }));

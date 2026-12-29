@@ -1,17 +1,29 @@
 import { calendarShareUrl, useCalendarShareOps, useCalendarShares, useCalendars } from "@homy/core";
+import { useNavigate } from "@tanstack/react-router";
+import { CalendarDays } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EmailPanel } from "@/components/share/email";
-import { LinksSection, type ListKind, ListPeople, ListsPanel } from "@/components/share/lists";
+import {
+  EditListLink,
+  type ListKind,
+  type ListLink,
+  ListPeople,
+  ListsPanel,
+  useListLinks,
+} from "@/components/share/lists";
 import { useShareCalendar } from "@/components/share/ways";
 
 function useKind(): ListKind {
-  const { revoke, decide } = useCalendarShareOps();
+  const { update, revoke, forget, decide } = useCalendarShareOps();
   return {
     id: "calendar",
     words: "calendar.links",
     testId: "calendar-links",
     urlOf: calendarShareUrl,
+    idsOf: (l) => ("calendar_ids" in l ? (l.calendar_ids as string[]) : []),
+    update: (id, calendar_ids, options) => update(id, { calendar_ids, ...options }),
     revoke,
+    forget,
     decide,
   };
 }
@@ -79,9 +91,25 @@ export function ShareCalendarsEmail({
   );
 }
 
-/** In Settings → Shared links: the links to calendars, when there are any. */
-export function CalendarLinksSettings({ everyone }: { everyone: boolean }) {
+function EditCalendarLink({ link, onDone }: { link: ListLink; onDone: () => void }) {
+  return (
+    <EditListLink kind={useKind()} items={useCalendars().data ?? []} link={link} onDone={onDone} />
+  );
+}
+
+/** The member's links to calendars, on the page of everything they share. */
+export function useCalendarLinks(everyone: boolean) {
   const { t } = useTranslation();
-  const links = useCalendarShares(everyone).data ?? [];
-  return <LinksSection kind={useKind()} title={t("calendar.calendars.title")} links={links} />;
+  const navigate = useNavigate();
+  return useListLinks(
+    useKind(),
+    "calendar",
+    useCalendarShares(everyone),
+    (link, done) => <EditCalendarLink link={link} onDone={done} />,
+    {
+      label: t("shares.showInCalendar"),
+      icon: CalendarDays,
+      onSelect: () => void navigate({ to: "/calendar" }),
+    },
+  );
 }

@@ -95,9 +95,13 @@ test("share a folder of documents by link, and let visitors change it", async ({
     .click();
   await expect(item(guest, "old.txt")).toHaveCount(0);
 
-  // From Settings, back to the folder.
-  await page.goto("/settings/links");
-  await page.getByRole("button", { name: "Show in Documents" }).click();
+  // From the Shared page, back to the folder.
+  await page.goto("/shared");
+  await page
+    .getByTestId("shared-links")
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Show in Documents" }).click();
   await expect(page.getByRole("button", { name: /^door/ }).first()).toBeVisible();
   await expect(page.getByText("secret.txt")).toHaveCount(0);
 
@@ -107,7 +111,7 @@ test("share a folder of documents by link, and let visitors change it", async ({
   expect(names).toEqual(["claim.txt", "door"]);
 });
 
-test("a link to one document only shows it, and Settings lists where it leads", async ({
+test("a link to one document only shows it, and the Shared page lists where it leads", async ({
   browser,
 }) => {
   const { owner } = await household([]);
@@ -132,9 +136,10 @@ test("a link to one document only shows it, and Settings lists where it leads", 
   await expect(guest.getByText("two years")).toBeVisible();
   await expect(guest.getByRole("button", { name: "Edit" })).toHaveCount(0);
 
-  await page.goto("/settings/links");
-  const row = page.getByTestId("settings-links").getByRole("listitem");
-  await row.getByRole("button", { name: "Show in Documents" }).click();
+  await page.goto("/shared");
+  const row = page.getByTestId("shared-links").getByRole("listitem");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show in Documents" }).click();
   await expect(page.getByRole("dialog", { name: "lease.txt" })).toBeVisible();
 });
 

@@ -448,7 +448,8 @@ else the item's.
   visitors add photos: theirs wait in the album and on Today until someone who can edit it accepts them.
 
 **By email** sends a link from Homy. It shows once the server has `HOMY_SMTP_URL` and a public address.
-Find, change and stop your links in the same window or in **Settings → Links**.
+Find, change and stop your links in the same window, or open **Shared** in the account menu: it lists
+every link you made and everything of yours that others see in Homy.
 
 - Links open away from home only when Homy has a public address (**Admin → Remote access**).
 - Removing the location of videos needs ffmpeg. Without it, those videos aren't sent.

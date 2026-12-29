@@ -153,14 +153,15 @@ test("share an album with a password, with the keyboard, and browse it as a visi
   await guest.getByRole("link", { name: "Download as ZIP" }).click();
   expect((await zip).suggestedFilename()).toBe("Wedding.zip");
 
-  // Stopped from Settings, which leads back to the album.
-  await page.goto("/settings/links");
-  const row = page.getByTestId("settings-links").getByRole("listitem").first();
-  await row.getByRole("button", { name: "Show in Photos" }).click();
+  // Stopped from the Shared page, which leads back to the album.
+  await page.goto("/shared");
+  const row = page.getByTestId("shared-links").getByRole("listitem").first();
+  await row.getByRole("button", { name: "More for Wedding" }).click();
+  await page.getByRole("menuitem", { name: "Show in Photos" }).click();
   await expect(albumPicker(page)).toHaveAccessibleName("Album: Wedding");
-  await page.goto("/settings/links");
+  await page.goto("/shared");
   await row.getByRole("button", { name: "Stop" }).click();
-  await expect(row.getByText("Stopped")).toBeVisible();
+  await expect(row).toHaveCount(0);
   await guest.reload();
   await expect(guest.getByText("This link doesn't work")).toBeVisible();
 });

@@ -1,5 +1,5 @@
 use super::calendar::{DeviceProfileLink, NewAppPassword, NewDeviceProfile};
-use crate::routes::files::ShareDecision;
+use crate::routes::files::{RevokeParams, ShareDecision};
 use crate::routes::share::{ShareGrant, SharePassword};
 use crate::{extract::Auth, state::AppState};
 use axum::{
@@ -19,6 +19,7 @@ use homy_core::{
         books::{self, AddressBook, NewAddressBook, UpdateAddressBook},
         shares::{
             self, ContactShareLink, NewContactShare, SharedBook, SharedContact, SharedContactInput,
+            UpdateContactShare,
         },
     },
     households::Role,
@@ -67,7 +68,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_contacts_device_profile))
         .routes(routes!(contacts_device_profile))
         .routes(routes!(list_contact_shares, create_contact_share))
-        .routes(routes!(revoke_contact_share))
+        .routes(routes!(update_contact_share, revoke_contact_share))
         .routes(routes!(decide_contact_share))
         .routes(routes!(contact_link_info))
         .routes(routes!(contact_link_unlock))
@@ -521,15 +522,35 @@ async fn create_contact_share(
     Ok((StatusCode::CREATED, Json(link)))
 }
 
-/// Stop a link to address books (its creator, or a manager).
-#[utoipa::path(delete, path = "/contact-shares/{id}", tag = "contacts",
-    responses((status = 204), (status = 404)))]
+/// Change a link to address books without changing its address (its creator, or a manager).
+#[utoipa::path(patch, path = "/contact-shares/{id}", tag = "contacts", request_body = UpdateContactShare,
+    responses((status = 200, body = ContactShareLink), (status = 400), (status = 404)))]
+async fn update_contact_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateContactShare>,
+) -> Result<Json<ContactShareLink>> {
+    let url = s.public_url();
+    Ok(Json(
+        shares::update(&s.db, s.storage.key(), &a, url.as_deref(), id, input).await?,
+    ))
+}
+
+/// Stop a link to address books, or delete one that is over (its creator, or a manager).
+#[utoipa::path(delete, path = "/contact-shares/{id}", tag = "contacts", params(RevokeParams),
+    responses((status = 204), (status = 404), (status = 409)))]
 async fn revoke_contact_share(
     State(s): State<AppState>,
     a: Auth,
     Path(id): Path<Uuid>,
+    Query(p): Query<RevokeParams>,
 ) -> Result<StatusCode> {
-    shares::revoke(&s.db, &a, id).await?;
+    if p.forever.unwrap_or(false) {
+        shares::forget(&s.db, s.storage.key(), &a, id).await?;
+    } else {
+        shares::revoke(&s.db, &a, id).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,4 +1,5 @@
 import { useIsGuest, useShareWays } from "@homy/core";
+import { Link, useLocation } from "@tanstack/react-router";
 import { IdCard, Link2, type LucideIcon, Mail, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import {
   ShareCalendarsPeople,
 } from "@/apps/calendar/links";
 import { ShareBooksEmail, ShareBooksPanel, ShareBooksPeople } from "@/apps/contacts/links";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -99,6 +101,8 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
       icon: IdCard,
       panel: <ContactPanel contact={item.contact} />,
     });
+  if (item.edit) ways.push({ id: "link", label: "", icon: Link2, panel: item.edit(onClose) });
+  const elsewhere = useLocation({ select: (l) => l.pathname !== "/shared" });
   const way = ways.some((w) => w.id === picked) ? picked : ways[0]?.id;
 
   return (
@@ -112,7 +116,9 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
         >
           <DialogHeader>
             <DialogTitle className="truncate pr-8 leading-tight">
-              {item.title ?? t("shares.title", { name: item.name })}
+              {item.edit
+                ? t("shares.changeTitle")
+                : (item.title ?? t("shares.title", { name: item.name }))}
             </DialogTitle>
             <DialogDescription className="sr-only">{t("shares.windowHint")}</DialogDescription>
             {ways.length > 1 && (
@@ -138,6 +144,13 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
                   </TabsContent>
                 ))
               : ways[0]?.panel}
+            {elsewhere && !item.send && !item.edit && (
+              <Button asChild variant="link" className="justify-self-start px-0">
+                <Link to="/shared" onClick={onClose}>
+                  {t("shared.seeAll")}
+                </Link>
+              </Button>
+            )}
           </DialogBody>
         </Tabs>
       </DialogContent>
