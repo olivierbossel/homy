@@ -10,12 +10,12 @@ export type PhotoGrouping = "day" | "month" | "year";
 export type TimelineSection = Pick<Schemas["PhotoSection"], "key" | "count">;
 
 /** Photos in order, of which only some are loaded. */
-export interface PhotoList {
+export interface PhotoList<T = Photo> {
   total: number;
   videos: number;
   sections: TimelineSection[];
   /** The photo at this position, once it is loaded. */
-  photoAt: (index: number) => Photo | undefined;
+  photoAt: (index: number) => T | undefined;
   /** Load the photos from one position to another, for one of the places that show them. */
   ensure: (from: number, to: number, who?: "grid" | "viewer") => void;
 }
@@ -23,8 +23,11 @@ export interface PhotoList {
 /** How many photos are loaded at a time. */
 export const TIMELINE_PAGE = 100;
 
-/** Photos that are all there already (search results). */
-export function loadedPhotos(photos: Photo[], sections: TimelineSection[]): PhotoList {
+/** Photos that are all there already (search results, a shared album). */
+export function loadedPhotos<T extends { kind: string }>(
+  photos: T[],
+  sections: TimelineSection[],
+): PhotoList<T> {
   return {
     total: photos.length,
     videos: photos.filter((p) => p.kind === "video").length,
@@ -32,6 +35,21 @@ export function loadedPhotos(photos: Photo[], sections: TimelineSection[]): Phot
     photoAt: (i) => photos[i],
     ensure: () => {},
   };
+}
+
+/** The sections of photos that are in order of their dates. */
+export function sectionsOf(
+  photos: Parameters<typeof photoSection>[0][],
+  grouping: PhotoGrouping,
+): TimelineSection[] {
+  const sections: TimelineSection[] = [];
+  for (const p of photos) {
+    const key = photoSection(p, grouping);
+    const last = sections.at(-1);
+    if (last?.key === key) last.count++;
+    else sections.push({ key, count: 1 });
+  }
+  return sections;
 }
 
 const NO_RANGES: Record<string, [number, number]> = { grid: [0, 0] };

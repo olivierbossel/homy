@@ -62,7 +62,7 @@ export function useGrid(size: PhotoPreferences["grid"] = "medium") {
  * Photos by date, however many there are. Every section takes its full height at once, so the
  * scrollbar is right from the start; only the rows near the screen are rendered and loaded.
  */
-export function Timeline({
+export function Timeline<T = Photo>({
   photos,
   size,
   label,
@@ -70,14 +70,14 @@ export function Timeline({
   onPlace,
   ref,
 }: {
-  photos: PhotoList;
+  photos: PhotoList<T>;
   size?: PhotoPreferences["grid"];
   /** The name of a section without a date (search results). */
   label: string;
   /** A photo's `li`. */
-  children: (photo: Photo, index: number) => ReactNode;
+  children: (photo: T, index: number) => ReactNode;
   /** The section at the top of the window. */
-  onPlace: (key: string) => void;
+  onPlace?: (key: string) => void;
   ref?: Ref<TimelineHandle>;
 }) {
   const { i18n } = useTranslation();
@@ -107,7 +107,7 @@ export function Timeline({
       setWidth(w);
       setView((v) => (v[0] === from && v[1] === to ? v : [from, to]));
       const at = timelineSectionAt(layout, BAR - top);
-      if (at) place.current(at.key);
+      if (at) place.current?.(at.key);
     };
     const later = () => {
       frame ||= requestAnimationFrame(look);

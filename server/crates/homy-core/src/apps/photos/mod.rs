@@ -11,6 +11,7 @@ pub mod explore;
 pub mod people;
 pub mod preferences;
 pub mod settings;
+pub mod shared;
 mod signatures;
 mod smart_sort;
 pub mod tools;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  sectionsOf,
   timelineDates,
   timelineLayout,
   timelineSectionAt,
@@ -83,5 +84,16 @@ describe("timelineDates", () => {
       },
       { year: "2019", months: [{ key: "2019-12", count: 4, index: 6 }] },
     ]);
+  });
+});
+
+describe("sectionsOf", () => {
+  it("counts photos in order, by month", () => {
+    const at = (day: string) => ({ taken_at: `${day}T12:00:00Z` });
+    expect(sectionsOf([at("2024-07-20"), at("2024-07-02"), at("2024-05-11")], "month")).toEqual([
+      { key: "2024-07", count: 2 },
+      { key: "2024-05", count: 1 },
+    ]);
+    expect(sectionsOf([], "month")).toEqual([]);
   });
 });

@@ -2,21 +2,22 @@ import {
   inFilesArea,
   isManager,
   parentFilesPath,
+  useAppEnabled,
   useCurrentHousehold,
   useFilesShareOps,
   useFilesShares,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Copy, FolderOpen, Lock, Trash2, X } from "lucide-react";
+import { Check, Copy, FolderOpen, Images, Lock, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ContactLinksSettings } from "@/apps/contacts/links";
+import { ShareStatus, useCopyLink } from "@/components/share-link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
-import { ShareStatus, useCopyLink } from "./files/share";
 import { Section } from "./settings-ui";
 
 /** The member's share links (a manager may show everyone's): copy, open, stop, approve. */
@@ -24,10 +25,11 @@ export function LinksSettings() {
   const { t, i18n } = useTranslation();
   const manager = isManager(useCurrentHousehold()?.role);
   const [everyone, setEveryone] = useState(false);
-  const links = useFilesShares(undefined, manager && everyone);
+  const links = useFilesShares({ all: manager && everyone });
   const ops = useFilesShareOps();
   const copy = useCopyLink();
   const navigate = useNavigate();
+  const photosOn = useAppEnabled("photos");
   const date = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   const run = (p: Promise<unknown>, done: string) =>
@@ -65,7 +67,7 @@ export function LinksSettings() {
                 )}
               </span>
               <span className="truncate text-xs text-muted-foreground">
-                {l.path ?? "—"}
+                {l.album_id ? t("shares.album") : (l.path ?? "—")}
                 {!l.mine && ` · ${t("shares.by", { name: l.created_by_name })}`}
                 {" · "}
                 {l.expires_at
@@ -97,7 +99,19 @@ export function LinksSettings() {
                 {t("shares.copy")}
               </Button>
             )}
-            {l.path && inFilesArea(l.path) && (
+            {l.album_id && l.status !== "gone" && (l.mine || l.path) && photosOn && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void navigate({ to: "/photos", search: { album: l.album_id ?? undefined } })
+                }
+              >
+                <Images />
+                {t("shares.showInPhotos")}
+              </Button>
+            )}
+            {!l.album_id && l.path && inFilesArea(l.path) && (
               <Button
                 size="sm"
                 variant="ghost"

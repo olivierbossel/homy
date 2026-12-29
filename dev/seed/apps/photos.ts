@@ -71,6 +71,19 @@ export default async function photos(seed: Seed) {
   await olivier.api
     .post(`/api/albums/${album.id}/photos`, { photo_ids: summer })
     .catch((e: Error) => seed.warn(`album photos: ${e.message}`));
+  // A link to it for the friends they went with, who may add their own pictures: one waits.
+  const link = await olivier.api.post<Row & { token: string }>("/api/files/shares", {
+    album_id: album.id,
+    allow_uploads: true,
+    strip_location: true,
+  });
+  await olivier.api
+    .upload(
+      `/api/s/${link.token}/photos`,
+      photo({ file: "summer-hike", day: -158, time: "09:24", gps: ZERMATT }),
+      { name: "Marc" },
+    )
+    .catch((e: Error) => seed.warn(`a visitor's photo: ${e.message}`));
 
   // Ski weekend two weeks ago.
   await upload(
@@ -134,5 +147,7 @@ export default async function photos(seed: Seed) {
       .catch((e: Error) => seed.warn(`Fanny's shared photo: ${e.message}`));
   const past = await library(seed);
   seed.log(`${past.photos} photos of the last four years, ${past.albums} albums of trips`);
-  seed.log("21 photos with dates and places, an album; Fanny's photos await a parent's OK");
+  seed.log(
+    "21 photos with dates and places, an album with a link and a visitor's photo; Fanny's photos await a parent's OK",
+  );
 }

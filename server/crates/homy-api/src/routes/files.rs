@@ -18,7 +18,7 @@ use homy_core::{
     files_edit::{self, FileVersions, Saved, Target},
     files_find::{self, Favorite, FilesSearchQuery, FilesSearchResults},
     files_ops::{self, Conflict, Ctx, Done, Outcome, TrashItem},
-    files_share::{self, NewShare, ShareLink},
+    files_share::{self, NewShare, ShareLink, UpdateShare},
     files_view::{self, FileKind, Tree, TreeFile},
     image_edit, photos,
 };
@@ -49,7 +49,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(files_remove_favorite))
         .routes(routes!(files_recents, files_touch))
         .routes(routes!(files_shares, files_share))
-        .routes(routes!(files_revoke_share))
+        .routes(routes!(files_update_share, files_revoke_share))
         .routes(routes!(files_decide_share))
         .routes(routes!(files_app_passwords, files_create_app_password))
         .routes(routes!(files_revoke_app_password))
@@ -212,7 +212,7 @@ async fn files_zip(
         return Err(Error::not_found("folder"));
     }
     let name = format!("{}.zip", path.last().map(String::as_str).unwrap_or("Homy"));
-    Ok(zip_response(&s, a.household_id, inside, &name))
+    Ok(zip_response(&s, a.household_id, inside, &name, false))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -277,6 +277,7 @@ async fn files_zip_selection(
         a.household_id,
         inside,
         &format!("{name}.zip"),
+        false,
     ))
 }
 
@@ -286,6 +287,7 @@ pub(crate) fn zip_response(
     household: Uuid,
     inside: Vec<(Uuid, String)>,
     name: &str,
+    strip_location: bool,
 ) -> Response {
     let (writer, reader) = tokio::io::duplex(256 * 1024);
     let (db, storage) = (s.db.clone(), s.storage.clone());
@@ -293,7 +295,11 @@ pub(crate) fn zip_response(
         let mut zip = ZipFileWriter::with_tokio(writer);
         let mut missing = Vec::new();
         for (id, entry_name) in inside {
-            let bytes = match files::content(&db, &storage, household, id).await {
+            let read = match files::content(&db, &storage, household, id).await {
+                Ok(f) if strip_location => photos::shared::without_location(f).await,
+                read => read,
+            };
+            let bytes = match read {
                 Ok(f) => f.bytes,
                 Err(e) => {
                     tracing::warn!(file = %id, error = %e, "zip: file left out");
@@ -310,8 +316,7 @@ pub(crate) fn zip_response(
         }
         if !missing.is_empty() {
             let text = format!(
-                "These files couldn't be read when the archive was made (their storage was \
-                 unreachable):\n\n{}\n",
+                "These files couldn't be read or prepared when the archive was made:\n\n{}\n",
                 missing.join("\n")
             );
             let entry =
@@ -686,6 +691,8 @@ async fn files_touch(
 struct SharesParams {
     /// Only the links of this file or folder.
     path: Option<String>,
+    /// Only the links of this album.
+    album_id: Option<Uuid>,
     /// Every link of the household (managers).
     all: Option<bool>,
 }
@@ -705,6 +712,7 @@ async fn files_shares(
             &a,
             s.public_url().as_deref(),
             p.path.as_deref(),
+            p.album_id,
             p.all.unwrap_or(false),
         )
         .await?,
@@ -722,6 +730,21 @@ async fn files_share(
     let link =
         files_share::create(&s.db, s.storage.key(), &a, s.public_url().as_deref(), input).await?;
     Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Change a link without changing its address (its creator, or a manager).
+#[utoipa::path(patch, path = "/files/shares/{id}", tag = "files", request_body = UpdateShare,
+    responses((status = 200, body = ShareLink), (status = 400), (status = 403), (status = 404)))]
+async fn files_update_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateShare>,
+) -> Result<Json<ShareLink>> {
+    let url = s.public_url();
+    Ok(Json(
+        files_share::update(&s.db, s.storage.key(), &a, url.as_deref(), id, input).await?,
+    ))
 }
 
 /// Stop a link (its creator, or a manager).

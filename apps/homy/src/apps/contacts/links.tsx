@@ -12,6 +12,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
+import { useLinkOrigin } from "@/components/share-link";
 import { BySpace } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,6 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
-import { useLinkOrigin } from "@/routes/files/share";
 
 const EXPIRY = ["never", "1", "7", "30"] as const;
 

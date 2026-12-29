@@ -8,25 +8,31 @@ export type FilesNewShare = Schemas["NewShare"];
 export type SharedInfo = Schemas["SharedInfo"];
 export type SharedTree = Schemas["SharedTree"];
 export type SharedFile = Schemas["SharedFile"];
+export type FilesUpdateShare = Schemas["UpdateShare"];
+export type SharedAlbum = Schemas["SharedAlbum"];
+export type SharedPhoto = Schemas["SharedPhoto"];
 
-/** The member's share links: those of the item at `path`, or all of theirs (a manager's
- * whole household with `all`). */
-export function useFilesShares(path?: string, all = false, enabled = true) {
+/** The member's share links: those of the item at `path` or of the album `album`, or all of
+ * theirs (a manager's whole household with `all`). */
+export function useFilesShares(
+  { path, album, all = false }: { path?: string; album?: string; all?: boolean } = {},
+  enabled = true,
+) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
-    queryKey: ["households", hid, "files-shares", path ?? "", all],
+    queryKey: ["households", hid, "files-shares", path ?? "", album ?? "", all],
     enabled,
     queryFn: async () =>
       unwrap(
         await api.GET("/api/files/shares", {
-          params: { query: { path: path || undefined, all: all || undefined } },
+          params: { query: { path: path || undefined, album_id: album, all: all || undefined } },
         }),
       ),
   });
 }
 
-/** Make, stop and (guardians) approve share links. */
+/** Make, change, stop and (guardians) approve share links. */
 export function useFilesShareOps() {
   const api = useApi();
   const qc = useQueryClient();
@@ -36,6 +42,14 @@ export function useFilesShareOps() {
   return {
     create: async (input: FilesNewShare) => {
       const link = unwrap(await api.POST("/api/files/shares", { body: input }));
+      refresh();
+      return link;
+    },
+    /** Its address stays the same; what is left out of `change` stays as it is. */
+    update: async (id: string, change: FilesUpdateShare) => {
+      const link = unwrap(
+        await api.PATCH("/api/files/shares/{id}", { params: { path: { id } }, body: change }),
+      );
       refresh();
       return link;
     },
@@ -67,11 +81,21 @@ export function shareUrl(link: FilesShareLink, origin: string): string {
 export function sharedUrl(
   base: string,
   token: string,
-  what: "" | "tree" | "content" | "thumbnail" | "zip" | "unlock",
-  query: { path?: string; grant?: string | null; download?: boolean } = {},
+  what:
+    | ""
+    | "tree"
+    | "content"
+    | "thumbnail"
+    | "zip"
+    | "unlock"
+    | "album"
+    | "photos"
+    | `photos/${string}/${"thumbnail" | "file" | "video"}`,
+  query: { path?: string; album?: string; grant?: string | null; download?: boolean } = {},
 ): string {
   const q = new URLSearchParams();
   if (query.path) q.set("path", query.path);
+  if (query.album) q.set("album", query.album);
   if (query.grant) q.set("grant", query.grant);
   if (query.download) q.set("download", "true");
   const qs = q.toString();
@@ -117,6 +141,27 @@ export function useSharedTree(token: string, path: string, grant: string | null,
     queryFn: () => visit<SharedTree>(sharedUrl(base, token, "tree", { path, grant })),
     retry: false,
   });
+}
+
+/** The album of a share link, or one inside it (`album`): its sub-albums and all its photos. */
+export function useSharedAlbum(token: string, album: string | undefined, grant: string | null) {
+  const base = useShareBase();
+  return useQuery({
+    queryKey: ["shared", token, grant, "album", album ?? ""],
+    queryFn: () => visit<SharedAlbum>(sharedUrl(base, token, "album", { album, grant })),
+    retry: false,
+  });
+}
+
+/** Send a photo or a video to a shared album that takes them; it waits there to be accepted. */
+export function useSendToAlbum(token: string, grant: string | null) {
+  const base = useShareBase();
+  return async (file: File, name: string) => {
+    const form = new FormData();
+    if (name.trim()) form.append("name", name.trim());
+    form.append("file", file, file.name);
+    await visit<null>(sharedUrl(base, token, "photos", { grant }), { method: "POST", body: form });
+  };
 }
 
 /** Give a link's password; resolves to the grant. */

@@ -30,13 +30,14 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { SharedAlbumView } from "./shared-album";
 
 /** Previews load files up to this size. */
 const PREVIEW_MAX = 50 * 1024 * 1024;
 
 /**
- * What a share link shows to anyone holding it, without an account: a file with its preview, or
- * a folder to browse, with downloads when the link allows them. A link with a password asks for
+ * What a share link shows to anyone holding it, without an account: a file with its preview, a
+ * folder to browse or an album of photos, with downloads when the link allows them. A link with a password asks for
  * it first.
  */
 export function SharePage() {
@@ -76,12 +77,19 @@ export function SharePage() {
   }
   const data = info.data;
   return (
-    <div className="mx-auto grid min-h-dvh max-w-4xl content-start gap-6 p-4 sm:p-8">
+    <div
+      className={cn(
+        "mx-auto grid min-h-dvh grid-cols-[minmax(0,1fr)] content-start gap-6 p-4 sm:p-8",
+        data.album ? "max-w-7xl" : "max-w-4xl",
+      )}
+    >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Logo />
         <p className="text-sm text-muted-foreground">{t("share.sharedWithYou")}</p>
       </header>
-      {data.folder ? (
+      {data.album ? (
+        <SharedAlbumView token={token} grant={grant} info={data} />
+      ) : data.folder ? (
         <SharedFolderView
           token={token}
           grant={grant}
@@ -133,7 +141,9 @@ function Unlock({
             setError(
               err instanceof ApiError && err.status === 401
                 ? t("share.wrongPassword")
-                : t("errors.generic"),
+                : err instanceof ApiError && err.status === 429
+                  ? t("share.tooManyTries")
+                  : t("errors.generic"),
             );
           } finally {
             setBusy(false);

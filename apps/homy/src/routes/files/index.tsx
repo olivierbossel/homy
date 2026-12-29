@@ -57,6 +57,7 @@ import { toast } from "sonner";
 import { openEditor, showVersions } from "@/components/editor/store";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
+import { ShareDialog } from "@/components/share-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -84,7 +85,6 @@ import { DRAG_TYPE, droppedFiles, pickedFiles, useFileActions } from "./ops";
 import { type PaneKey, PaneView } from "./pane";
 import { QuickLook } from "./quick-look";
 import { saveBlob } from "./save";
-import { ShareDialog } from "./share";
 import { ShortcutsDialog } from "./shortcuts";
 import {
   type FilesView,
@@ -1071,7 +1071,7 @@ export function FilesPage() {
         onClose={() => setLook(null)}
         size={size}
       />
-      <ShareDialog item={sharing} onClose={() => setSharing(null)} date={date} />
+      <ShareDialog item={sharing} onClose={() => setSharing(null)} />
       {actions.dialogs}
       <input
         ref={filesInput}

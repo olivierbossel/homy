@@ -398,6 +398,8 @@ async fn release_one(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<boo
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM drive_files df WHERE df.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM file_versions v WHERE v.file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM share_uploads u
+                           WHERE f.id IN (u.file_id, u.thumb_file_id))
            AND NOT EXISTS (SELECT 1 FROM photos p
                            WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id,
                                           p.motion_file_id, p.video_file_id))

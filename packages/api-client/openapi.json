@@ -1242,6 +1242,41 @@
         }
       }
     },
+    "/api/albums/{id}/reach": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "How much a link to the album would show: with its sub-albums, and what only I see.",
+        "operationId": "album_reach",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumReach"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/apps/catalog": {
       "get": {
         "tags": [
@@ -7815,6 +7850,19 @@
             }
           },
           {
+            "name": "album_id",
+            "in": "query",
+            "description": "Only the links of this album.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
             "name": "all",
             "in": "query",
             "description": "Every link of the household (managers).",
@@ -7902,6 +7950,55 @@
         ],
         "responses": {
           "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Change a link without changing its address (its creator, or a manager).",
+        "operationId": "files_update_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
             "description": ""
           },
           "404": {
@@ -14825,6 +14922,19 @@
             }
           },
           {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
             "name": "download",
             "in": "query",
             "description": "Send as an attachment rather than inline.",
@@ -14862,6 +14972,92 @@
         }
       }
     },
+    "/api/s/{token}/album": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The album of a link, or one below it: its sub-albums and all its photos.",
+        "operationId": "share_album",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedAlbum"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/s/{token}/content": {
       "get": {
         "tags": [
@@ -14892,6 +15088,19 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
             }
           },
           {
@@ -14934,6 +15143,392 @@
         }
       }
     },
+    "/api/s/{token}/photos": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Send a photo or a video to a shared album that takes them. It waits there until a member\naccepts it.",
+        "operationId": "share_add_photo",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorPhotoForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/photos/{id}/file": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A photo of a shared album as browsers show it, or with `download` its file when the link\nallows it.",
+        "operationId": "share_photo_file",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/photos/{id}/thumbnail": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A small JPEG of a photo of a shared album.",
+        "operationId": "share_photo_thumbnail",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/photos/{id}/video": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Play a video of a shared album, or a Live Photo's motion; answers byte ranges.",
+        "operationId": "share_photo_video",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The video",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "206": {
+            "description": "Part of the video",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "416": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/s/{token}/thumbnail": {
       "get": {
         "tags": [
@@ -14964,6 +15559,19 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
             }
           },
           {
@@ -15033,6 +15641,19 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
             }
           },
           {
@@ -15119,6 +15740,9 @@
           },
           "404": {
             "description": ""
+          },
+          "429": {
+            "description": ""
           }
         }
       }
@@ -15128,7 +15752,7 @@
         "tags": [
           "share"
         ],
-        "summary": "A folder of a link as a ZIP, when the link allows downloads.",
+        "summary": "A folder or an album of a link as a ZIP, when the link allows downloads.",
         "operationId": "share_zip",
         "parameters": [
           {
@@ -15153,6 +15777,19 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
             }
           },
           {
@@ -17772,6 +18409,102 @@
           }
         }
       }
+    },
+    "/api/visitor-photos": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photos visitors sent through links to albums I can edit, waiting to be accepted.",
+        "operationId": "visitor_photos",
+        "parameters": [
+          {
+            "name": "album_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VisitorPhoto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/visitor-photos/decision": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Add visitors' photos to their album, or delete them.",
+        "operationId": "decide_visitor_photos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorDecided"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/visitor-photos/{id}/thumbnail": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "operationId": "visitor_photo_thumbnail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
@@ -18594,6 +19327,30 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "AlbumReach": {
+        "type": "object",
+        "description": "How much a link to an album shows.",
+        "required": [
+          "photos",
+          "albums",
+          "private"
+        ],
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "private": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that only the member sees, in their own space."
           }
         }
       },
@@ -28649,17 +29406,29 @@
       },
       "NewShare": {
         "type": "object",
-        "description": "A new link to a file or a folder.",
-        "required": [
-          "path"
-        ],
+        "description": "A new link to a file, a folder or an album.",
         "properties": {
+          "album_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "An album of Photos, instead of `path`."
+          },
           "allow_download": {
             "type": [
               "boolean",
               "null"
             ],
             "description": "Visitors may download (files, and folders as ZIP). Default: yes."
+          },
+          "allow_uploads": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Albums: visitors may add photos, which wait to be accepted. Default: no."
           },
           "expires_at": {
             "type": [
@@ -28678,7 +29447,14 @@
           },
           "path": {
             "type": "string",
-            "description": "The file or folder, like `shared/Files/Plans`."
+            "description": "The file or folder, like `shared/Files/Plans`; or `album_id`."
+          },
+          "strip_location": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Albums: leave out where photos and videos were taken. Default: no."
           }
         }
       },
@@ -31417,6 +32193,8 @@
           "status",
           "has_password",
           "allow_download",
+          "allow_uploads",
+          "strip_location",
           "views",
           "created_at",
           "created_by",
@@ -31424,8 +32202,20 @@
           "mine"
         ],
         "properties": {
+          "album_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album it shows, for a link to an album."
+          },
           "allow_download": {
             "type": "boolean"
+          },
+          "allow_uploads": {
+            "type": "boolean",
+            "description": "Visitors may add photos (albums)."
           },
           "created_at": {
             "type": "string",
@@ -31481,6 +32271,10 @@
             "type": "string",
             "description": "`active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`\n(the item is in the Trash or its creator can't see it any more)."
           },
+          "strip_location": {
+            "type": "boolean",
+            "description": "Where photos were taken is left out (albums)."
+          },
           "token": {
             "type": "string",
             "description": "The secret part of the link: `/s/{token}`."
@@ -31519,6 +32313,46 @@
             "type": "string",
             "format": "uuid",
             "description": "Where the item is now (its own space when it waits for a guardian)."
+          }
+        }
+      },
+      "SharedAlbum": {
+        "type": "object",
+        "description": "An album of a link.",
+        "required": [
+          "id",
+          "name",
+          "trail",
+          "albums",
+          "photos"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedSubAlbum"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedPhoto"
+            },
+            "description": "All its photos, newest first."
+          },
+          "trail": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedStep"
+            },
+            "description": "From the shared album down to this one."
           }
         }
       },
@@ -31822,12 +32656,22 @@
         "required": [
           "name",
           "folder",
+          "album",
+          "allow_uploads",
           "locked",
           "allow_download"
         ],
         "properties": {
+          "album": {
+            "type": "boolean",
+            "description": "An album of photos: see `/s/{token}/album`."
+          },
           "allow_download": {
             "type": "boolean"
+          },
+          "allow_uploads": {
+            "type": "boolean",
+            "description": "Visitors may add photos to the album."
           },
           "expires_at": {
             "type": [
@@ -31856,6 +32700,112 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "SharedPhoto": {
+        "type": "object",
+        "description": "A photo as visitors see it: never who is in it, where it was taken or whose it is.",
+        "required": [
+          "id",
+          "kind",
+          "taken_at"
+        ],
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`photo`, `video` or `live`."
+          },
+          "taken_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "thumbhash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its blur, to show until it is loaded."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SharedStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedSubAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "photo_count",
+          "album_count"
+        ],
+        "properties": {
+          "album_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cover_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cover_thumbhash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photo_count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -35004,6 +35954,45 @@
           }
         }
       },
+      "UpdateShare": {
+        "type": "object",
+        "description": "A change to a link: what is left out stays as it is.",
+        "properties": {
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allow_uploads": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null`: until revoked."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` takes the password away. Visitors give a new one again."
+          },
+          "strip_location": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateSubscription": {
         "type": "object",
         "description": "Partial update; `null` clears `notice_days` and `ends_on`.",
@@ -35345,6 +36334,110 @@
           "h264",
           "hevc"
         ]
+      },
+      "VisitorDecided": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VisitorDecision": {
+        "type": "object",
+        "required": [
+          "ids",
+          "accept"
+        ],
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "`true` adds them to the album; `false` deletes them."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "VisitorPhoto": {
+        "type": "object",
+        "description": "A visitor's photo waiting for an answer.",
+        "required": [
+          "id",
+          "album_id",
+          "album_name",
+          "filename",
+          "kind",
+          "size_bytes",
+          "has_thumb",
+          "created_at"
+        ],
+        "properties": {
+          "album_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "album_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "has_thumb": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`photo` or `video`."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "visitor_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the visitor calls themselves, if they said."
+          }
+        }
+      },
+      "VisitorPhotoForm": {
+        "type": "object",
+        "description": "Multipart form of a visitor's photo.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the visitor calls themselves."
+          }
+        }
       },
       "VoiceStatus": {
         "type": "object",

@@ -63,6 +63,7 @@ import {
   FolderPlus,
   History,
   Images,
+  Link2,
   ListChecks,
   Lock,
   Pencil,
@@ -86,6 +87,7 @@ import { openEditor, showVersions } from "@/components/editor/store";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { PhotoPicture } from "@/components/photo-picture";
+import { type LinkedItem, ShareDialog } from "@/components/share-link";
 import { SpaceIcon } from "@/components/space-look";
 import { useAudience, useShareAction, useSpaceLabel, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -131,6 +133,7 @@ import {
 import { Slideshow } from "./slideshow";
 import { DateDialog, Timeline, type TimelineHandle, useGrid } from "./timeline";
 import { PhotoViewer } from "./viewer";
+import { VisitorPhotosPanel } from "./visitor-photos";
 
 const VIEWS = [
   "photos",
@@ -542,6 +545,9 @@ export function PhotosPage() {
     ];
   };
 
+  // The album whose link is being made.
+  const [linking, setLinking] = useState<LinkedItem | null>(null);
+  const spaceOf = useSpaceOf();
   // What an album's context menu offers.
   const albumActions = (a: Album, open?: () => void): ItemActions => [
     open && { label: t("itemMenu.open"), icon: Expand, onSelect: open },
@@ -551,6 +557,16 @@ export function PhotosPage() {
       onSelect: () => setAlbumDialog({ mode: "edit", album: a }),
     },
     share.action({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
+    {
+      label: t("shares.action"),
+      icon: Link2,
+      onSelect: () =>
+        setLinking({
+          albumId: a.id,
+          name: a.name,
+          editable: spaceOf(a.space_id).space?.role === "edit",
+        }),
+    },
     share.space({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
     {
       label: t("photos.newSubAlbum"),
@@ -886,6 +902,7 @@ export function PhotosPage() {
         <DocumentsView />
       ) : (
         <>
+          {albumId && !searching && <VisitorPhotosPanel albumId={albumId} />}
           {children.length > 0 && !searching && (
             <section
               aria-label={t("photos.subAlbums")}
@@ -1098,6 +1115,7 @@ export function PhotosPage() {
       <AddPersonDialog photoId={naming} onClose={() => setNaming(null)} />
       <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
       {share.dialog}
+      <ShareDialog item={linking} onClose={() => setLinking(null)} />
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent
           onCloseAutoFocus={() => {

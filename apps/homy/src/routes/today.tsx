@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useApps } from "@/apps";
+import { VisitorPhotosToday } from "@/apps/photos/visitor-photos";
 import { ApprovalsPanel } from "@/components/approvals";
 import { TodayEmpty, TodayPanel } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,6 +63,7 @@ export function TodayPage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
         <ApprovalsPanel />
+        <VisitorPhotosToday />
         {primary.map((a) => (
           <AppCard key={a.id} app={a} />
         ))}

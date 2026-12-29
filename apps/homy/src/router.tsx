@@ -130,6 +130,9 @@ const pub = createRoute({ getParentRoute: () => root, id: "public", component: P
 const sharedLink = createRoute({
   getParentRoute: () => root,
   path: "/s/$token",
+  // An album inside the shared one.
+  validateSearch: (s: Record<string, unknown>): { album?: string } =>
+    typeof s.album === "string" ? { album: s.album } : {},
   component: SharePage,
 });
 /** A link to address books, open to anyone too. */

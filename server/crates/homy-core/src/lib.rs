@@ -24,6 +24,7 @@ pub mod image_edit;
 pub mod inbox;
 pub mod instance;
 pub mod local_llm;
+pub mod location;
 pub mod logs;
 pub mod mail;
 pub mod mailboxes;

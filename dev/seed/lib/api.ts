@@ -87,7 +87,7 @@ export function client(token?: string): Client {
       const text = await r.text();
       if (!r.ok)
         throw new ApiError(r.status, `${method} ${path} → ${r.status} ${text.slice(0, 300)}`);
-      return JSON.parse(text);
+      return text ? JSON.parse(text) : null;
     },
   };
 }

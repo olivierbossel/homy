@@ -1,4 +1,5 @@
 import { useInvoiceSummary } from "../apps/invoices";
+import { useVisitorPhotos } from "../apps/photos";
 import { useSubscriptionSummary } from "../apps/subscriptions";
 import { daysUntil } from "../format";
 import { useInbox } from "./inbox";
@@ -14,7 +15,9 @@ export function useTodayCounts() {
   const subs = useSubscriptionSummary().data;
   // Uploads a child asked to share count as waiting for this guardian.
   const approvals = useApprovals().data?.length ?? 0;
-  const waiting = (counts?.review ?? 0) + (counts?.failed ?? 0) + approvals;
+  // What visitors sent to shared albums waits to be accepted.
+  const visitors = useVisitorPhotos().data?.length ?? 0;
+  const waiting = (counts?.review ?? 0) + (counts?.failed ?? 0) + approvals + visitors;
   const deadlines = (subs?.deadlines ?? []).filter(
     (s) => s.cancel_by && daysUntil(s.cancel_by) <= 7,
   ).length;

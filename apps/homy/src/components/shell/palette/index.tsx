@@ -3,7 +3,6 @@ import {
   type Found,
   type FoundIn,
   type FoundKind,
-  formatDate,
   type Recent,
   rankItems,
   useIsGone,
@@ -27,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApps } from "@/apps";
 import { type ItemAction, ItemMenu } from "@/components/item-menu";
+import { ShareDialog } from "@/components/share-link";
 import { SpaceMark, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +40,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd } from "@/components/ui/kbd";
 import { MOD, TOUCH } from "@/lib/keys";
 import { useAssistant, usePalette } from "@/lib/palette";
-import { ShareDialog } from "@/routes/files/share";
 import { focusMain } from "../keyboard";
 import { useFoundActions, type Windows } from "./actions";
 import { type Command as Entry, useCommands } from "./commands";
@@ -61,7 +60,7 @@ function opensPalette(e: globalThis.KeyboardEvent): boolean {
  * screen and with the keyboard alone.
  */
 export function Palette() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { open, asking, setOpen } = usePalette();
   // The windows an action opens, which stay once the palette is gone.
   const share = useShareAction();
@@ -123,11 +122,7 @@ export function Palette() {
         </DialogContent>
       </Dialog>
       {share.dialog}
-      <ShareDialog
-        item={link}
-        onClose={() => setLink(null)}
-        date={(iso) => formatDate(iso, i18n.language)}
-      />
+      <ShareDialog item={link} onClose={() => setLink(null)} />
     </>
   );
 }

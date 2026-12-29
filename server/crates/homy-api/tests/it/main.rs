@@ -8,6 +8,7 @@ mod common;
 mod accounts;
 mod activity;
 mod ai;
+mod album_shares;
 mod albums;
 mod apps;
 mod assistant;

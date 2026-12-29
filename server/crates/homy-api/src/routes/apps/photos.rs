@@ -16,6 +16,7 @@ use homy_core::{
     photos::{
         self, Album, AlbumPhotos, FilePhotos, Filed, MonthCount, NewAlbum, NewPhoto, Photo,
         PhotoPage, PhotoQuery, PhotoSection, SectionGroup, UpdateAlbum, UpdatePhoto,
+        shared::{self, AlbumReach, VisitorDecided, VisitorDecision, VisitorPhoto},
     },
     spaces::SpaceFilter,
 };
@@ -52,6 +53,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update_album, delete_album))
         .routes(routes!(add_album_photos))
         .routes(routes!(remove_album_photo))
+        .routes(routes!(album_reach))
+        .routes(routes!(visitor_photos))
+        .routes(routes!(visitor_photo_thumbnail))
+        .routes(routes!(decide_visitor_photos))
 }
 
 /// Multipart upload form.
@@ -65,7 +70,10 @@ struct PhotoForm {
 }
 
 /// Read an upload of Photos: videos up to `HOMY_MAX_VIDEO_MB`, images up to `HOMY_MAX_UPLOAD_MB`.
-async fn read_media(s: &AppState, form: Multipart) -> Result<crate::routes::upload::Upload> {
+pub(crate) async fn read_media(
+    s: &AppState,
+    form: Multipart,
+) -> Result<crate::routes::upload::Upload> {
     let up = crate::routes::upload::read(form, s.config.max_video_bytes).await?;
     let mime = homy_core::files::guess_mime(&up.filename, up.mime.as_deref());
     if !homy_core::video::is_video(&mime) && up.bytes.len() > s.config.max_upload_bytes {
@@ -156,7 +164,7 @@ struct StreamQuery {
 }
 
 /// `bytes=a-b`, `bytes=a-`; anything else (suffixes, several ranges) is ignored.
-fn parse_range(headers: &HeaderMap) -> Option<(u64, Option<u64>)> {
+pub(crate) fn parse_range(headers: &HeaderMap) -> Option<(u64, Option<u64>)> {
     let v = headers.get(header::RANGE)?.to_str().ok()?;
     let (start, end) = v.strip_prefix("bytes=")?.split_once('-')?;
     if end.contains(',') {
@@ -193,6 +201,11 @@ async fn photo_video(
         range,
     )
     .await?;
+    Ok(range_response(part, range.is_some()))
+}
+
+/// Part of a video, as a player asked for it.
+pub(crate) fn range_response(part: homy_core::files::FileRange, partial: bool) -> Response {
     let end = part.start + part.bytes.len() as u64;
     let mut r = Response::new(Body::from(part.bytes));
     let h = r.headers_mut();
@@ -204,13 +217,13 @@ async fn photo_video(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, max-age=3600"),
     );
-    if range.is_some() {
+    if partial {
         *r.status_mut() = StatusCode::PARTIAL_CONTENT;
         if let Ok(v) = format!("bytes {}-{}/{}", part.start, end - 1, part.total).parse() {
             r.headers_mut().insert(header::CONTENT_RANGE, v);
         }
     }
-    Ok(r)
+    r
 }
 
 #[derive(Serialize, ToSchema)]
@@ -455,7 +468,7 @@ async fn photo_version_restore(
 
 /// A file response, kept by the browser for an hour: the grid shows the same photos again and again.
 /// A stand-in for an image still being made is not cached.
-fn photo_response(f: FileContent, download: bool, fixed: bool) -> Response {
+pub(crate) fn photo_response(f: FileContent, download: bool, fixed: bool) -> Response {
     let mut r = file_response(f, download);
     let cache = if fixed {
         "private, max-age=3600"
@@ -542,4 +555,55 @@ async fn remove_album_photo(
     Ok(Json(
         photos::remove_from_album(&s.db, &a.viewer(), id, photo_id).await?,
     ))
+}
+
+/// How much a link to the album would show: with its sub-albums, and what only I see.
+#[utoipa::path(get, path = "/albums/{id}/reach", tag = "photos",
+    responses((status = 200, body = AlbumReach), (status = 404)))]
+async fn album_reach(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<AlbumReach>> {
+    Ok(Json(shared::reach(&s.db, &a.viewer(), id).await?))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct VisitorPhotosQuery {
+    album_id: Option<Uuid>,
+}
+
+/// Photos visitors sent through links to albums I can edit, waiting to be accepted.
+#[utoipa::path(get, path = "/visitor-photos", tag = "photos", params(VisitorPhotosQuery),
+    responses((status = 200, body = Vec<VisitorPhoto>)))]
+async fn visitor_photos(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<VisitorPhotosQuery>,
+) -> Result<Json<Vec<VisitorPhoto>>> {
+    Ok(Json(shared::waiting(&s.db, &a, q.album_id).await?))
+}
+
+#[utoipa::path(get, path = "/visitor-photos/{id}/thumbnail", tag = "photos",
+    responses((status = 200, description = "Image bytes", content_type = "image/jpeg"),
+        (status = 404)))]
+async fn visitor_photo_thumbnail(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let f = shared::waiting_thumbnail(&s.db, &s.storage, &a, id).await?;
+    Ok(photo_response(f, false, true))
+}
+
+/// Add visitors' photos to their album, or delete them.
+#[utoipa::path(post, path = "/visitor-photos/decision", tag = "photos",
+    request_body = VisitorDecision, responses((status = 200, body = VisitorDecided)))]
+async fn decide_visitor_photos(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(d): Json<VisitorDecision>,
+) -> Result<Json<VisitorDecided>> {
+    Ok(Json(shared::decide(&s.db, &s.storage, &a, d).await?))
 }

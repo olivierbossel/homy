@@ -441,8 +441,11 @@ export function photoMonth(p: Photo): string {
 }
 
 /** The timeline section of a photo, in local time: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
-export function photoSection(p: Photo, grouping: "day" | "month" | "year"): string {
-  const d = new Date(p.taken_at ?? p.created_at);
+export function photoSection(
+  p: { taken_at?: string | null; created_at?: string },
+  grouping: "day" | "month" | "year",
+): string {
+  const d = new Date(p.taken_at ?? p.created_at ?? 0);
   const y = String(d.getFullYear());
   const m = String(d.getMonth() + 1).padStart(2, "0");
   if (grouping === "year") return y;
@@ -840,5 +843,60 @@ export function useSetPhotoPreferences() {
 export function useSetPhotoMe() {
   return useMyPhotosMutation(async (api, body: Schemas["SetMe"]) =>
     unwrap(await api.PUT("/api/photos/me", { body })),
+  );
+}
+
+// ------------------------------------------------------------ links to albums
+
+/** A photo a visitor sent through a link to an album, waiting to be accepted. */
+export type VisitorPhoto = Schemas["VisitorPhoto"];
+
+/** How much a link to an album would show: its photos, its sub-albums, and what only I see. */
+export function useAlbumReach(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["photos", hid, "reach", id],
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/albums/{id}/reach", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
+/** What visitors sent to albums I can edit (or to one of them), oldest first. */
+export function useVisitorPhotos(album?: string) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: ["photos", hid, "visitors", album ?? ""],
+    enabled: on,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/visitor-photos", { params: { query: { album_id: album } } })),
+  });
+}
+
+/** The picture of a visitor's photo that waits. */
+export function useVisitorPhotoImage(p: VisitorPhoto) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["visitor-photo-image", hid, p.id],
+    enabled: p.has_thumb,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/visitor-photos/{id}/thumbnail", {
+          params: { path: { id: p.id } },
+          parseAs: "blob",
+        }),
+      ) as unknown as Blob,
+  });
+}
+
+/** Add visitors' photos to their album (`accept`), or delete them. */
+export function useDecideVisitorPhotos() {
+  return usePhotoMutation(async (api, body: { ids: string[]; accept: boolean }) =>
+    unwrap(await api.POST("/api/visitor-photos/decision", { body })),
   );
 }

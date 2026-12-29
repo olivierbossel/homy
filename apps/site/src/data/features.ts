@@ -267,6 +267,7 @@ export const features: Feature[] = [
       "On this day: the same date in earlier years",
       "Duplicates and blurry photos, ready to clean up",
       "Albums inside albums, and slideshows",
+      "Share an album by link, with a password if you like, and let guests add their photos",
       "Store photos compressed to save space, if you choose to",
       "Import folders already on your NAS without moving them",
     ],

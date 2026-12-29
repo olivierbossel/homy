@@ -9,6 +9,7 @@ import { KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useLinkOrigin } from "@/components/share-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +22,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { CopyField } from "../settings-ui";
-import { useLinkOrigin } from "./share";
 
 /**
  * Connect a computer: the WebDAV address, the member's email and an app password, so Finder,

@@ -435,6 +435,18 @@ still kept and downloadable, but get no poster and only play where the browser c
 Videos play from links signed by the server that work for 6 hours, so a `<video>` player can
 read them in parts.
 
+### Share an album outside the household
+
+An album's menu has **Share link…**. It makes a link that opens the album, with the albums inside it,
+for anyone who has it, without an account. You choose how long it works, a password, whether visitors
+can download, whether to remove where the photos were taken, and whether visitors can add photos.
+Theirs wait in the album and on Today until someone who can edit the album accepts them. Find, change
+and stop your links in the album's **Share link…** or in **Settings → Links**.
+
+- Links open away from home only when Homy has a public address (**Admin → Remote access**).
+- Removing the location of videos needs ffmpeg. Without it, those videos aren't sent.
+- Without downloads, visitors can still save what their browser shows.
+
 ## Compressed storage
 
 By default Photos keeps every photo and video as it came in. In Photos → Settings → Household →

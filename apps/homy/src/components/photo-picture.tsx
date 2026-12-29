@@ -27,18 +27,23 @@ export function PhotoBlur({ hash }: { hash: string }) {
  */
 export function PhotoPicture({
   blob,
+  src,
   hash,
   fallback,
   className,
   onLoad,
+  onError,
 }: {
-  blob: Blob | undefined;
+  blob?: Blob;
+  /** Its address, where the browser can load it by itself (a share link). */
+  src?: string;
   hash: string | null | undefined;
   fallback?: ReactNode;
   className?: string;
   onLoad?: (img: HTMLImageElement) => void;
+  onError?: () => void;
 }) {
-  const url = useObjectUrl(blob);
+  const url = useObjectUrl(blob) ?? src;
   // Here already, such as when scrolling back: nothing to fade.
   const [here] = useState(!!blob);
   const [loaded, setLoaded] = useState(false);
@@ -55,6 +60,7 @@ export function PhotoPicture({
             setLoaded(true);
             onLoad?.(e.currentTarget);
           }}
+          onError={onError}
           className={cn(
             "relative size-full object-cover",
             className,
