@@ -116,7 +116,7 @@ function Waiting({ items, albums = false }: { items: VisitorPhoto[]; albums?: bo
                 </Button>
                 <Button
                   size="icon-sm"
-                  variant="outline"
+                  variant="destructive"
                   disabled={decide.isPending}
                   aria-label={t("visitors.declineName", { name: p.filename })}
                   onClick={() => setDeclining([p.id])}
@@ -136,7 +136,7 @@ function Waiting({ items, albums = false }: { items: VisitorPhoto[]; albums?: bo
           </Button>
           <Button
             size="sm"
-            variant="outline"
+            variant="destructive"
             disabled={decide.isPending}
             onClick={() => setDeclining(ids)}
           >

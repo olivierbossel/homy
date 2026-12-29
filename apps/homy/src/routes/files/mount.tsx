@@ -114,7 +114,7 @@ export function MountDialog({ open, onClose }: { open: boolean; onClose: () => v
                   </span>
                   <Button
                     size="icon"
-                    variant="ghost"
+                    variant="destructive-ghost"
                     aria-label={t("mount.revoke", { name: p.name })}
                     onClick={() =>
                       void ops.revoke(p.id).catch((err) => toast.error(errorMessage(err, t)))

@@ -584,8 +584,8 @@ export function CalendarSettingsDialog({
             </Button>
             {canEdit && !c.is_default && (
               <Button
-                variant="ghost"
-                className="h-11 w-fit rounded-full px-5 text-destructive hover:text-destructive"
+                variant="destructive-ghost"
+                className="h-11 w-fit rounded-full px-5"
                 onClick={() => setDeleting(true)}
               >
                 <Trash2 />

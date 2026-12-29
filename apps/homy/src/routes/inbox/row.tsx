@@ -32,6 +32,13 @@ export function Score({ item, className }: { item: InboxItem; className?: string
 }
 
 /** The answers of an entry: words where there is room, else only their icons. */
+/** What refuses is red (DESIGN.md → The Red Means Gone Rule). */
+function look(act: Act, compact: boolean) {
+  if (act.refuses) return compact ? "destructive-ghost" : "destructive";
+  if (act.main) return compact ? "outline" : "default";
+  return compact ? "ghost" : "outline";
+}
+
 export function ActButtons({
   acts,
   title,
@@ -52,7 +59,7 @@ export function ActButtons({
           key={act.id}
           type="button"
           size={compact ? "sm" : "default"}
-          variant={act.main ? (compact ? "outline" : "default") : compact ? "ghost" : "outline"}
+          variant={look(act, compact)}
           disabled={act.disabled}
           aria-label={t("inbox.actOn", { action: act.label, title })}
           onClick={() => onAct(act)}

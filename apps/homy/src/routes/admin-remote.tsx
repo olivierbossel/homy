@@ -415,7 +415,7 @@ function DomainPanel({ data }: { data: Overview }) {
           {settings.public_url && !settings.public_url_from_env && (
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive-ghost"
               className="h-11 rounded-full"
               disabled={pending}
               onClick={() => save({ public_url: null })}

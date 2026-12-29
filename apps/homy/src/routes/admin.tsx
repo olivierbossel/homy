@@ -177,9 +177,9 @@ function Households() {
                 </td>
                 <td className={`${td} text-right`}>
                   <Button
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
-                    className="rounded-full text-muted-foreground hover:text-destructive"
+                    className="rounded-full"
                     aria-label={`${t("admin.delete")} ${h.name}`}
                     onClick={() => setDeleting(h)}
                   >
@@ -617,8 +617,8 @@ function OAuthClientForm({ provider: p }: { provider: ProviderSetting }) {
         {current && (
           <Button
             type="button"
-            variant="ghost"
-            className="h-(--control-sm) rounded-full text-destructive hover:text-destructive"
+            variant="destructive-ghost"
+            className="h-(--control-sm) rounded-full"
             disabled={remove.isPending}
             onClick={() => remove.mutate(p.id)}
           >

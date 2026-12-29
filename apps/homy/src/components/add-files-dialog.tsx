@@ -320,9 +320,9 @@ function FileRow({ file, onRemove }: { file: File; onRemove: () => void }) {
         </span>
       </span>
       <Button
-        variant="ghost"
+        variant="destructive-ghost"
         size="icon"
-        className="size-(--control-sm) shrink-0 rounded-full text-muted-foreground"
+        className="size-(--control-sm) shrink-0 rounded-full"
         aria-label={t("addFiles.remove", { name: file.name })}
         onClick={onRemove}
       >

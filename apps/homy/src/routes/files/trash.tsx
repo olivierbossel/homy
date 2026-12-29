@@ -93,14 +93,14 @@ export function TrashView({
               <RotateCcw />
               {t("files.restoreCount", { count: selected.length })}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setConfirm({ ids: selected })}>
+            <Button variant="destructive" size="sm" onClick={() => setConfirm({ ids: selected })}>
               <X />
               {t("files.deleteForever")}
             </Button>
           </>
         )}
         <Button
-          variant="outline"
+          variant="destructive"
           size="sm"
           disabled={!items.length}
           onClick={() => setConfirm({ ids: null })}

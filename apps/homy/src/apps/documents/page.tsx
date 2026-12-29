@@ -1077,9 +1077,9 @@ function TagManager({
                       {t("docs.rename")}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="icon"
-                      className="size-(--control-sm) rounded-full text-muted-foreground"
+                      className="size-(--control-sm) rounded-full"
                       aria-label={t("docs.removeTagNamed", { tag: tc.tag })}
                       onClick={() => setDeleting(tc.tag)}
                     >
@@ -1356,8 +1356,8 @@ function DocumentDialog({
             <DialogActions>
               <Button
                 type="button"
-                variant="ghost"
-                className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                variant="destructive-ghost"
+                className="mr-auto h-11 rounded-full px-4"
                 onClick={() => setConfirm(true)}
               >
                 <Trash2 />

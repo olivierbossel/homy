@@ -170,7 +170,7 @@ function ChoreBoard({
                   </span>
                 </span>
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   size="sm"
                   className="rounded-full"
                   onClick={() => onDecide(p.completion_id, false)}
@@ -445,7 +445,7 @@ function ChoreDialog({ chore, onClose }: { chore: Chore | null; onClose: () => v
           </div>
           <DialogFooter className="gap-2 sm:justify-between">
             {chore ? (
-              <Button type="button" variant="ghost" onClick={remove} disabled={busy}>
+              <Button type="button" variant="destructive-ghost" onClick={remove} disabled={busy}>
                 <Trash2 />
                 {t("chores.remove")}
               </Button>
@@ -557,7 +557,7 @@ function PocketCard({ pocket, parent }: { pocket: Pocket; parent: boolean }) {
         {parent && a && (
           <Button
             size="sm"
-            variant="ghost"
+            variant="destructive-ghost"
             className="rounded-full"
             onClick={stop}
             disabled={setAllowance.isPending}

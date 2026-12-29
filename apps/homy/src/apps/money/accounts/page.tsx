@@ -820,8 +820,8 @@ function TransactionDialog({
           {tx && (
             <Button
               type="button"
-              variant="ghost"
-              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              variant="destructive-ghost"
+              className="mr-auto h-11 rounded-full px-4"
               onClick={() => del.mutate(tx.id, { onSuccess: onClose, onError })}
             >
               <Trash2 />
@@ -990,8 +990,8 @@ function AccountDialog({
           {account && (
             <Button
               type="button"
-              variant="ghost"
-              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              variant="destructive-ghost"
+              className="mr-auto h-11 rounded-full px-4"
               onClick={() => setConfirm(true)}
             >
               <Trash2 />
@@ -1147,9 +1147,9 @@ function Balances({ account }: { account: Account }) {
                 {formatMoney(b.balance_minor, account.currency, i18n.language)}
               </span>
               <Button
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
-                className="size-(--control-sm) rounded-full text-muted-foreground"
+                className="size-(--control-sm) rounded-full"
                 aria-label={t("accounts.deleteBalance")}
                 onClick={() => del.mutate({ accountId: account.id, id: b.id }, { onError })}
               >

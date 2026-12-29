@@ -148,7 +148,7 @@ export function LinkFields({
             <Button
               type="button"
               size="sm"
-              variant="ghost"
+              variant="destructive-ghost"
               className="justify-self-start"
               aria-pressed={!value.keep}
               onClick={() => set({ keep: !value.keep })}
@@ -282,7 +282,12 @@ export function LinkRow({
   const decide = link.status === "pending" ? onDecide : undefined;
   const actions: ItemActions = [
     decide && { label: t("shares.approve"), icon: Check, onSelect: () => decide(true) },
-    decide && { label: t("shares.refuse"), icon: X, onSelect: () => decide(false) },
+    decide && {
+      label: t("shares.refuse"),
+      icon: X,
+      destructive: true,
+      onSelect: () => decide(false),
+    },
     active && { label: t("shares.copy"), icon: Copy, onSelect: () => void copy(address) },
     change && { label: t("shares.change"), icon: Pencil, onSelect: onEdit },
     active &&
@@ -358,7 +363,7 @@ export function LinkRow({
               </Button>
               <Button
                 size="sm"
-                variant="outline"
+                variant="destructive"
                 className="max-sm:order-1"
                 onClick={() => decide(false)}
               >
@@ -391,13 +396,23 @@ export function LinkRow({
             </Button>
           )}
           {stop && (
-            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={onStop}>
+            <Button
+              size="sm"
+              variant="destructive-ghost"
+              className="max-sm:hidden"
+              onClick={onStop}
+            >
               <Ban />
               {t("shares.revoke")}
             </Button>
           )}
           {forget && (
-            <Button size="sm" variant="ghost" className="max-sm:order-1" onClick={onForget}>
+            <Button
+              size="sm"
+              variant="destructive-ghost"
+              className="max-sm:order-1"
+              onClick={onForget}
+            >
               <Trash2 />
               {t("shares.forget")}
             </Button>

@@ -194,7 +194,7 @@ export function Home({
               </Button>
             )}
             {(running || phase === "starting") && (
-              <Button variant="outline" onClick={() => attempt(t, native.stop)}>
+              <Button variant="destructive" onClick={() => attempt(t, native.stop)}>
                 <Square />
                 {t("serverApp.stop")}
               </Button>

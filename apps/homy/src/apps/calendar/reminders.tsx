@@ -79,7 +79,7 @@ export function RemindersField({
                 {text}
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive-ghost"
                   size="icon"
                   data-compact
                   className="size-(--control-xs) rounded-full"

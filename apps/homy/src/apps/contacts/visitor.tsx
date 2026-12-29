@@ -266,8 +266,8 @@ function SharedList({
                 {canEdit(open) && (
                   <>
                     <Button
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive sm:mr-auto"
+                      variant="destructive-ghost"
+                      className="sm:mr-auto"
                       onClick={() => setDeleting(open)}
                     >
                       <Trash2 />

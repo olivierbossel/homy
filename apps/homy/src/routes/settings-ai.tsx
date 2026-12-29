@@ -271,8 +271,8 @@ function PhotoAnalysis({ canEdit, isOwner }: { canEdit: boolean; isOwner: boolea
           )}
           {isOwner && status.faces > 0 && (
             <Button
-              variant="ghost"
-              className="rounded-full text-destructive"
+              variant="destructive-ghost"
+              className="rounded-full"
               onClick={() => setConfirm(true)}
             >
               <Trash2 />
@@ -783,7 +783,7 @@ function Providers({
                     <Pencil />
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
                     className="rounded-full"
                     aria-label={`${t("ai.remove")} ${p.name}`}

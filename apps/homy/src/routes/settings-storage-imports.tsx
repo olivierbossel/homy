@@ -144,7 +144,7 @@ function ImportCard({ item: i }: { item: StorageImport }) {
             <RefreshCw />
           </Button>
           <Button
-            variant="ghost"
+            variant="destructive-ghost"
             size="icon"
             title={t("storage.importRemove")}
             aria-label={t("storage.importRemove")}

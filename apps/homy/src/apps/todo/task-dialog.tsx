@@ -334,8 +334,8 @@ function Detail({
       <DialogActions>
         {!locked && (
           <Button
-            variant="ghost"
-            className="mr-auto text-destructive hover:text-destructive"
+            variant="destructive-ghost"
+            className="mr-auto"
             disabled={del.isPending}
             onClick={() => remove(task, () => (parent ? onOpen(parent.id) : onClose()))}
           >

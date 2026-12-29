@@ -479,7 +479,7 @@ function Basket({
           {t("shopping.inBasket")} · {items.length}
         </h3>
         <Button
-          variant="ghost"
+          variant="destructive-ghost"
           className="h-(--control-sm) rounded-full px-4"
           disabled={clear.isPending}
           // Awaited, not `mutate` callbacks: the basket unmounts once the list refetches empty,
@@ -601,8 +601,8 @@ function ItemDialog({ item, onClose }: { item: ShoppingItem | null; onClose: () 
           <DialogFooter className="gap-2 sm:justify-between">
             <Button
               type="button"
-              variant="ghost"
-              className="rounded-full text-destructive hover:text-destructive"
+              variant="destructive-ghost"
+              className="rounded-full"
               disabled={del.isPending}
               onClick={() => item && del.mutate(item.id, { onSuccess: onClose, onError })}
             >

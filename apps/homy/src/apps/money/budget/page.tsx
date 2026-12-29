@@ -788,8 +788,8 @@ function BudgetDialog({
         <DialogFooter>
           {monthly != null && category && (
             <Button
-              variant="ghost"
-              className="mr-auto rounded-full text-destructive hover:text-destructive"
+              variant="destructive-ghost"
+              className="mr-auto rounded-full"
               onClick={() =>
                 setBudget.mutate(
                   { space, categoryId: category.id, amount: null },

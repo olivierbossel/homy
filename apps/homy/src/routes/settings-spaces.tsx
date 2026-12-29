@@ -232,6 +232,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
     !!me && {
       label: t("spaces.leave"),
       icon: LogOut,
+      destructive: true,
       separated: true,
       onSelect: () =>
         removeMember.mutate(
@@ -291,7 +292,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
                     </SelectContent>
                   </Select>
                   <Button
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
                     aria-label={t("spaces.removeMember", { name: m.name })}
                     onClick={() =>

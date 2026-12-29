@@ -142,9 +142,9 @@ function DevicesSection() {
                 </p>
               </div>
               <Button
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
-                className="size-(--control-sm) rounded-full text-destructive hover:text-destructive"
+                className="size-(--control-sm) rounded-full"
                 aria-label={t("calendar.sync.revokeLabel", { name: p.name })}
                 disabled={revoke.isPending}
                 onClick={() =>
@@ -224,8 +224,8 @@ function ThisDeviceSection() {
                 {t("contacts.device.syncNow")}
               </Button>
               <Button
-                variant="ghost"
-                className="rounded-full text-destructive hover:text-destructive"
+                variant="destructive-ghost"
+                className="rounded-full"
                 disabled={disconnect.isPending}
                 onClick={() =>
                   disconnect.mutate(undefined, {

@@ -76,8 +76,8 @@ function ConnectedAgents() {
                   </p>
                 </div>
                 <Button
-                  variant="outline"
-                  className="rounded-full text-destructive hover:text-destructive"
+                  variant="destructive"
+                  className="rounded-full"
                   aria-label={`${t("agents.disconnect")} ${a.name}`}
                   onClick={end}
                 >
@@ -171,9 +171,9 @@ function ApiTokens() {
               </p>
             </div>
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="ml-6 rounded-full text-destructive hover:text-destructive"
+              className="ml-6 rounded-full"
               onClick={() => revoke.mutate(tok.id)}
             >
               {t("settings.revoke")}

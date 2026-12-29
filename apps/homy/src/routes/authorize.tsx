@@ -142,7 +142,7 @@ function Consent() {
         <div className="grid gap-2 sm:grid-cols-2">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="h-11 rounded-full"
             disabled={busy}
             onClick={() => window.location.assign(a.refuse_url)}

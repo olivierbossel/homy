@@ -406,7 +406,7 @@ export function ContactFields({
               {(photo || (contact?.photo_etag && !dropPhoto)) && (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive-ghost"
                   className="h-(--control-sm) rounded-full px-4"
                   onClick={() => {
                     setPhotoFile(null);
@@ -520,8 +520,8 @@ export function ContactFields({
         {contact && (
           <Button
             type="button"
-            variant="ghost"
-            className="h-11 rounded-full px-4 mr-auto text-destructive hover:text-destructive"
+            variant="destructive-ghost"
+            className="h-11 rounded-full px-4 mr-auto"
             onClick={() => setConfirm(true)}
           >
             <Trash2 />

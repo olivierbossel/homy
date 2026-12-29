@@ -237,10 +237,10 @@ function HistoryList({ onPick }: { onPick: (id: string) => void }) {
             </p>
           </button>
           <Button
-            variant="ghost"
+            variant="destructive-ghost"
             size="icon"
             aria-label={t("assistant.delete")}
-            className="rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
             onClick={() => remove.mutate(c.id, { onSuccess: () => c.id === current && show(null) })}
           >
             <Trash2 />

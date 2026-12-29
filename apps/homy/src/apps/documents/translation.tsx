@@ -186,7 +186,7 @@ export function DocumentTranslation({ doc, start }: { doc: DocumentDetail; start
               </Button>
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive-ghost"
                 size="sm"
                 className="rounded-full"
                 disabled={remove.isPending}

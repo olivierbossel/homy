@@ -254,7 +254,7 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
                 {t("models.test")}
               </Button>
               <Button
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
                 className="rounded-full"
                 aria-label={`${t("models.delete")} ${m.name}`}

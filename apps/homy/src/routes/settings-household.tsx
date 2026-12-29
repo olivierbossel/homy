@@ -161,7 +161,7 @@ function DangerZone() {
             </p>
           </div>
           <Button
-            variant="outline"
+            variant="destructive"
             className="h-(--control-sm) shrink-0 rounded-full px-5"
             disabled={lastOwner || !members}
             onClick={() => setDialog("leave")}

@@ -568,8 +568,8 @@ function SubscriptionDialog({
           {existing && (
             <Button
               type="button"
-              variant="ghost"
-              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              variant="destructive-ghost"
+              className="mr-auto h-11 rounded-full px-4"
               onClick={() => setConfirm(true)}
             >
               <Trash2 />

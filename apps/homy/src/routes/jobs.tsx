@@ -376,7 +376,7 @@ function StopDialog({
               </Button>
               {canTurnOff && (
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   className="rounded-full"
                   disabled={update.isPending || control.isPending}
                   onClick={() => update.mutate({ id: job.group, enabled: false }, done)}
@@ -545,7 +545,14 @@ function DownloadsSection({ downloads }: { downloads: ModelDownload[] }) {
           return (
             <ItemMenu
               key={d.id}
-              actions={[admin && { label: t("jobs.cancelDownload"), icon: X, onSelect: cancel }]}
+              actions={[
+                admin && {
+                  label: t("jobs.cancelDownload"),
+                  icon: X,
+                  destructive: true,
+                  onSelect: cancel,
+                },
+              ]}
             >
               <li className="flex items-start gap-3 py-3">
                 <div className="min-w-0 flex-1">

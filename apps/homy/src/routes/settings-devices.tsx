@@ -114,7 +114,7 @@ function DeviceRow({
             .join(" · ")}
         </p>
       </div>
-      <Button variant="ghost" size="sm" onClick={onForget}>
+      <Button variant="destructive-ghost" size="sm" onClick={onForget}>
         {t("settings.forgetDevice")}
       </Button>
     </li>

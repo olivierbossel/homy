@@ -161,7 +161,7 @@ export function GuestsField({
                 {!readOnly && (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
                     className="size-(--control-sm) shrink-0 rounded-full"
                     aria-label={t("calendar.guests.removeOne", { email: g.email })}
@@ -290,7 +290,7 @@ export function MeetingField({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive-ghost"
             size="icon"
             className="size-(--control-sm) rounded-full"
             aria-label={t("calendar.meeting.remove")}
@@ -668,7 +668,7 @@ export function CalendarPreferencesPanel() {
         <div key={a.id} className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate text-sm">{a.display}</span>
           <Button
-            variant="outline"
+            variant="destructive"
             className="h-(--control-sm) rounded-full px-4"
             disabled={del.isPending}
             onClick={() => del.mutate(a.id, { onError: (e) => toast.error(errorMessage(e, t)) })}

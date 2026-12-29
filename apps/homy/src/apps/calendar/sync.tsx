@@ -194,9 +194,9 @@ function DevicesSection() {
                 </p>
               </div>
               <Button
-                variant="ghost"
+                variant="destructive-ghost"
                 size="icon"
-                className="size-(--control-sm) rounded-full text-destructive hover:text-destructive"
+                className="size-(--control-sm) rounded-full"
                 aria-label={t("calendar.sync.revokeLabel", { name: p.name })}
                 disabled={revoke.isPending}
                 onClick={() =>
@@ -251,8 +251,8 @@ function FeedSection() {
       <div className="flex flex-wrap justify-end gap-2">
         {active && (
           <Button
-            variant="ghost"
-            className="rounded-full text-destructive hover:text-destructive"
+            variant="destructive-ghost"
+            className="rounded-full"
             disabled={revoke.isPending}
             onClick={() => revoke.mutate(undefined, { onSuccess: () => setUrl(null), onError })}
           >
@@ -349,8 +349,8 @@ function ThisDeviceSection() {
                 {t("calendar.device.syncNow")}
               </Button>
               <Button
-                variant="ghost"
-                className="rounded-full text-destructive hover:text-destructive"
+                variant="destructive-ghost"
+                className="rounded-full"
                 disabled={disconnect.isPending}
                 onClick={() =>
                   disconnect.mutate(undefined, {

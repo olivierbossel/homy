@@ -94,7 +94,7 @@ export function SignDialog({
                       <Kept drawing={s.drawing} />
                     </button>
                     <Button
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="icon"
                       aria-label={t("pdf.forgetSignature", { n: i + 1 })}
                       disabled={remove.isPending}

@@ -94,9 +94,9 @@ export function DocumentEntries({ documentId }: { documentId: string }) {
                   )}
                 </RouterLink>
                 <Button
-                  variant="ghost"
+                  variant="destructive-ghost"
                   size="icon"
-                  className="size-(--control-sm) rounded-full text-muted-foreground"
+                  className="size-(--control-sm) rounded-full"
                   aria-label={t("docs.entries.unlink", { title: l.title })}
                   disabled={unlink.isPending}
                   onClick={() =>

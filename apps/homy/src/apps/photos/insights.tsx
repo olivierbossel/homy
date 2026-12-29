@@ -747,8 +747,8 @@ export function BlurryView() {
                     {t("photos.keepBlurry")}
                   </Button>
                   <Button
-                    variant="ghost"
-                    className="h-(--control-sm) rounded-full px-4 text-destructive"
+                    variant="destructive-ghost"
+                    className="h-(--control-sm) rounded-full px-4"
                     disabled={busy}
                     onClick={() => deleteIt(p)}
                   >

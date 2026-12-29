@@ -381,11 +381,7 @@ function EventCard({
       </DialogBody>
       {canEdit && (
         <DialogFooter>
-          <Button
-            variant="ghost"
-            className="text-destructive hover:text-destructive sm:mr-auto"
-            onClick={onDelete}
-          >
+          <Button variant="destructive-ghost" className="sm:mr-auto" onClick={onDelete}>
             <Trash2 />
             {o.recurring ? t("calendar.deleteSeries") : t("calendar.delete")}
           </Button>

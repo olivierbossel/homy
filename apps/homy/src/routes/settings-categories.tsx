@@ -121,9 +121,9 @@ export function CategorySettings() {
                     → {c ? categoryName(c, t) : "—"}
                   </span>
                   <Button
-                    variant="ghost"
+                    variant="destructive-ghost"
                     size="icon"
-                    className="size-(--control-sm) rounded-full text-muted-foreground"
+                    className="size-(--control-sm) rounded-full"
                     aria-label={t("invoices.delete")}
                     onClick={() => deleteRule.mutate(r.id, { onError })}
                   >
@@ -170,9 +170,9 @@ function CategoryItem({ category, onDelete }: { category: Category; onDelete: ()
         className="h-(--control-sm) flex-1 border-transparent bg-transparent shadow-none"
       />
       <Button
-        variant="ghost"
+        variant="destructive-ghost"
         size="icon"
-        className="size-(--control-sm) shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+        className="size-(--control-sm) shrink-0 rounded-full"
         aria-label={`${t("invoices.delete")}: ${display}`}
         onClick={onDelete}
       >

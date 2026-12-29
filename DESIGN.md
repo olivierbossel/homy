@@ -273,6 +273,8 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 ### Named Rules
 **The One Ember Rule.** Ember appears only on what needs the user (due, overdue, to review, copy-this-now), on focus, and in the two identity marks (logo dot, Ask spark). If removing the ember from an element would not hide something the user must act on, it should not be ember.
 
+**The Red Means Gone Rule.** Every action that takes something away is Brick, wherever it stands: delete, remove, reject, decline, refuse, revoke, disconnect, leave, empty, stop. It is Brick at rest, not only under the pointer, and before the question that confirms it as well as inside. What only closes or puts off stays neutral: Cancel, Close, Not now, Dismiss, Sign out. Brick also means an error or the highest priority, never decoration.
+
 **The Content First Rule.** The accent belongs to the content, never to the navigation. The sidebar has no background, border, shadow or dividing line; its current page is a Nav Fill with Ink text. If the eye lands on the navigation before the page, the navigation is too loud.
 
 **The Ink Pill Rule.** Inside a page, selection is an ink pill, never an ember fill or an underline. Tabs, page sections, folder trees and the primary button share it. The navigation doesn't use it (Content First Rule).
@@ -363,7 +365,7 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 
 **Ghost icon button** — round, 40px (44px on touch), Ink Soft icon; hover fills Hush and darkens to Ink.
 
-**Destructive button** — round ghost with Brick text; hover keeps Brick text on a Brick wash.
+**Destructive button** — two variants of the shadcn Button, never classes of your own. `variant="destructive"` (Brick text on a Brick wash) where the neutral buttons beside it are filled or outlined, and to confirm in a dialog. `variant="destructive-ghost"` (Brick text; hover adds the wash) in rows, for icons, and for the quiet button at the start of a dialog's footer. In a menu, `destructive: true` on the `ItemAction`.
 
 **Side navigation** — bare on the ground: logo, household switcher (from two households), space selector (the icons and names of the selected spaces; a click switches to a space, ⌘ or Ctrl + click or a long press adds or removes one, and the menu says so), module list, household settings, user menu. One plain list, without headings. Rows are 44px (56px with a mark: household, account) with 10px corners, a 20px icon (1.75 stroke) and Nav text in Ink Soft; hover darkens to Ink on a faint Nav Fill. The active item sits on a single Nav Fill that glides between rows (320ms, cubic-bezier(0.16, 1, 0.3, 1)); its label turns Ink at 500. Every row takes `navRow` (`components/shell/nav-row.ts`), so icons and labels keep to two vertical lines.
 
@@ -479,6 +481,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - **Don't** build a generic SaaS dashboard: no grids of identical KPI cards, no chart-first home screen.
 - **Don't** pack it dense: never more than a few panels per view and never under a 16px gap.
 - **Don't** make a control smaller than Simple first allows, or fill a header with icon buttons.
+- **Don't** leave a destructive action grey, or red only on hover (The Red Means Gone Rule).
 - **Don't** use Ember for decoration, headings or selection. (It is `--chart-1`, so in charts it marks the series that needs attention, not just the first one.)
 - **Don't** paint a module wash on a panel, header or chart; it lives in the tile.
 - **Don't** nest a panel inside a panel.

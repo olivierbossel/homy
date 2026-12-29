@@ -150,6 +150,9 @@ The rules at the end of this file ("Working with others in this repository") hol
   Name fields with `Label`, switches with `<Label variant="choice">` and groups with `Legend`
   (`components/ui/label.tsx`, DESIGN.md → Field labels), never with classes of your own.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
+- Destructive actions are red, always (DESIGN.md → The Red Means Gone Rule): whatever deletes, removes, rejects,
+  declines, revokes, disconnects, leaves or stops. `variant="destructive"` or `"destructive-ghost"` on a `Button`,
+  `destructive: true` in a menu, never `text-destructive` by hand. Cancel, Close and Dismiss stay neutral.
 - Simple first (DESIGN.md): controls are at least 40px (44px on touch) through the size tokens
   (`--control`, `--control-sm`, `--control-xs`), a page header shows one main action in words and
   puts the rest in its Options menu (`PageMenu`), and one click opens. A new page joins the list in

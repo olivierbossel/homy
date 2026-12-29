@@ -268,7 +268,7 @@ function LocationCard({ location: l, onEdit }: { location: StorageLocation; onEd
               <Pencil />
             </Button>
             <Button
-              variant="ghost"
+              variant="destructive-ghost"
               size="icon"
               className="rounded-full"
               aria-label={t("storage.remove")}

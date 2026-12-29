@@ -452,9 +452,9 @@ function Connected({ label, channel }: { label: string; channel: ChannelKind }) 
       <span className="size-2 rounded-full bg-success" />
       <p className="flex-1 font-medium">{label}</p>
       <Button
-        variant="outline"
+        variant="destructive"
         size="sm"
-        className="rounded-full text-destructive hover:text-destructive"
+        className="rounded-full"
         disabled={remove.isPending}
         onClick={() => {
           if (window.confirm(t("channels.disconnectConfirm"))) remove.mutate(undefined);
@@ -675,9 +675,9 @@ function LinkMine({
                   </p>
                 </div>
                 <Button
-                  variant="ghost"
+                  variant="destructive-ghost"
                   size="sm"
-                  className="rounded-full text-muted-foreground"
+                  className="rounded-full"
                   onClick={() => remove.mutate(l.id)}
                 >
                   <Unlink /> {t("channels.unlink")}

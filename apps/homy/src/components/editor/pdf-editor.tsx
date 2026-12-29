@@ -701,11 +701,7 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
                           </span>
                         </Button>
                       )}
-                      <Button
-                        variant="ghost"
-                        className="text-destructive"
-                        onClick={() => deleteAll(picked)}
-                      >
+                      <Button variant="destructive-ghost" onClick={() => deleteAll(picked)}>
                         <Trash2 />
                         {t("pdf.deletePage", { count: picked.size })}
                       </Button>
@@ -785,9 +781,8 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
                   <Plus />
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="destructive-ghost"
                   size="icon"
-                  className="text-destructive"
                   aria-label={t("pdf.remove")}
                   onClick={remove}
                 >

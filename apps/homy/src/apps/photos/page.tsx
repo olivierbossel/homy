@@ -1055,8 +1055,8 @@ export function PhotosPage() {
               {t("photos.moveToAlbum")}
             </Button>
             <Button
-              variant="ghost"
-              className="h-(--control-sm) rounded-full px-4 text-destructive"
+              variant="destructive-ghost"
+              className="h-(--control-sm) rounded-full px-4"
               onClick={() => setDeleting([...selected])}
             >
               <Trash2 />
