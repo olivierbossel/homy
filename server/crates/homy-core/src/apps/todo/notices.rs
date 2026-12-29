@@ -88,8 +88,11 @@ pub(super) async fn given(
     .bind(user)
     .bind(task)
     .bind(v.user_id)
-    .execute(tx)
+    .execute(&mut *tx)
     .await?;
+    if let Some(by) = v.user_id {
+        crate::inbox::notices::given(tx, v.household_id, by, task, user).await?;
+    }
     Ok(())
 }
 

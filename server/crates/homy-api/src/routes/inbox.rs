@@ -13,6 +13,7 @@ use homy_core::{
         self, FileRequest, InboxItem, InboxPage, InboxQuery, InboxSettings, Incoming,
         feed::{self, InboxFeed},
         invitations::{self, Answered, CancelledAnswer},
+        notices::{self, ReadNotices},
     },
 };
 use utoipa::ToSchema;
@@ -29,6 +30,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(feed_inbox))
         .routes(routes!(answer_mail_invitation))
         .routes(routes!(answer_cancelled_invitation))
+        .routes(routes!(read_inbox_notices))
         .routes(routes!(get_inbox_settings, set_inbox_settings))
         .routes(routes!(get_item, edit_inbox_item, delete_item))
         .routes(routes!(item_file))
@@ -127,6 +129,18 @@ async fn answer_cancelled_invitation(
     Json(input): Json<CancelledAnswer>,
 ) -> Result<StatusCode> {
     invitations::answer_cancelled(&s.db, &a, id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// "Got it": these notices leave my Inbox.
+#[utoipa::path(post, path = "/inbox/notices/read", tag = "inbox", request_body = ReadNotices,
+    responses((status = 204)))]
+async fn read_inbox_notices(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<ReadNotices>,
+) -> Result<StatusCode> {
+    notices::done(&s.db, &a, &input.ids).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

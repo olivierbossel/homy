@@ -13,13 +13,17 @@ import {
   useDocumentFile,
   useInboxFile,
   usePhotoImage,
+  useSpaces,
   type WaitingEntry,
 } from "@homy/core";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { placeUrl } from "@/apps/calendar/occurrence";
 import { VisitorPhotosList } from "@/apps/photos/visitor-photos";
 import { FilePreview } from "@/components/file-preview";
 import { Fact, Facts, InfoHeader } from "@/components/item-info";
+import { isItemKind, KINDS } from "@/components/share/kinds";
+import { useAudience, useSpaceName } from "@/components/spaces";
 import {
   Sheet,
   SheetContent,
@@ -31,7 +35,16 @@ import { useMedia } from "@/lib/media";
 import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { openLink } from "@/platform/open-link";
-import { type Act, type Described, entryAbout, eventWhen, type PendingChore } from "./kinds";
+import {
+  type Act,
+  type Described,
+  entryAbout,
+  eventWhen,
+  type PendingChore,
+  type SharedThing,
+  type SpaceThing,
+  type TaskThing,
+} from "./kinds";
 import { ActButtons, rowId } from "./row";
 
 interface Shown {
@@ -132,6 +145,12 @@ function Preview({ entry }: { entry: InboxEntry }) {
       return <ChorePreview chore={thing.chore} />;
     case "visitor_photos":
       return <VisitorPhotosList items={thing.photos} />;
+    case "shared":
+      return <SharedPreview thing={thing} />;
+    case "space":
+      return <SpacePreview thing={thing} />;
+    case "task":
+      return <TaskPreview thing={thing} />;
     case "document_entry":
       return <EntryPreview suggestion={thing.suggestion} />;
     case "subscription":
@@ -399,6 +418,80 @@ function SubscriptionPreview({ suggestion: s }: { suggestion: SubscriptionSugges
         </Fact>
         <Fact label={t("docs.entries.interval")}>{t(`subs.everyOne.${s.interval}`)}</Fact>
         <Fact label={t("inbox.lastPaid")}>{formatDate(s.anchor_date, i18n.language)}</Fact>
+      </Facts>
+    </>
+  );
+}
+
+function SharedPreview({ thing }: { thing: SharedThing }) {
+  const { t } = useTranslation();
+  const spaces = useSpaces().data;
+  const name = useSpaceName();
+  const audience = useAudience();
+  const space = spaces?.find((s) => s.id === thing.space_id);
+  return (
+    <>
+      <Facts>
+        <Fact label={t("inbox.sharedByLabel")}>{thing.by_name}</Fact>
+        {space && (
+          <Fact label={t("shared.who")}>
+            {name(space)}
+            <span className="block text-muted-foreground">{audience(space)}</span>
+          </Fact>
+        )}
+      </Facts>
+      {thing.items.length > 1 && (
+        <ul className="-mx-2 grid" data-arrow-nav="rows">
+          {thing.items.map((item) => {
+            const look = KINDS[isItemKind(item.kind) ? item.kind : "file"];
+            return (
+              <li key={item.id}>
+                <Link
+                  to={look.to}
+                  search={look.search?.(item)}
+                  className="flex min-h-(--control) items-center gap-3 rounded-row px-2 py-2 text-sm hover:bg-accent/60"
+                >
+                  <look.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate">{item.name}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function TaskPreview({ thing: { task, by_name } }: { thing: TaskThing }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Facts>
+      <Fact label={t("inbox.givenByLabel")}>{by_name}</Fact>
+      <Fact label={t("inbox.taskList")}>{task.list_name}</Fact>
+      {task.due_date && (
+        <Fact label={t("inbox.taskDue")}>{formatDate(task.due_date, i18n.language)}</Fact>
+      )}
+      {task.description && (
+        <Fact label={t("docs.notes")}>
+          <span className="whitespace-pre-wrap">{task.description}</span>
+        </Fact>
+      )}
+    </Facts>
+  );
+}
+
+function SpacePreview({ thing }: { thing: SpaceThing }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t("inbox.spaceHint")}</p>
+      <Facts>
+        <Fact label={t("inbox.addedByLabel")}>{thing.by_name}</Fact>
+        <Fact label={t("inbox.members")}>{thing.space.members.map((m) => m.name).join(", ")}</Fact>
+        <Fact label={t("inbox.youMay")}>
+          {t(thing.space.role === "read" ? "inbox.mayView" : "inbox.mayEdit")}
+        </Fact>
       </Facts>
     </>
   );

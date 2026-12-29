@@ -520,6 +520,13 @@ fn names_in_exact(idx: &Index, folder: &[String], name: &str) -> Option<String> 
         })
 }
 
+/// An item moved to another space is shared with who sees it there.
+async fn tell(c: &Ctx<'_>, item: (&str, Uuid), from: Uuid, to: Uuid) {
+    if let Some(by) = c.viewer.user_id {
+        crate::inbox::notices::shared(c.db, c.viewer.household_id, by, &[], item, from, to).await;
+    }
+}
+
 /// A file's bytes.
 async fn bytes_of(c: &Ctx<'_>, e: &Entry) -> Result<(Bytes, String)> {
     let f = files::content(c.db, c.storage, c.viewer.household_id, e.file_id).await?;
@@ -559,6 +566,7 @@ async fn put_file(c: &Ctx<'_>, e: &Entry, to: Place, name: &str, copy: bool) -> 
                 .execute(c.db)
                 .await?;
             place::queue(c.db, c.viewer.household_id, &[e.file_id], Duration::ZERO).await?;
+            tell(c, ("file", e.item_id), e.space_id, space).await;
             Ok(Made::File(FileKind::File, e.item_id))
         }
         // A photo, a document or an Inbox file moved to the Files area keeps its stored file.
@@ -588,6 +596,7 @@ async fn put_file(c: &Ctx<'_>, e: &Entry, to: Place, name: &str, copy: bool) -> 
                 },
             )
             .await?;
+            tell(c, ("document", e.item_id), e.space_id, space).await;
             Ok(Made::File(FileKind::Document, e.item_id))
         }
         (_, Place::Documents(_) | Place::DocFolder(..)) => {
@@ -651,6 +660,7 @@ async fn put_file(c: &Ctx<'_>, e: &Entry, to: Place, name: &str, copy: bool) -> 
                     },
                 )
                 .await?;
+                tell(c, ("photo", e.item_id), e.space_id, space).await;
             }
             photos::file_photos(
                 c.db,
@@ -910,6 +920,7 @@ async fn put_folder(
                     .await?;
                 }
                 requeue_drive(c, id).await?;
+                tell(c, ("files_folder", id), from_space, space).await;
                 return Ok(Made::Folder(Place::Drive(id, space)));
             }
             (Place::DocFolder(id, s), Place::Documents(_) | Place::DocFolder(..)) if s == space => {

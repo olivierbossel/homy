@@ -1006,16 +1006,20 @@ pub async fn set_member(
     {
         return Err(Error::validation("not a member of this household"));
     }
-    sqlx::query(
+    let new: bool = sqlx::query_scalar(
         "INSERT INTO space_members (space_id, user_id, role, added_by) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (space_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+         ON CONFLICT (space_id, user_id) DO UPDATE SET role = EXCLUDED.role
+         RETURNING xmax = 0",
     )
     .bind(id)
     .bind(user_id)
     .bind(role)
     .bind(viewer.user_id)
-    .execute(db)
+    .fetch_one(db)
     .await?;
+    if let (true, Some(by)) = (new, viewer.user_id) {
+        crate::inbox::notices::added(db, viewer.household_id, by, id, user_id).await;
+    }
     get(db, viewer, id).await
 }
 
@@ -1215,11 +1219,40 @@ async fn share_target(db: &PgPool, v: &Viewer, current: Uuid, space: Space) -> R
     }
 }
 
-/// Move one item to `space` ("Share…"). Calendars and address books keep their own rules (a
-/// manager for Family). An event or a contact goes to the default calendar or book of the space.
-/// Move the item `kind`/`id` to `space` for `v`; `manager` is an owner or admin (who manages
-/// the Family's calendars and address books).
+/// Move the item `kind`/`id` to `space` for `v` ("Share…"), and tell those who see it from now on in
+/// their Inbox; `manager` is an owner or admin (who manages the Family's calendars and address books).
 pub async fn share(
+    db: &PgPool,
+    v: &Viewer,
+    apps: crate::apps::AppSet,
+    manager: bool,
+    kind: &str,
+    id: Uuid,
+    space: Space,
+) -> Result<Uuid> {
+    let before: Option<Uuid> = match SHAREABLE.iter().find(|s| s.kind == kind) {
+        Some(s) => {
+            sqlx::query_scalar(&format!(
+                "SELECT space_id FROM {} WHERE id = $1 AND household_id = $2",
+                s.table
+            ))
+            .bind(id)
+            .bind(v.household_id)
+            .fetch_optional(db)
+            .await?
+        }
+        None => None,
+    };
+    let now = share_quietly(db, v, apps, manager, kind, id, space).await?;
+    if let (Some(by), Some(before)) = (v.user_id, before) {
+        crate::inbox::notices::shared(db, v.household_id, by, &[], (kind, id), before, now).await;
+    }
+    Ok(now)
+}
+
+/// Calendars and address books keep their own rules (a manager for Family). An event or a contact
+/// goes to the default calendar or book of the space.
+async fn share_quietly(
     db: &PgPool,
     v: &Viewer,
     apps: crate::apps::AppSet,
@@ -1637,6 +1670,9 @@ pub async fn create(
     }
     select_new(&mut tx, viewer, id).await?;
     tx.commit().await?;
+    for (user_id, _) in &rows {
+        crate::inbox::notices::added(db, viewer.household_id, me, id, *user_id).await;
+    }
     let mut v = viewer.clone();
     if let Some(a) = v.access.as_mut() {
         a.visible.push(id);

@@ -3,6 +3,7 @@
 //! kind of entry is a [`Thing`] and its source in [`list`].
 
 use super::invitations::{self, MailInvitation};
+use super::notices::{self, About, GivenTask};
 use super::{InboxItem, InboxQuery, SELECT};
 use crate::Result;
 use crate::approvals::{self, Approval, PendingLink};
@@ -12,7 +13,8 @@ use crate::calendar::{self, Event};
 use crate::chores::{self, PendingChore};
 use crate::documents::entries::{self, WaitingEntry};
 use crate::photos::shared::{self, VisitorPhoto};
-use crate::spaces::Viewer;
+use crate::shared_items::SharedItem;
+use crate::spaces::{SpaceInfo, Viewer};
 use crate::subscriptions::{self, SubscriptionSuggestion};
 use chrono::{DateTime, NaiveTime, Utc};
 use serde::Serialize;
@@ -56,6 +58,26 @@ pub enum Thing {
     },
     /// Something a document just read could give another app.
     DocumentEntry { suggestion: WaitingEntry },
+    /// What someone shared with the member, by one person in one go. Nothing to decide.
+    Shared {
+        by_name: String,
+        space_id: Uuid,
+        items: Vec<SharedItem>,
+        /// For `POST /inbox/notices/read`.
+        notices: Vec<Uuid>,
+    },
+    /// A space the member was added to. Nothing to decide.
+    Space {
+        by_name: String,
+        space: Box<SpaceInfo>,
+        notices: Vec<Uuid>,
+    },
+    /// A task given to the member. Nothing to decide.
+    Task {
+        by_name: String,
+        task: GivenTask,
+        notices: Vec<Uuid>,
+    },
     /// A payment that comes back regularly and isn't followed as a subscription.
     Subscription { suggestion: SubscriptionSuggestion },
 }
@@ -194,6 +216,32 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
                 }),
         );
     }
+
+    entries.extend(notices::list(db, ctx, &v).await?.into_iter().map(|told| {
+        InboxEntry {
+            // The first one told: it stays the same while others join the entry.
+            id: told.ids.last().copied().unwrap_or_default(),
+            at: told.at,
+            thing: match told.about {
+                About::Shared { space_id, items } => Thing::Shared {
+                    by_name: told.by_name,
+                    space_id,
+                    items,
+                    notices: told.ids,
+                },
+                About::Space(space) => Thing::Space {
+                    by_name: told.by_name,
+                    space,
+                    notices: told.ids,
+                },
+                About::Task(task) => Thing::Task {
+                    by_name: told.by_name,
+                    task,
+                    notices: told.ids,
+                },
+            },
+        }
+    }));
 
     entries.sort_by(|a, b| b.at.cmp(&a.at).then(b.id.cmp(&a.id)));
     Ok(InboxFeed {

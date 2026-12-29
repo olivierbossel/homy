@@ -4,6 +4,7 @@
 
 pub mod feed;
 pub mod invitations;
+pub mod notices;
 
 use crate::ai::AiDefaults;
 use crate::apps::{self, AppId};

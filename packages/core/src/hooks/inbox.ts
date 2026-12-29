@@ -143,6 +143,18 @@ export function useAnswerCancelled() {
   );
 }
 
+/** "Got it": these notices leave my Inbox. */
+export function useReadNotices() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (ids: string[]) =>
+      unwrap(await api.POST("/api/inbox/notices/read", { body: { ids } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: inboxKeys.all(hid) }),
+  });
+}
+
 /** Let a link a child made work (`approve`), or refuse it. */
 export function useDecideChildLink() {
   const api = useApi();
@@ -158,6 +170,7 @@ export function useDecideChildLink() {
       if (of === "calendar") unwrap(await api.POST("/api/calendar-shares/{id}/decision", answer));
       else if (of === "contacts")
         unwrap(await api.POST("/api/contact-shares/{id}/decision", answer));
+      else if (of === "todo") unwrap(await api.POST("/api/todo-shares/{id}/decision", answer));
       else unwrap(await api.POST("/api/files/shares/{id}/decision", answer));
     },
     onSettled: () => {
@@ -165,6 +178,7 @@ export function useDecideChildLink() {
         ["households", hid, "files-shares"],
         ["calendar", hid],
         ["contacts", hid],
+        ["todo", hid],
       ])
         void qc.invalidateQueries({ queryKey: key });
       return qc.invalidateQueries({ queryKey: inboxKeys.all(hid) });

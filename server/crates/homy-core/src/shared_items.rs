@@ -140,6 +140,88 @@ fn select(s: &Shareable) -> String {
     )
 }
 
+/// These items (`kind`, `id`) as the member sees them now; those they don't see, that are gone or
+/// whose app is off are left out.
+pub async fn named(
+    db: &PgPool,
+    v: &Viewer,
+    apps: AppSet,
+    asked: &[(&str, Uuid)],
+) -> Result<Vec<SharedItem>> {
+    let mut rows: Vec<Row> = Vec::new();
+    for s in SHAREABLE.iter().chain(FILES) {
+        let ids: Vec<Uuid> = asked
+            .iter()
+            .filter(|(k, _)| *k == s.kind)
+            .map(|(_, id)| *id)
+            .collect();
+        if ids.is_empty() || !s.app.is_none_or(|a| apps.contains(a)) {
+            continue;
+        }
+        let gone = match in_files(s.kind) {
+            true => "x.deleted_at IS NULL",
+            false => "true",
+        };
+        rows.extend(
+            sqlx::query_as::<_, Row>(&format!(
+                "SELECT '{}' AS kind, x.id, {} AS name, x.space_id, NULL::uuid AS waiting_for,
+                        x.created_at, false AS is_default, false AS locked
+                 FROM {} x WHERE x.household_id = $1 AND x.id = ANY($2) AND {gone} AND {}",
+                s.kind,
+                s.title,
+                s.table,
+                Viewer::sql("x.space_id", 3)
+            ))
+            .bind(v.household_id)
+            .bind(&ids)
+            .bind(v.bind())
+            .fetch_all(db)
+            .await?,
+        );
+    }
+    let index = index_for(db, v, apps, &rows).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let path = path_of(index.as_ref(), &r);
+            SharedItem {
+                can_change: v.can_edit(r.space_id),
+                kind: r.kind,
+                id: r.id,
+                name: r.name,
+                space_id: r.space_id,
+                waiting_for: None,
+                created_at: r.created_at,
+                is_default: false,
+                path,
+            }
+        })
+        .collect())
+}
+
+fn in_files(kind: &str) -> bool {
+    FILES.iter().any(|f| f.kind == kind)
+}
+
+/// Files are named by their path, which only the index of Files knows.
+async fn index_for(
+    db: &PgPool,
+    v: &Viewer,
+    apps: AppSet,
+    rows: &[Row],
+) -> Result<Option<files_view::Index>> {
+    Ok(match rows.iter().any(|r| in_files(&r.kind)) {
+        true => Some(files_view::index(db, v, apps).await?),
+        false => None,
+    })
+}
+
+fn path_of(index: Option<&files_view::Index>, r: &Row) -> Option<String> {
+    let index = index.filter(|_| in_files(&r.kind))?;
+    let kind = if r.kind == "file" { "file" } else { "drive" };
+    locate(index, kind, r.id).map(|t| t.path().join("/"))
+}
+
 /// `%q%` for ILIKE, with wildcards escaped.
 fn like(q: &str) -> Option<String> {
     let q = q.trim();
@@ -239,20 +321,11 @@ pub async fn list(
         .filter(|_| more)
         .map(|r| format!("{}_{}", r.created_at.timestamp_micros(), r.id));
 
-    // Files are named by their path, which only the index of Files knows.
-    let in_files = |kind: &str| FILES.iter().any(|f| f.kind == kind);
-    let index = if rows.iter().any(|r| in_files(&r.kind)) {
-        Some(files_view::index(db, v, apps).await?)
-    } else {
-        None
-    };
+    let index = index_for(db, v, apps, &rows).await?;
     let items = rows
         .into_iter()
         .map(|r| {
-            let path = index.as_ref().filter(|_| in_files(&r.kind)).and_then(|i| {
-                let kind = if r.kind == "file" { "file" } else { "drive" };
-                locate(i, kind, r.id).map(|t| t.path().join("/"))
-            });
+            let path = path_of(index.as_ref(), &r);
             SharedItem {
                 can_change: !r.locked
                     && match r.kind.as_str() {

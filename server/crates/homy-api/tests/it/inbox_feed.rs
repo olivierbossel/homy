@@ -150,3 +150,152 @@ async fn a_regular_payment_is_suggested_until_the_member_ignores_it(db: PgPool) 
     send(&app, "POST", "/api/subscriptions", Some(&ana), Some(sub)).await;
     assert!(waiting(&app, &ana, "subscription").await.is_empty());
 }
+
+async fn id_of(app: &Router, t: &str) -> Value {
+    send(app, "GET", "/api/me", Some(t), None).await.json["user"]["id"].clone()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn who_an_item_is_shared_with_is_told_once(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let ana = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let max = join(&app, &mom, "max@example.com", json!({"role": "member"})).await;
+    let guest = json!({"role": "member", "profile": "guest"});
+    join(&app, &mom, "gast@example.com", guest).await;
+    let list = async |name: &str, space: &str| {
+        let body = json!({"name": name, "space": space});
+        let r = send(&app, "POST", "/api/shopping/lists", Some(&mom), Some(body)).await;
+        assert_eq!(r.status, 201, "{:?}", r.json);
+        r.json["id"].clone()
+    };
+    let share = async |id: &Value, space: Value| {
+        let body = json!({"kind": "shopping_list", "id": id, "space": space});
+        let r = send(&app, "POST", "/api/spaces/share", Some(&mom), Some(body)).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    };
+
+    // Added to Family from the start: nobody is told.
+    list("Groceries", "family").await;
+    assert!(waiting(&app, &ana, "shared").await.is_empty());
+
+    // Shared with Ana: she is told, not Max, nor who did it.
+    let party = list("Party", "mine").await;
+    let camping = list("Camping", "mine").await;
+    let us = json!({"members": [id_of(&app, &ana).await]});
+    let us = send(&app, "POST", "/api/spaces/for", Some(&mom), Some(us))
+        .await
+        .json["id"]
+        .clone();
+    share(&party, us.clone()).await;
+    share(&camping, us.clone()).await;
+    let told = waiting(&app, &ana, "shared").await;
+    assert_eq!(told.len(), 1, "both in one entry: {told:?}");
+    assert_eq!(told[0]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(told[0]["space_id"], us);
+    for who in [&mom, &max] {
+        assert!(waiting(&app, who, "shared").await.is_empty());
+    }
+    // A space made by sharing isn't told besides what is in it.
+    assert!(waiting(&app, &ana, "space").await.is_empty());
+
+    // Then with everyone: Max is told, Ana already saw it.
+    let read = json!({"ids": told[0]["notices"]});
+    let uri = "/api/inbox/notices/read";
+    assert_eq!(
+        send(&app, "POST", uri, Some(&max), Some(read.clone()))
+            .await
+            .status,
+        204
+    );
+    assert_eq!(
+        waiting(&app, &ana, "shared").await.len(),
+        1,
+        "only their own"
+    );
+    assert_eq!(
+        send(&app, "POST", uri, Some(&ana), Some(read)).await.status,
+        204
+    );
+    share(&party, json!("family")).await;
+    assert!(waiting(&app, &ana, "shared").await.is_empty());
+    let told = waiting(&app, &max, "shared").await;
+    assert_eq!(told[0]["items"][0]["name"], "Party", "{told:?}");
+    // Taken back before he read it: it isn't there any more.
+    share(&party, json!("mine")).await;
+    assert!(waiting(&app, &max, "shared").await.is_empty());
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_member_added_to_a_space_is_told_until_they_leave(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let ana = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let max = join(&app, &mom, "max@example.com", json!({"role": "member"})).await;
+    let (ana_id, max_id) = (id_of(&app, &ana).await, id_of(&app, &max).await);
+    let new = json!({"name": "Book club", "members": [{"user_id": ana_id, "role": "edit"}]});
+    let r = send(&app, "POST", "/api/spaces", Some(&mom), Some(new)).await;
+    assert!(r.status < 300, "{:?}", r.json);
+    let space = r.json["id"].as_str().unwrap().to_string();
+    let told = waiting(&app, &ana, "space").await;
+    assert_eq!(told[0]["space"]["name"], "Book club", "{told:?}");
+    assert!(waiting(&app, &mom, "space").await.is_empty());
+
+    // Added later; a change of role says nothing more.
+    let uri = format!("/api/spaces/{space}/members/{}", max_id.as_str().unwrap());
+    let role = |r: &str| Some(json!({ "role": r }));
+    send(&app, "PUT", &uri, Some(&mom), role("read")).await;
+    let told = waiting(&app, &max, "space").await;
+    assert_eq!(told.len(), 1);
+    let read = Some(json!({"ids": told[0]["notices"]}));
+    send(&app, "POST", "/api/inbox/notices/read", Some(&max), read).await;
+    send(&app, "PUT", &uri, Some(&mom), role("edit")).await;
+    assert!(waiting(&app, &max, "space").await.is_empty());
+
+    // Ana leaves: nothing about it is left.
+    let uri = format!("/api/spaces/{space}/members/{}", ana_id.as_str().unwrap());
+    assert!(send(&app, "DELETE", &uri, Some(&ana), None).await.status < 300);
+    assert!(waiting(&app, &ana, "space").await.is_empty());
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_task_given_to_a_member_is_told_while_it_is_theirs(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let ana = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let ana_id = id_of(&app, &ana).await;
+    let body = json!({"name": "House", "space": "family"});
+    let list = send(&app, "POST", "/api/todo/lists", Some(&mom), Some(body)).await;
+    let list = list.json["id"].as_str().unwrap().to_string();
+    // The task's own address once it is made for `who`.
+    let give = async |by: &str, title: &str, who: &Value| {
+        let body = json!({"tasks": [{"title": title, "assignee_id": who}]});
+        let uri = format!("/api/todo/lists/{list}/tasks");
+        let r = send(&app, "POST", &uri, Some(by), Some(body)).await;
+        assert!(r.status < 300, "{:?}", r.json);
+        format!("/api/todo/tasks/{}", r.json[0]["id"].as_str().unwrap())
+    };
+    let cake = give(&mom, "Cake", &ana_id).await;
+    let bins = give(&mom, "Bins", &ana_id).await;
+    let lamp = give(&mom, "Lamp", &ana_id).await;
+    // Taken by themselves: nothing to tell.
+    give(&ana, "Plants", &ana_id).await;
+    let told = waiting(&app, &ana, "task").await;
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert_eq!(told[0]["task"]["list_name"], "House");
+    assert!(waiting(&app, &mom, "task").await.is_empty());
+
+    // Done, taken back, read: each leaves.
+    let done = json!({"done": true});
+    let r = send(&app, "PUT", &format!("{cake}/done"), Some(&ana), Some(done)).await;
+    assert!(r.status < 300, "{:?}", r.json);
+    let nobody = json!({"assignee_id": null});
+    let r = send(&app, "PATCH", &bins, Some(&mom), Some(nobody)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let told = waiting(&app, &ana, "task").await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(lamp.ends_with(told[0]["task"]["id"].as_str().unwrap()));
+    let read = Some(json!({"ids": told[0]["notices"]}));
+    send(&app, "POST", "/api/inbox/notices/read", Some(&ana), read).await;
+    assert!(waiting(&app, &ana, "task").await.is_empty());
+}

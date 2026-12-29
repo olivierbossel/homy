@@ -30,8 +30,12 @@ import {
   useDecideVisitorPhotos,
   useDismissDocumentEntry,
   useIgnoreSubscription,
+  useMe,
+  useReadNotices,
   useRejectInboxItem,
+  useRemoveSpaceMember,
   useRetryInboxItem,
+  useSpaces,
   type WaitingEntry,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -47,13 +51,16 @@ import {
   Images,
   Link2,
   ListChecks,
+  LogOut,
   type LucideIcon,
   Pencil,
   Plus,
   Receipt,
   Repeat,
   RotateCcw,
+  SquareCheckBig,
   Trash2,
+  Users,
   Wallet,
   X,
 } from "lucide-react";
@@ -61,6 +68,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { timeOf } from "@/apps/calendar/occurrence";
 import { isReady } from "@/apps/documents/entries";
+import { KINDS as ITEM_LOOKS, isItemKind } from "@/components/share/kinds";
+import { spaceLabel, useSpaceName } from "@/components/spaces";
 import { errorMessage } from "@/lib/errors";
 
 /** One answer to an entry: a button of its row and its panel, and a line of its menu. */
@@ -105,6 +114,9 @@ export function eventWhen(
 export const isImage = (item: InboxItem) => (PHOTO_TYPES as readonly string[]).includes(item.mime);
 
 export type VisitorPhotos = Extract<InboxEntry["thing"], { kind: "visitor_photos" }>;
+export type SharedThing = Extract<InboxEntry["thing"], { kind: "shared" }>;
+export type TaskThing = Extract<InboxEntry["thing"], { kind: "task" }>;
+export type SpaceThing = Extract<InboxEntry["thing"], { kind: "space" }>;
 export type PendingChore = Extract<InboxEntry["thing"], { kind: "chore" }>["chore"];
 
 const ENTRY_ICONS: Record<EntryTarget, LucideIcon> = {
@@ -151,6 +163,11 @@ export function useDescribe(): (entry: InboxEntry) => Described {
   const answerMail = useAnswerMailInvitation();
   const answerCancelled = useAnswerCancelled();
   const navigate = useNavigate();
+  const me = useMe().data?.user.id;
+  const spaces = useSpaces().data;
+  const spaceName = useSpaceName();
+  const read = useReadNotices();
+  const leave = useRemoveSpaceMember();
   const decide = useDecideApproval();
   const decideLink = useDecideChildLink();
   const decideChore = useDecideChore();
@@ -535,6 +552,80 @@ export function useDescribe(): (entry: InboxEntry) => Described {
     };
   };
 
+  /** Something to know, with nothing to decide: opening it is having read it. */
+  const told = (notices: string[], open: () => void): Act[] => [
+    {
+      id: "open",
+      label: t("inbox.open"),
+      icon: ExternalLink,
+      main: true,
+      run: () => {
+        read.mutate(notices);
+        open();
+      },
+    },
+    {
+      id: "read",
+      label: t("inbox.gotIt"),
+      icon: Check,
+      disabled: read.isPending,
+      run: (done) => read.mutate(notices, { onSuccess: done, onError }),
+    },
+  ];
+
+  const shared = (s: SharedThing): Described => {
+    const [first] = s.items;
+    const kind = first && isItemKind(first.kind) ? first.kind : "file";
+    const look = ITEM_LOOKS[kind];
+    const count = s.items.length;
+    const where = spaces?.find((x) => x.id === s.space_id);
+    return {
+      title: count === 1 && first ? first.name : `${t(`shared.kinds.${kind}`)} (${count})`,
+      icon: look.icon,
+      line: [t("inbox.sharedBy", { name: s.by_name }), where ? spaceName(where) : ""].filter(
+        Boolean,
+      ),
+      acts: told(s.notices, () => {
+        // Several: their page, where the latest ones are first.
+        const search = count === 1 && first ? look.search?.(first) : undefined;
+        void navigate({ to: look.to, search });
+      }),
+    };
+  };
+
+  const space = (s: SpaceThing): Described => {
+    const title = spaceLabel(s.space);
+    return {
+      title,
+      icon: Users,
+      line: [t("inbox.addedBy", { name: s.by_name }), t("inbox.kinds.space")],
+      acts: [
+        ...told(s.notices, () => void navigate({ to: "/files", search: { path: s.space.folder } })),
+        {
+          id: "leave",
+          label: t("inbox.leave"),
+          icon: LogOut,
+          minor: true,
+          disabled: leave.isPending,
+          refuses: { title: t("inbox.leaveTitle", { title }), body: t("inbox.leaveBody") },
+          run: (done) =>
+            leave.mutate({ id: s.space.id, userId: me ?? "" }, says(done, t("inbox.left"))),
+        },
+      ],
+    };
+  };
+
+  const task = ({ task: it, by_name, notices }: TaskThing): Described => ({
+    title: it.title,
+    icon: SquareCheckBig,
+    line: [
+      t("inbox.givenBy", { name: by_name }),
+      it.list_name,
+      it.due_date ? t("inbox.dueOn", { date: formatDate(it.due_date, locale) }) : "",
+    ].filter(Boolean),
+    acts: told(notices, () => void navigate({ to: "/todo", search: { open: it.id } })),
+  });
+
   /** Add it, or ignore it for good. */
   const suggests = (title: string, ignore: Act["run"], pending: boolean, first: Act[]): Act[] => [
     ...first,
@@ -656,6 +747,12 @@ export function useDescribe(): (entry: InboxEntry) => Described {
         return chore(thing.chore);
       case "visitor_photos":
         return visitors(thing);
+      case "shared":
+        return shared(thing);
+      case "space":
+        return space(thing);
+      case "task":
+        return task(thing);
       case "document_entry":
         return suggestion(thing.suggestion);
       case "subscription":
@@ -665,13 +762,25 @@ export function useDescribe(): (entry: InboxEntry) => Described {
 }
 
 /** What the filter offers: kinds a member thinks of as one thing are together. */
-export type InboxGroup = "document" | "event" | "request" | "chore" | "visitors" | "suggestion";
+export type InboxGroup =
+  | "document"
+  | "event"
+  | "request"
+  | "chore"
+  | "visitors"
+  | "shared"
+  | "space"
+  | "task"
+  | "suggestion";
 export const GROUPS: InboxGroup[] = [
   "document",
   "event",
   "request",
   "chore",
   "visitors",
+  "shared",
+  "space",
+  "task",
   "suggestion",
 ];
 const GROUP_OF: Record<InboxKind, InboxGroup> = {
@@ -682,6 +791,9 @@ const GROUP_OF: Record<InboxKind, InboxGroup> = {
   link: "request",
   chore: "chore",
   visitor_photos: "visitors",
+  shared: "shared",
+  space: "space",
+  task: "task",
   document_entry: "suggestion",
   subscription: "suggestion",
 };

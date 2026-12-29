@@ -447,3 +447,60 @@ test("an invitation by email is answered in the Inbox, then cancelled", async ({
   await expect(page.getByText("Removed from your calendar")).toBeVisible();
   await expect(cancelled).toHaveCount(0);
 });
+
+test("what is shared with me, and a space I am added to, are told", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }, { name: "Max Keller" }]);
+  const [ana] = members;
+  const list = await api("POST", "/api/shopping/lists", owner.token, {
+    name: "Party",
+    space: "mine",
+  });
+  await api("POST", "/api/spaces", owner.token, {
+    name: "Book club",
+    members: [{ user_id: ana.id, role: "edit" }],
+  });
+  const us = await api("POST", "/api/spaces/for", owner.token, { members: [ana.id] });
+  const shared = await api("POST", "/api/spaces/share", owner.token, {
+    kind: "shopping_list",
+    id: list.json.id,
+    space: us.json.id,
+  });
+  expect(shared.status, JSON.stringify(shared.json)).toBe(200);
+
+  const page = await signedIn(browser, ana);
+  await page.goto("/inbox");
+  await expect(row(page, "Party").getByText(/^Shared by Nora/)).toBeVisible();
+  await row(page, "Party").getByRole("button", { name: "Got it: Party" }).click();
+  await expect(row(page, "Party")).toHaveCount(0);
+
+  await row(page, "Book club")
+    .getByRole("button", { name: /^Book club/ })
+    .click();
+  const preview = page.getByRole("complementary", { name: "Preview" });
+  await preview.getByRole("button", { name: "Leave: Book club" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave" }).click();
+  await expect(page.getByText("You left the space")).toBeVisible();
+  await expect(page.getByText("Inbox zero")).toBeVisible();
+});
+
+test("a task given to me opens from the Inbox, and is read then", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  const list = await api("POST", "/api/todo/lists", owner.token, {
+    name: "House",
+    space: "family",
+  });
+  const given = await api("POST", `/api/todo/lists/${list.json.id}/tasks`, owner.token, {
+    tasks: [{ title: "Order the cake", assignee_id: ana.id }],
+  });
+  expect(given.status, JSON.stringify(given.json)).toBeLessThan(300);
+
+  const page = await signedIn(browser, ana);
+  await page.goto("/inbox");
+  await expect(row(page, "Order the cake").getByText(/gave you this task/)).toBeVisible();
+  await page.getByRole("button", { name: "Open: Order the cake" }).click();
+  await expect(page).toHaveURL(/\/todo/);
+  await expect(page.getByRole("dialog")).toContainText("Order the cake");
+  await page.goto("/inbox");
+  await expect(page.getByText("Inbox zero")).toBeVisible();
+});

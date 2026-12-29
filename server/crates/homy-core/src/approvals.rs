@@ -74,6 +74,7 @@ pub enum LinkOf {
     Files,
     Calendar,
     Contacts,
+    Todo,
 }
 
 /// A link a child made, which opens once a guardian agrees.
@@ -93,7 +94,7 @@ pub struct PendingLink {
 }
 
 /// The links of the children this guardian supervises that wait for their OK. Each is answered in
-/// its own app (`files_share::decide` and the same for calendars and contacts).
+/// its own app (`files_share::decide` and the same for calendars, contacts and to-do lists).
 pub async fn links(db: &PgPool, ctx: &AuthContext) -> Result<Vec<PendingLink>> {
     if ctx.role < Role::Admin || ctx.supervised.is_empty() {
         return Ok(vec![]);
@@ -110,15 +111,17 @@ pub async fn links(db: &PgPool, ctx: &AuthContext) -> Result<Vec<PendingLink>> {
         )
     };
     Ok(sqlx::query_as(&format!(
-        "{} UNION ALL {} UNION ALL {} ORDER BY created_at",
+        "{} UNION ALL {} UNION ALL {} UNION ALL {} ORDER BY created_at",
         of("files", "file_shares", "true"),
         of("calendar", "calendar_shares", "$3"),
         of("contacts", "contact_shares", "$4"),
+        of("todo", "todo_shares", "$5"),
     ))
     .bind(ctx.household_id)
     .bind(&ctx.supervised)
     .bind(ctx.apps.contains(AppId::Calendar))
     .bind(ctx.apps.contains(AppId::Contacts))
+    .bind(ctx.apps.contains(AppId::Todo))
     .fetch_all(db)
     .await?)
 }
@@ -138,8 +141,8 @@ pub async fn decide(
         _ => return Err(Error::not_found("approval")),
     };
     ctx.apps.require(app)?;
-    let waiting: Option<Option<Uuid>> = sqlx::query_scalar(&format!(
-        "SELECT t.requested_space_id FROM {table} t JOIN spaces s ON s.id = t.space_id
+    let waiting: Option<(Option<Uuid>, Uuid, Uuid)> = sqlx::query_as(&format!(
+        "SELECT t.requested_space_id, t.space_id, s.owner_user_id FROM {table} t JOIN spaces s ON s.id = t.space_id
          WHERE t.id = $1 AND t.household_id = $2 AND t.family_requested_at IS NOT NULL
            AND s.owner_user_id = ANY($3)"
     ))
@@ -148,7 +151,7 @@ pub async fn decide(
     .bind(&ctx.supervised)
     .fetch_optional(db)
     .await?;
-    let Some(requested) = waiting else {
+    let Some((requested, before, child)) = waiting else {
         return Err(Error::not_found("approval"));
     };
     let target = match requested {
@@ -159,6 +162,17 @@ pub async fn decide(
     if approve {
         // The item and its files go to the space the child asked for.
         crate::spaces::set_space(db, ctx.household_id, table, id, target).await?;
+        // The child shared it; the guardian knows.
+        crate::inbox::notices::shared(
+            db,
+            ctx.household_id,
+            child,
+            &[ctx.user_id],
+            (kind, id),
+            before,
+            target,
+        )
+        .await;
     }
     Ok(())
 }
