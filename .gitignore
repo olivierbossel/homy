@@ -37,7 +37,7 @@ target/
 # tauri
 apps/*/src-tauri/gen/schemas/
 
-# worktrees (worklane.json)
+# worktrees (forklift.json)
 /.claude/worktrees/
 
 # impeccable runtime artifacts

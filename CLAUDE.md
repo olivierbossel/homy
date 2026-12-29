@@ -104,14 +104,14 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 
 ## Workflow
 Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and their checks go through
-`worklane` (settings in `worklane.json`, guidelines in `worklane guide`). What is particular to Homy:
-- `worklane take <branch>` gives one of 4 permanent worktrees (`.claude/worktrees/lane-1`…): never add or remove
+`forklift` (settings in `forklift.json`, guidelines in `forklift guide`). What is particular to Homy:
+- `forklift take <branch>` gives one of 4 permanent worktrees (`.claude/worktrees/lane-1`…): never add or remove
   worktrees by hand. Its builds stay from one task to the next.
-- `worklane check` runs lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`; what passed on the same
-  code isn't run again. `worklane land` runs the same on top of `main`, then moves `main`.
-- Without `worklane` (a contributor's computer, CI), the same commands work by themselves.
+- `forklift check` runs lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`; what passed on the same
+  code isn't run again. `forklift land` runs the same on top of `main`, then moves `main`.
+- Without `forklift` (a contributor's computer, CI), the same commands work by themselves.
 - `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
-  `worklane full` runs everything of both on `main`. Details in `e2e/README.md`.
+  `forklift full` runs everything of both on `main`. Details in `e2e/README.md`.
 - While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
   whose other features compile the outside libraries again.
 - Server changes: finish the batch of edits, then run `pnpm server:check` once, rather than lint, `gen:api`
@@ -129,18 +129,18 @@ Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and
 - Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
   including the member/permission cases it adds, and with server integration tests
   (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
-- Finish by yourself, without asking: run `worklane check` once the work is ready, then `worklane land`. After
-  a conflict, rebase on `main` in your worktree, solve it, and land again. Then `worklane give`.
+- Finish by yourself, without asking: run `forklift check` once the work is ready, then `forklift land`. After
+  a conflict, rebase on `main` in your worktree, solve it, and land again. Then `forklift give`.
 - Tell the user where the work stands with these exact lines, each on a line of its own at the end of
   the message. The user clears the session on `**TASK COMPLETED**`, and only then:
-  - `**MERGED SUCCESSFULLY**`: `worklane land` said that the branch landed.
+  - `**MERGED SUCCESSFULLY**`: `forklift land` said that the branch landed.
   - `**WAITING FOR MERGE**`: the work is ready but can't be merged. Say what blocks it and what is
     needed, and merge once that is gone.
   - `**TASK COMPLETED**`: always the last line, for any task, in a worktree or not. Everything the user
     asked for is done, tested if it needs to be, committed and merged if it changed files, and nothing
     is lost if the session is cleared. Never write it while something is left, waiting or failing, or
-    while a question to the user is open: say what is left instead. The daily `worklane full --due`
-    doesn't hold it back: the next session reads its result with `worklane status`.
+    while a question to the user is open: say what is left instead. The daily `forklift full --due`
+    doesn't hold it back: the next session reads its result with `forklift status`.
 
 ## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in

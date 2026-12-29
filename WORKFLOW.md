@@ -1,18 +1,18 @@
 # How we work on Homy
 
-> **Last updated:** 2026-12-29 (worktrees and merges through `worklane`; the general guidelines moved to its guides)
+> **Last updated:** 2026-12-29 (worktrees and merges through `forklift`; the general guidelines moved to its guides)
 
 Several AI agents work on Homy at the same time, on one computer. The guidelines, which hold for any project, are in
-`worklane guide`: start with `worklane guide principles`. This file only holds what we decided for Homy.
+`forklift guide`: start with `forklift guide principles`. This file only holds what we decided for Homy.
 
 ## A task
 
 ```sh
-cd "$(worklane take add-search)"   # one of the 4 permanent worktrees, on a new branch
+cd "$(forklift take add-search)"   # one of the 4 permanent worktrees, on a new branch
 # work and commit
-worklane check                      # once, when the batch of edits is finished
-worklane land                       # waits its turn, checks on top of main, moves main
-worklane give                       # after stopping what you started there
+forklift check                      # once, when the batch of edits is finished
+forklift land                       # waits its turn, checks on top of main, moves main
+forklift give                       # after stopping what you started there
 ```
 
 - While coding, run only the test of the thing you change, by name (`pnpm server:related photos`,
@@ -20,11 +20,11 @@ worklane give                       # after stopping what you started there
 - A quick change of looks or words (corners, colors, a label) goes straight in the main checkout, with lint, types and a
   look in the app. Check first that nobody has uncommitted work in the same files, and commit only yours.
   What can hide, move or cover something, and any change of behavior, data or server, follows the normal way.
-- Work that must wait: commit it, then `worklane give --keep`. `worklane take` with the same name continues it.
+- Work that must wait: commit it, then `forklift give --keep`. `forklift take` with the same name continues it.
 - Read `pnpm e2e:related --list` when a small change asks for many tests: find the file that asks, and report it or repair
   the choice as a task of its own. Add a test by hand when your change reaches something that the list doesn't show.
-- After landing, start `worklane full --due` in the background and go on. When the last one failed (`worklane status`),
-  only its repair lands (`worklane land --fix`).
+- After landing, start `forklift full --due` in the background and go on. When the last one failed (`forklift status`),
+  only its repair lands (`forklift land --fix`).
 - Start one test run at a time in a worktree. If a command waits for its turn, let it wait.
 - Never make a test pass by raising its timeout, retrying it or skipping it. Find the cause.
 - Read the result, not only the exit code: a run that reports no passed test tested nothing.

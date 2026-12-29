@@ -6,7 +6,7 @@
 //   pnpm e2e:related --force       also the ones that passed and that no change since is about
 //   pnpm e2e:related … -- --headed anything after `--` goes to Playwright
 //   pnpm e2e:related --all         every spec file, the same way
-// The whole suite runs in the background (`worklane full`) and at release.
+// The whole suite runs in the background (`forklift full`) and at release.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";

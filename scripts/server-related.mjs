@@ -4,7 +4,7 @@
 //   pnpm server:related                 run it
 //   pnpm server:related photos inbox    these areas instead (part of their name)
 //   pnpm server:related --force         also what passed and that no change since is about
-//   pnpm server:related --all           everything (the daily `worklane full` does it on main)
+//   pnpm server:related --all           everything (the daily `forklift full` does it on main)
 // A change it can't place (what every crate uses, Cargo.lock) runs everything.
 // Everything is compiled once, by one command and always for the whole workspace: with other packages
 // (`-p`), cargo picks other features and compiles the outside libraries again.

@@ -56,12 +56,12 @@ export function timing(kind, size, { file = cache("homy-runs.json"), now = Date.
 }
 
 const DAY = 86_400_000;
-/** The last run of everything on `main` (`worklane full`): `{ commit, ok, failed, at }`. */
+/** The last run of everything on `main` (`forklift full`): `{ commit, ok, failed, at }`. */
 function lastFullRun() {
   const args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
   try {
     const git = execFileSync("git", args, { cwd: mainCheckout() }).toString().trim();
-    return read(join(git, "worklane", "lanes", "full.json"))?.result;
+    return read(join(git, "forklift", "lanes", "full.json"))?.result;
   } catch {
     return null; // not a git checkout
   }
@@ -72,11 +72,11 @@ export function fullRunWarning(last = lastFullRun(), now = Date.now()) {
   if (process.env.CI) return null;
   const days = last ? Math.floor((now - last.at) / DAY) : 0;
   const state = !last
-    ? "has never run (worklane full)"
+    ? "has never run (forklift full)"
     : !last.ok
-      ? `failed on ${last.commit.slice(0, 7)} (${last.failed}, worklane status)`
+      ? `failed on ${last.commit.slice(0, 7)} (${last.failed}, forklift status)`
       : days >= 2
-        ? `is ${days} days old (worklane full)`
+        ? `is ${days} days old (forklift full)`
         : null;
   return state && `Careful: the full suite ${state}. It catches what this choice of tests misses.`;
 }
