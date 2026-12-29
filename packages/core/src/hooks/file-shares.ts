@@ -80,7 +80,7 @@ export function sharedUrl(
 
 /** Plain requests: a visitor may be signed in to another household, and a share's 401 (a wrong
  * password) must not sign them out. */
-async function visit<T>(url: string, init?: RequestInit): Promise<T> {
+export async function visit<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   const body = await r.json().catch(() => null);
   if (!r.ok) {

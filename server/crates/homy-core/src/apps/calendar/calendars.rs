@@ -24,9 +24,9 @@ pub enum AgentAccess {
     /// Agents don't see it.
     None,
     /// Agents read its events.
-    #[default]
     Read,
     /// Agents read, add, change and delete its events.
+    #[default]
     Write,
 }
 
@@ -102,7 +102,7 @@ pub struct NewCalendar {
     pub color: Option<String>,
     /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
-    /// Defaults to `read`.
+    /// Defaults to `write`.
     pub agent_access: Option<AgentAccess>,
     /// Minutes before; defaults to none.
     pub default_reminders: Option<Vec<i32>>,

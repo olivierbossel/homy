@@ -5,6 +5,7 @@ import {
   formatMoney,
   NO_BIRTH_YEAR,
   profileUrl,
+  type SharedContact,
   useAddressBooks,
   useContactActivity,
   useMembers,
@@ -69,6 +70,199 @@ function nextBirthday(b: string, locale: string, t: TFunction) {
   return `${t("contacts.birthdayOn", { date })}${age ? ` · ${t("contacts.turns", { age })}` : ""}`;
 }
 
+/** What describes a contact: the same for a member and for a visitor with a link. */
+type Facts = Omit<SharedContact, "address_book_id" | "photo_etag">;
+
+/** A contact's nickname and what they do, on one line. */
+export function contactSubtitle(
+  c: Pick<Facts, "nickname" | "job_title" | "department" | "organization">,
+) {
+  return [
+    c.nickname && `“${c.nickname}”`,
+    [c.job_title, c.department, c.organization].filter(Boolean).join(" · "),
+  ]
+    .filter(Boolean)
+    .join(" — ");
+}
+
+/** Every field of a contact, with links to call, write and find it on a map. */
+export function ContactDetails({
+  c,
+  memberName,
+  tags = [],
+  onOpen,
+}: {
+  c: Facts;
+  /** The household member it is. */
+  memberName?: string;
+  tags?: string[];
+  /** Open another contact (a related person). */
+  onOpen?: (id: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const label = useLabelText();
+  const loc = i18n.language;
+  const copy = async (text: string) => {
+    await navigator.clipboard.writeText(text);
+    toast.success(t("contacts.copied"));
+  };
+  const labelOf = (l: string | undefined) =>
+    l ? <span className="text-xs text-muted-foreground">{label(l)}</span> : null;
+
+  return (
+    <dl className="grid gap-4 text-sm">
+      {memberName && (
+        <Detail icon={<Home />} label={t("contacts.member.label")}>
+          <span>{t("contacts.member.is", { name: memberName })}</span>
+        </Detail>
+      )}
+      {c.phones.length > 0 && (
+        <Detail icon={<Phone />} label={t("contacts.phones")}>
+          {c.phones.map((p) => (
+            <span key={p.value} className="flex items-baseline gap-2">
+              <a href={tel(p.value)} className="tabular-nums hover:underline">
+                {p.value}
+              </a>
+              {labelOf(p.label)}
+            </span>
+          ))}
+        </Detail>
+      )}
+      {c.emails.length > 0 && (
+        <Detail icon={<Mail />} label={t("contacts.emails")}>
+          {c.emails.map((e) => (
+            <span key={e.value} className="flex items-baseline gap-2">
+              <a href={`mailto:${e.value}`} className="break-all hover:underline">
+                {e.value}
+              </a>
+              {labelOf(e.label)}
+            </span>
+          ))}
+        </Detail>
+      )}
+      {c.addresses.map((a, i) => {
+        const lines = addressLines(a);
+        const text = lines.join("\n");
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: addresses have no id
+          <Detail key={i} icon={<MapPin />} label={t("contacts.address.title")}>
+            {labelOf(a.label)}
+            <span className="whitespace-pre-line">{text}</span>
+            <span className="mt-1 flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                onClick={() => copy(text)}
+              >
+                <Copy className="size-3.5" />
+                {t("contacts.copyAddress")}
+              </button>
+              <a
+                className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(lines.join(", "))}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MapIcon className="size-3.5" />
+                {t("contacts.openMap")}
+              </a>
+            </span>
+          </Detail>
+        );
+      })}
+      {c.urls.length > 0 && (
+        <Detail icon={<Globe />} label={t("contacts.fields.urls")}>
+          {c.urls.map((u) => (
+            <span key={u.value} className="flex items-baseline gap-2">
+              <a
+                href={/^https?:/.test(u.value) ? u.value : `https://${u.value}`}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all hover:underline"
+              >
+                {u.value.replace(/^https?:\/\//, "")}
+              </a>
+              {labelOf(u.label)}
+            </span>
+          ))}
+        </Detail>
+      )}
+      {c.profiles.length > 0 && (
+        <Detail icon={<AtSign />} label={t("contacts.fields.profiles")}>
+          {c.profiles.map((p) => {
+            const url = profileUrl(p);
+            return (
+              <span key={`${p.service}:${p.value}`} className="flex items-baseline gap-2">
+                {url ? (
+                  <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
+                    {p.value}
+                  </a>
+                ) : (
+                  <span>{p.value}</span>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {t(`contacts.services.${p.service}`, { defaultValue: p.service })}
+                </span>
+              </span>
+            );
+          })}
+        </Detail>
+      )}
+      {c.birthday && (
+        <Detail icon={<CalendarDays />} label={t("contacts.birthday")}>
+          {nextBirthday(c.birthday, loc, t)}
+        </Detail>
+      )}
+      {c.dates.length > 0 && (
+        <Detail icon={<Heart />} label={t("contacts.fields.dates")}>
+          {c.dates.map((d) => (
+            <span key={`${d.label}${d.date}`} className="flex items-baseline gap-2">
+              {yearlessDate(d.date, loc)}
+              {labelOf(d.label)}
+            </span>
+          ))}
+        </Detail>
+      )}
+      {c.related.length > 0 && (
+        <Detail icon={<Users />} label={t("contacts.fields.related")}>
+          {c.related.map((r) => (
+            <span key={r.name} className="flex items-baseline gap-2">
+              {r.contact_id && onOpen ? (
+                <button
+                  type="button"
+                  className="hover:underline"
+                  onClick={() => r.contact_id && onOpen(r.contact_id)}
+                >
+                  {r.name}
+                </button>
+              ) : (
+                r.name
+              )}
+              {labelOf(r.label)}
+            </span>
+          ))}
+        </Detail>
+      )}
+      {c.notes && (
+        <Detail icon={<FileText />} label={t("contacts.notes")}>
+          <span className="whitespace-pre-line">{c.notes}</span>
+        </Detail>
+      )}
+      {tags.length > 0 && (
+        <Detail icon={<Tag />} label={t("contacts.groups")}>
+          <span className="flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <span key={tag} className="rounded-full bg-secondary px-3 py-1 text-xs">
+                {tag}
+              </span>
+            ))}
+          </span>
+        </Detail>
+      )}
+    </dl>
+  );
+}
+
 /** A contact's details: photo, quick actions, every field, and what mentions it. */
 export function ContactCard({
   c,
@@ -84,26 +278,12 @@ export function ContactCard({
   onOpen: (id: string) => void;
   canEdit: boolean;
 }) {
-  const { t, i18n } = useTranslation();
-  const label = useLabelText();
+  const { t } = useTranslation();
   const book = useAddressBooks().data?.find((b) => b.id === c.address_book_id);
   const member = useMembers().data?.find((m) => m.user_id === c.user_id);
-  const loc = i18n.language;
-  const subtitle = [
-    c.nickname && `“${c.nickname}”`,
-    [c.job_title, c.department, c.organization].filter(Boolean).join(" · "),
-  ]
-    .filter(Boolean)
-    .join(" — ");
+  const subtitle = contactSubtitle(c);
   const phone = c.phones[0]?.value;
   const email = c.emails[0]?.value;
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    toast.success(t("contacts.copied"));
-  };
-  const labelOf = (l: string | undefined) =>
-    l ? <span className="text-xs text-muted-foreground">{label(l)}</span> : null;
-
   return (
     <>
       <DialogHeader>
@@ -172,156 +352,7 @@ export function ContactCard({
           )}
         </div>
 
-        <dl className="grid gap-4 text-sm">
-          {member && (
-            <Detail icon={<Home />} label={t("contacts.member.label")}>
-              <span>{t("contacts.member.is", { name: member.name })}</span>
-            </Detail>
-          )}
-          {c.phones.length > 0 && (
-            <Detail icon={<Phone />} label={t("contacts.phones")}>
-              {c.phones.map((p) => (
-                <span key={p.value} className="flex items-baseline gap-2">
-                  <a href={tel(p.value)} className="tabular-nums hover:underline">
-                    {p.value}
-                  </a>
-                  {labelOf(p.label)}
-                </span>
-              ))}
-            </Detail>
-          )}
-          {c.emails.length > 0 && (
-            <Detail icon={<Mail />} label={t("contacts.emails")}>
-              {c.emails.map((e) => (
-                <span key={e.value} className="flex items-baseline gap-2">
-                  <a href={`mailto:${e.value}`} className="break-all hover:underline">
-                    {e.value}
-                  </a>
-                  {labelOf(e.label)}
-                </span>
-              ))}
-            </Detail>
-          )}
-          {c.addresses.map((a, i) => {
-            const lines = addressLines(a);
-            const text = lines.join("\n");
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: addresses have no id
-              <Detail key={i} icon={<MapPin />} label={t("contacts.address.title")}>
-                {labelOf(a.label)}
-                <span className="whitespace-pre-line">{text}</span>
-                <span className="mt-1 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                    onClick={() => copy(text)}
-                  >
-                    <Copy className="size-3.5" />
-                    {t("contacts.copyAddress")}
-                  </button>
-                  <a
-                    className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                    href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(lines.join(", "))}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <MapIcon className="size-3.5" />
-                    {t("contacts.openMap")}
-                  </a>
-                </span>
-              </Detail>
-            );
-          })}
-          {c.urls.length > 0 && (
-            <Detail icon={<Globe />} label={t("contacts.fields.urls")}>
-              {c.urls.map((u) => (
-                <span key={u.value} className="flex items-baseline gap-2">
-                  <a
-                    href={/^https?:/.test(u.value) ? u.value : `https://${u.value}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="break-all hover:underline"
-                  >
-                    {u.value.replace(/^https?:\/\//, "")}
-                  </a>
-                  {labelOf(u.label)}
-                </span>
-              ))}
-            </Detail>
-          )}
-          {c.profiles.length > 0 && (
-            <Detail icon={<AtSign />} label={t("contacts.fields.profiles")}>
-              {c.profiles.map((p) => {
-                const url = profileUrl(p);
-                return (
-                  <span key={`${p.service}:${p.value}`} className="flex items-baseline gap-2">
-                    {url ? (
-                      <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
-                        {p.value}
-                      </a>
-                    ) : (
-                      <span>{p.value}</span>
-                    )}
-                    <span className="text-xs text-muted-foreground">
-                      {t(`contacts.services.${p.service}`, { defaultValue: p.service })}
-                    </span>
-                  </span>
-                );
-              })}
-            </Detail>
-          )}
-          {c.birthday && (
-            <Detail icon={<CalendarDays />} label={t("contacts.birthday")}>
-              {nextBirthday(c.birthday, loc, t)}
-            </Detail>
-          )}
-          {c.dates.length > 0 && (
-            <Detail icon={<Heart />} label={t("contacts.fields.dates")}>
-              {c.dates.map((d) => (
-                <span key={`${d.label}${d.date}`} className="flex items-baseline gap-2">
-                  {yearlessDate(d.date, loc)}
-                  {labelOf(d.label)}
-                </span>
-              ))}
-            </Detail>
-          )}
-          {c.related.length > 0 && (
-            <Detail icon={<Users />} label={t("contacts.fields.related")}>
-              {c.related.map((r) => (
-                <span key={r.name} className="flex items-baseline gap-2">
-                  {r.contact_id ? (
-                    <button
-                      type="button"
-                      className="hover:underline"
-                      onClick={() => r.contact_id && onOpen(r.contact_id)}
-                    >
-                      {r.name}
-                    </button>
-                  ) : (
-                    r.name
-                  )}
-                  {labelOf(r.label)}
-                </span>
-              ))}
-            </Detail>
-          )}
-          {c.notes && (
-            <Detail icon={<FileText />} label={t("contacts.notes")}>
-              <span className="whitespace-pre-line">{c.notes}</span>
-            </Detail>
-          )}
-          {c.tags.length > 0 && (
-            <Detail icon={<Tag />} label={t("contacts.groups")}>
-              <span className="flex flex-wrap gap-1.5">
-                {c.tags.map((tag) => (
-                  <span key={tag} className="rounded-full bg-secondary px-3 py-1 text-xs">
-                    {tag}
-                  </span>
-                ))}
-              </span>
-            </Detail>
-          )}
-        </dl>
+        <ContactDetails c={c} memberName={member?.name} tags={c.tags} onOpen={onOpen} />
 
         <Activity id={c.id} />
       </DialogBody>

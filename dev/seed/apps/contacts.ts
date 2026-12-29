@@ -134,5 +134,11 @@ export default async function contacts(seed: Seed) {
       tags: ["foot"],
       space: "mine",
     });
-  seed.log(`${family.length} Family contacts, 3 private ones`);
+  // The family's contacts for the babysitter, who has no account; the notes stay private.
+  const books =
+    await gisele.api.get<(Row & { is_default: boolean; name: string })[]>("/api/contact-books");
+  await gisele.api.post("/api/contact-shares", {
+    address_book_ids: books.filter((b) => b.is_default && b.name === "Family").map((b) => b.id),
+  });
+  seed.log(`${family.length} Family contacts, 3 private ones, and a link to the Family's`);
 }

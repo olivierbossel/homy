@@ -8,6 +8,7 @@
 pub mod books;
 pub mod dav;
 pub mod remote;
+pub mod shares;
 pub mod tools;
 pub mod vcard;
 
@@ -821,6 +822,21 @@ pub async fn list(db: &PgPool, v: &Viewer, q: ContactQuery) -> Result<Vec<Contac
     .fetch_all(db)
     .await
     .map_err(Into::into)
+}
+
+/// Every contact of `books` that the viewer sees, whatever they hide or select in their own view.
+async fn in_books(db: &PgPool, v: &Viewer, books: &[Uuid]) -> Result<Vec<Contact>> {
+    Ok(sqlx::query_as::<_, Contact>(&format!(
+        "SELECT {COLUMNS} FROM {FROM}
+         WHERE c.household_id = $1 AND c.address_book_id = ANY($2) AND {}
+         ORDER BY lower(c.name), c.id",
+        Viewer::sql("c.space_id", 3)
+    ))
+    .bind(v.household_id)
+    .bind(books)
+    .bind(v.bind())
+    .fetch_all(db)
+    .await?)
 }
 
 /// Contacts in books agents may not read (access none), to leave out of agent results.
@@ -1666,8 +1682,12 @@ pub async fn export_vcard(db: &PgPool, v: &Viewer, book_id: Option<Uuid>) -> Res
 pub async fn contact_vcard(db: &PgPool, v: &Viewer, id: Uuid) -> Result<(String, String)> {
     let c = get(db, v, id).await?;
     let text = vcard::write(&cards_of(db, std::slice::from_ref(&c)).await?);
-    let name: String = c
-        .name
+    Ok((vcard_name(&c.name), text))
+}
+
+/// A file name for a vCard about `name`.
+fn vcard_name(name: &str) -> String {
+    let name: String = name
         .chars()
         .map(|ch| {
             if ch.is_alphanumeric() || ch == ' ' || ch == '-' {
@@ -1677,7 +1697,7 @@ pub async fn contact_vcard(db: &PgPool, v: &Viewer, id: Uuid) -> Result<(String,
             }
         })
         .collect();
-    Ok((format!("{}.vcf", name.trim()), text))
+    format!("{}.vcf", name.trim())
 }
 
 #[cfg(test)]

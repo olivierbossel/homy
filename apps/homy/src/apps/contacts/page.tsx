@@ -9,6 +9,7 @@ import {
   useDeleteContact,
   useExportVcard,
   useImportVcard,
+  useIsGuest,
   useMoveContact,
   useRecentItem,
   useSelectedSpaceIds,
@@ -19,6 +20,7 @@ import {
   Download,
   Expand,
   FolderInput,
+  Link2,
   Merge,
   Pencil,
   Plus,
@@ -64,6 +66,7 @@ import { Avatar } from "./avatar";
 import { BookList, BookSettingsDialog, useBookActions, useWritableBooks } from "./books";
 import { ContactCard } from "./card";
 import { ContactForm } from "./editor";
+import { ShareBooksDialog } from "./links";
 import { DuplicatesDialog } from "./merge";
 import { ShareDialog, saveVcard } from "./share";
 import { DeviceOffer, SyncDialog } from "./sync";
@@ -82,6 +85,9 @@ export function ContactsPage() {
   const [sharing, setSharing] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState<Contact | null>(null);
   const [settings, setSettings] = useState<AddressBook | null>(null);
+  /** The books picked first in the dialog that shares them by link; closed when null. */
+  const [linking, setLinking] = useState<string[] | null>(null);
+  const guest = useIsGuest();
   const [dups, setDups] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [importInto, setImportInto] = useState<string | null>(null);
@@ -245,6 +251,11 @@ export function ContactsPage() {
             disabled: exportVcard.isPending,
             onSelect: () => onExport(),
           },
+          !guest && {
+            label: t("contacts.links.action"),
+            icon: Link2,
+            onSelect: () => setLinking(only ? [only] : []),
+          },
           {
             label: t("contacts.sync.button"),
             icon: RefreshCw,
@@ -396,11 +407,13 @@ export function ContactsPage() {
           onSettings={setSettings}
           onImport={(b) => pickImport(b.id)}
           onExport={onExport}
+          onShare={(b) => setLinking([b.id])}
         />
       </div>
 
       <ContactDialog open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
       <ShareDialog contact={sharing} onClose={() => setSharing(null)} />
+      <ShareBooksDialog initial={linking} onClose={() => setLinking(null)} />
       {card.dialog}
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SyncDialog open={syncing} onClose={() => setSyncing(false)} />

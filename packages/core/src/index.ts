@@ -9,6 +9,7 @@ export * from "./apps/calendar-layout";
 export * from "./apps/chores";
 export * from "./apps/contacts";
 export * from "./apps/contacts-device";
+export * from "./apps/contacts-links";
 export * from "./apps/devices";
 export * from "./apps/documents";
 export * from "./apps/insights";

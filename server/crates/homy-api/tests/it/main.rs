@@ -27,6 +27,7 @@ mod channels;
 mod chores;
 mod connections;
 mod contact_books;
+mod contact_shares;
 mod contacts;
 mod contacts_external;
 mod dav_files;

@@ -11,6 +11,7 @@ import { Check, Copy, FolderOpen, Lock, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ContactLinksSettings } from "@/apps/contacts/links";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -124,6 +125,7 @@ export function LinksSettings() {
           </li>
         ))}
       </ul>
+      <ContactLinksSettings everyone={manager && everyone} />
     </Section>
   );
 }

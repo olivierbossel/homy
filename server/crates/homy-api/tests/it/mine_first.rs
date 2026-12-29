@@ -172,20 +172,6 @@ async fn the_assistant_adds_to_the_members_own_space(db: PgPool) {
     let (owner, ana) = two(&app).await;
     let agent = post(&app, &ana, "/api/tokens", json!({"name": "agent"})).await;
     let agent = agent["secret"].as_str().unwrap();
-    // Address books are read-only for the assistant until a member opens them.
-    let books = send(&app, "GET", "/api/contact-books", Some(&ana), None).await;
-    let family = family_space(&app, &ana).await;
-    for b in books.json.as_array().unwrap() {
-        let token = if b["space_id"] == family {
-            &owner
-        } else {
-            &ana
-        };
-        let path = format!("/api/contact-books/{}", b["id"].as_str().unwrap());
-        let body = json!({"agent_access": "write"});
-        let r = send(&app, "PATCH", &path, Some(token), Some(body)).await;
-        assert_eq!(r.status, 200, "{:?}", r.json);
-    }
     for (name, args) in [
         ("add_contact", json!({"name": "Private Zoé"})),
         (

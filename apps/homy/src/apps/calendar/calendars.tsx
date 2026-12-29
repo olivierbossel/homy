@@ -344,7 +344,7 @@ function NewCalendarDialog({
   const preferred = useDefaultSpace();
   const initial = preferred === "family" && !manager ? "mine" : preferred;
   const [space, setSpace] = useState<Space>(initial);
-  const [access, setAccess] = useState<AgentAccess>("read");
+  const [access, setAccess] = useState<AgentAccess>("write");
 
   useEffect(() => {
     if (!open) return;
@@ -354,7 +354,7 @@ function NewCalendarDialog({
     setUrl("");
     setColor(null);
     setSpace(initial);
-    setAccess("read");
+    setAccess("write");
   }, [open, initial]);
   // Back from sign-in: show that account's calendars once the accounts load.
   useEffect(() => {

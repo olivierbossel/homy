@@ -84,7 +84,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    assert_eq!(r.json["agent_access"], "read");
+    assert_eq!(r.json["agent_access"], "write");
     let sport = r.json["id"].as_str().unwrap().to_string();
     let r = send(
         &app,

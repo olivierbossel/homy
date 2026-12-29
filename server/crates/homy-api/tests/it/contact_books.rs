@@ -92,7 +92,8 @@ async fn books_per_space_and_who_manages_them(db: PgPool) {
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(names(&r.json), ["Family", "Personal"]);
     assert_eq!(r.json[0]["is_default"], true);
-    assert_eq!(r.json[0]["agent_access"], "read");
+    assert_eq!(r.json[0]["agent_access"], "write");
+    assert_eq!(r.json[1]["agent_access"], "write");
     let family = id(&r.json[0]);
 
     // A member adds their own book, but not a Family one.
@@ -314,7 +315,7 @@ async fn agents_follow_each_books_access(db: PgPool) {
     .await;
     let agent = tok.json["secret"].as_str().unwrap().to_string();
     let mut books = std::collections::HashMap::new();
-    for (name, access) in [("Closed", "none"), ("Work", "write")] {
+    for (name, access) in [("Closed", "none"), ("Archive", "read"), ("Work", "write")] {
         let r = send(
             &app,
             "POST",
@@ -357,9 +358,18 @@ async fn agents_follow_each_books_access(db: PgPool) {
     .await;
     assert!(!text(&r).contains("Secret"), "{}", text(&r));
 
-    // The Family default is read-only for agents; Work is writable.
-    let r = rpc(&app, &agent, 4, "add_contact", json!({"name": "Bea"})).await;
+    // Archive is read-only for agents; Work and the default books are writable.
+    let r = rpc(
+        &app,
+        &agent,
+        4,
+        "add_contact",
+        json!({"name": "Bea", "address_book": "Archive"}),
+    )
+    .await;
     assert_eq!(r["isError"], true, "{r:?}");
+    let r = rpc(&app, &agent, 4, "add_contact", json!({"name": "Zoé"})).await;
+    assert_eq!(r["isError"], false, "{r:?}");
     let r = rpc(
         &app,
         &agent,
@@ -389,7 +399,12 @@ async fn agents_follow_each_books_access(db: PgPool) {
     )
     .await;
     assert_eq!(r["isError"], false, "{r:?}");
-    let anne = contact(&app, &t, json!({"name": "Anne"})).await;
+    let anne = contact(
+        &app,
+        &t,
+        json!({"name": "Anne", "address_book_id": books["Archive"]}),
+    )
+    .await;
     let r = rpc(
         &app,
         &agent,

@@ -188,6 +188,7 @@ export const features: Feature[] = [
       },
     ],
     also: [
+      "Share one or several address books by a private link, no account needed",
       "Birthdays appear in the calendar",
       "Import and export vCard files",
       "Share a contact with a QR code",

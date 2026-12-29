@@ -18,6 +18,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { allApps } from "@/apps";
+import { SharedContactsPage } from "@/apps/contacts/visitor";
 import { OLD_MONEY_PATHS } from "@/apps/money/sections";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
@@ -131,6 +132,12 @@ const sharedLink = createRoute({
   path: "/s/$token",
   component: SharePage,
 });
+/** A link to address books, open to anyone too. */
+const sharedContactsLink = createRoute({
+  getParentRoute: () => root,
+  path: "/c/$token",
+  component: SharedContactsPage,
+});
 const settings = createRoute({
   getParentRoute: () => app,
   path: "/settings",
@@ -213,6 +220,7 @@ const routeTree = root.addChildren([
     ),
   ]),
   sharedLink,
+  sharedContactsLink,
   // Signed in or not: Settings → Change server runs the same steps.
   createRoute({
     getParentRoute: () => root,

@@ -64,7 +64,7 @@ pub struct NewAddressBook {
     pub color: Option<String>,
     /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
-    /// Defaults to `read`.
+    /// Defaults to `write`.
     pub agent_access: Option<AgentAccess>,
 }
 

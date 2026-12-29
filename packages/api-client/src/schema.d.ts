@@ -771,6 +771,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/c/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a link to address books shows; counts a visit. */
+        get: operations["contact_link_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/c/{token}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The contacts of a link, by name. */
+        get: operations["contact_link_contacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/c/{token}/contacts.vcf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The contacts of a link as a vCard 3.0 file, when the link allows downloads. */
+        get: operations["contact_link_vcard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/c/{token}/contacts/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photo of a contact of a link. */
+        get: operations["contact_link_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/c/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the password of a link to address books. */
+        post: operations["contact_link_unlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar/accounts": {
         parameters: {
             query?: never;
@@ -1572,6 +1657,58 @@ export interface paths {
         head?: never;
         /** Rename, recolor, change agent access, move or hide an address book. */
         patch: operations["update_book"];
+        trace?: never;
+    };
+    "/api/contact-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's links to address books (a manager's: everyone's, with `all`). */
+        get: operations["list_contact_shares"];
+        put?: never;
+        /** Make a link anyone can open to see one or several address books. */
+        post: operations["create_contact_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contact-shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a link to address books (its creator, or a manager). */
+        delete: operations["revoke_contact_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contact-shares/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guardian lets a child's link to address books work, or refuses it. */
+        post: operations["decide_contact_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/contacts": {
@@ -7558,6 +7695,40 @@ export interface components {
             /** @description The handle or the profile's address. */
             value: string;
         };
+        /** @description A link to address books, as its creator and the household's managers see it. */
+        ContactShareLink: {
+            /** @description Its books that still exist and that the requesting member sees. */
+            address_book_ids: string[];
+            allow_download: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            created_by_name: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            include_notes: boolean;
+            /** Format: date-time */
+            last_viewed_at?: string | null;
+            /** @description The member made it. */
+            mine: boolean;
+            /** @description The names of its books. */
+            name: string;
+            /**
+             * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`
+             *     (its books are deleted, or its creator can't see them any more).
+             */
+            status: string;
+            /** @description The secret part of the link: `/c/{token}`. */
+            token: string;
+            /** @description The whole link on the public address, when remote access has one. */
+            url?: string | null;
+            /** Format: int32 */
+            views: number;
+        };
         ContactTarget: {
             /** Format: uuid */
             address_book_id: string;
@@ -10172,6 +10343,22 @@ export interface components {
             /** Format: uuid */
             user_id?: string | null;
         };
+        /** @description A new link to address books. */
+        NewContactShare: {
+            /** @description The address books it shows, at least one. */
+            address_book_ids: string[];
+            /** @description Visitors may save the contacts as vCard files. Default: yes. */
+            allow_download?: boolean | null;
+            /**
+             * Format: date-time
+             * @description When the link stops working; none: until stopped.
+             */
+            expires_at?: string | null;
+            /** @description Visitors see the contacts' notes. Default: no. */
+            include_notes?: boolean | null;
+            /** @description Asked before anything is shown. */
+            password?: string | null;
+        };
         NewDataExport: {
             /**
              * @description `mine`: your own space and what you created elsewhere. `everything`: also copies of what
@@ -11496,6 +11683,53 @@ export interface components {
              * @description Where the item is now (its own space when it waits for a guardian).
              */
             space_id: string;
+        };
+        /** @description An address book seen through a link. */
+        SharedBook: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description A contact seen through a link. */
+        SharedContact: {
+            /** Format: uuid */
+            address_book_id: string;
+            addresses: components["schemas"]["PostalAddress"][];
+            /**
+             * Format: date
+             * @description Year 1604 means the year is unknown.
+             */
+            birthday?: string | null;
+            dates: components["schemas"]["ContactDate"][];
+            department: string;
+            emails: components["schemas"]["Labeled"][];
+            /** Format: uuid */
+            id: string;
+            job_title: string;
+            /** @description `person` or `organization`. */
+            kind: string;
+            name: string;
+            nickname: string;
+            /** @description Empty unless the link includes notes. */
+            notes: string;
+            organization: string;
+            phones: components["schemas"]["Labeled"][];
+            /** @description Changes when the photo does; `None` without a photo. */
+            photo_etag?: string | null;
+            profiles: components["schemas"]["ContactProfile"][];
+            related: components["schemas"]["Related"][];
+            urls: components["schemas"]["Labeled"][];
+        };
+        /** @description What a link to address books shows. */
+        SharedContactsInfo: {
+            /** @description The contacts can be saved as vCard files. */
+            allow_download: boolean;
+            /** @description Its address books (none while locked). */
+            books: components["schemas"]["SharedBook"][];
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** @description A password is needed first. */
+            locked: boolean;
         };
         SharedExpense: {
             /** Format: int64 */
@@ -14100,6 +14334,198 @@ export interface operations {
             };
         };
     };
+    contact_link_info: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedContactsInfo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    contact_link_contacts: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedContact"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    contact_link_vcard: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+                /** @description Only this contact. */
+                contact?: string;
+                /** @description Only this address book. */
+                book?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vcard": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    contact_link_photo: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    contact_link_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePassword"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGrant"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_calendar_accounts: {
         parameters: {
             query?: never;
@@ -15815,6 +16241,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AddressBook"];
                 };
+            };
+        };
+    };
+    list_contact_shares: {
+        parameters: {
+            query?: {
+                /** @description Every link of the household (managers). */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactShareLink"][];
+                };
+            };
+        };
+    };
+    create_contact_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewContactShare"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactShareLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_contact_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_contact_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareDecision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

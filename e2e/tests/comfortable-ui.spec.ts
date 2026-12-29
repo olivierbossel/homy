@@ -176,6 +176,21 @@ test("a visitor's shared link is comfortable @mobile", async ({ browser }) => {
   expect(await sideways(page)).toBe(0);
 });
 
+test("a visitor's link to contacts is comfortable @mobile", async ({ browser }) => {
+  const { owner } = await furnished();
+  const books = await api("GET", "/api/contact-books", owner.token);
+  const share = await api("POST", "/api/contact-shares", owner.token, {
+    address_book_ids: books.json.map((b: { id: string }) => b.id),
+  });
+  expect(share.status, JSON.stringify(share.json)).toBe(201);
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`/c/${share.json.token}`);
+  const list = page.getByTestId("shared-contacts");
+  await expect(list.getByRole("button").first()).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+});
+
 test("signing in is comfortable @mobile", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();

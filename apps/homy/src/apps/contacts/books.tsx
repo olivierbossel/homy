@@ -10,6 +10,7 @@ import {
   useCreateAddressBook,
   useDefaultSpace,
   useDeleteAddressBook,
+  useIsGuest,
   useSelectedSpaceIds,
   useSpaceOf,
   useSpaceWord,
@@ -21,6 +22,7 @@ import {
   Eye,
   EyeOff,
   Filter,
+  Link2,
   Loader2,
   Plus,
   Settings2,
@@ -77,6 +79,7 @@ export type BookActions = {
   onSettings: (b: AddressBook) => void;
   onImport: (b: AddressBook) => void;
   onExport: (b: AddressBook) => void;
+  onShare: (b: AddressBook) => void;
 };
 
 /** The address books panel: each space's books, with show/hide and its actions. */
@@ -124,11 +127,13 @@ function BookRow({
   onSettings,
   onImport,
   onExport,
+  onShare,
 }: { b: AddressBook } & BookActions) {
   const { t } = useTranslation();
   const update = useUpdateAddressBook();
   const [deleting, setDeleting] = useState(false);
   const canEdit = useCanEditBook(b);
+  const guest = useIsGuest();
   const toggle = () =>
     update.mutate(
       { id: b.id, hidden: !b.hidden },
@@ -152,6 +157,11 @@ function BookRow({
       onSelect: () => onImport(b),
     },
     { label: t("contacts.books.export"), icon: Upload, onSelect: () => onExport(b) },
+    !guest && {
+      label: t("contacts.links.action"),
+      icon: Link2,
+      onSelect: () => onShare(b),
+    },
     canEdit &&
       !b.is_default && {
         label: t("contacts.books.delete"),
@@ -294,14 +304,14 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const preferred = useDefaultSpace();
   const initial = preferred === "family" && !manager ? "mine" : preferred;
   const [space, setSpace] = useState<Space>(initial);
-  const [access, setAccess] = useState<AgentAccess>("read");
+  const [access, setAccess] = useState<AgentAccess>("write");
 
   useEffect(() => {
     if (!open) return;
     setName("");
     setColor(null);
     setSpace(initial);
-    setAccess("read");
+    setAccess("write");
   }, [open, initial]);
 
   const submit = () => {

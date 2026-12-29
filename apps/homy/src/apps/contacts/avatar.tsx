@@ -18,7 +18,7 @@ export function Avatar({
 }: {
   c: Pick<Contact, "name" | "kind"> & Partial<Pick<Contact, "id" | "photo_etag">>;
   size?: keyof typeof SIZES;
-  /** A local image (picked, not uploaded yet) shown instead. */
+  /** Another image shown instead: one picked but not uploaded yet, or a visitor's. */
   preview?: string;
 }) {
   const photo = useContactPhoto(c.id ?? null, c.photo_etag);
@@ -29,6 +29,7 @@ export function Avatar({
       <img
         src={src}
         alt=""
+        loading="lazy"
         aria-hidden
         className={cn("shrink-0 rounded-full object-cover", SIZES[size])}
       />

@@ -1,4 +1,6 @@
 use super::calendar::{DeviceProfileLink, NewAppPassword, NewDeviceProfile};
+use crate::routes::files::ShareDecision;
+use crate::routes::share::{ShareGrant, SharePassword};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -15,10 +17,11 @@ use homy_core::{
         self, Contact, ContactActivity, ContactDuplicates, ContactQuery, ContactTarget,
         MergeContacts, NewContact, UpdateContact, VcardImportResult,
         books::{self, AddressBook, NewAddressBook, UpdateAddressBook},
+        shares::{self, ContactShareLink, NewContactShare, SharedBook, SharedContact},
     },
     households::Role,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -52,6 +55,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke_contacts_app_password))
         .routes(routes!(create_contacts_device_profile))
         .routes(routes!(contacts_device_profile))
+        .routes(routes!(list_contact_shares, create_contact_share))
+        .routes(routes!(revoke_contact_share))
+        .routes(routes!(decide_contact_share))
+        .routes(routes!(contact_link_info))
+        .routes(routes!(contact_link_unlock))
+        .routes(routes!(contact_link_contacts))
+        .routes(routes!(contact_link_photo))
+        .routes(routes!(contact_link_vcard))
 }
 
 fn manager(a: &Auth) -> bool {
@@ -277,6 +288,10 @@ async fn contact_photo(
     headers: HeaderMap,
 ) -> Result<Response> {
     let (bytes, etag) = contacts::photo(&s.db, &a.viewer(), id).await?;
+    Ok(photo_response(bytes, &etag, &headers))
+}
+
+fn photo_response(bytes: Vec<u8>, etag: &str, headers: &HeaderMap) -> Response {
     let etag = format!("\"{etag}\"");
     let cache = [
         (header::ETAG, etag.clone()),
@@ -287,14 +302,14 @@ async fn contact_photo(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.split(',').any(|t| t.trim() == etag))
     {
-        return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
+        return (StatusCode::NOT_MODIFIED, cache).into_response();
     }
-    Ok((
+    (
         cache,
         [(header::CONTENT_TYPE, "image/jpeg".to_string())],
         bytes,
     )
-        .into_response())
+        .into_response()
 }
 
 #[derive(ToSchema)]
@@ -450,4 +465,172 @@ async fn contacts_device_profile(
         ],
         body,
     ))
+}
+
+// ---------------------------------------------------------------- links to address books
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ContactSharesParams {
+    /// Every link of the household (managers).
+    all: Option<bool>,
+}
+
+/// The member's links to address books (a manager's: everyone's, with `all`).
+#[utoipa::path(get, path = "/contact-shares", tag = "contacts", params(ContactSharesParams),
+    responses((status = 200, body = Vec<ContactShareLink>)))]
+async fn list_contact_shares(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(p): Query<ContactSharesParams>,
+) -> Result<Json<Vec<ContactShareLink>>> {
+    let url = s.public_url();
+    let all = p.all.unwrap_or(false);
+    Ok(Json(
+        shares::list(&s.db, s.storage.key(), &a, url.as_deref(), all).await?,
+    ))
+}
+
+/// Make a link anyone can open to see one or several address books.
+#[utoipa::path(post, path = "/contact-shares", tag = "contacts", request_body = NewContactShare,
+    responses((status = 201, body = ContactShareLink), (status = 400), (status = 404)))]
+async fn create_contact_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewContactShare>,
+) -> Result<(StatusCode, Json<ContactShareLink>)> {
+    let url = s.public_url();
+    let link = shares::create(&s.db, s.storage.key(), &a, url.as_deref(), input).await?;
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Stop a link to address books (its creator, or a manager).
+#[utoipa::path(delete, path = "/contact-shares/{id}", tag = "contacts",
+    responses((status = 204), (status = 404)))]
+async fn revoke_contact_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    shares::revoke(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A guardian lets a child's link to address books work, or refuses it.
+#[utoipa::path(post, path = "/contact-shares/{id}/decision", tag = "contacts",
+    request_body = ShareDecision, responses((status = 204), (status = 403), (status = 404)))]
+async fn decide_contact_share(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(d): Json<ShareDecision>,
+) -> Result<StatusCode> {
+    shares::decide(&s.db, &a, id, d.approve).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// What visitors open: no account, only the link's token (and the grant `unlock` gives).
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ContactLinkParams {
+    /// What `unlock` gave, for a link with a password.
+    grant: Option<String>,
+}
+
+/// What a link to address books shows.
+#[derive(Serialize, ToSchema)]
+pub struct SharedContactsInfo {
+    /// A password is needed first.
+    pub locked: bool,
+    /// The contacts can be saved as vCard files.
+    pub allow_download: bool,
+    pub expires_at: Option<chrono::DateTime<Utc>>,
+    /// Its address books (none while locked).
+    pub books: Vec<SharedBook>,
+}
+
+/// What a link to address books shows; counts a visit.
+#[utoipa::path(get, path = "/c/{token}", tag = "share", params(ContactLinkParams),
+    responses((status = 200, body = SharedContactsInfo), (status = 404)))]
+async fn contact_link_info(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ContactLinkParams>,
+) -> Result<Json<SharedContactsInfo>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    if !o.locked {
+        shares::viewed(&s.db, o.id).await?;
+    }
+    Ok(Json(SharedContactsInfo {
+        locked: o.locked,
+        allow_download: o.allow_download,
+        expires_at: o.expires_at,
+        books: o.books(),
+    }))
+}
+
+/// Give the password of a link to address books.
+#[utoipa::path(post, path = "/c/{token}/unlock", tag = "share", request_body = SharePassword,
+    responses((status = 200, body = ShareGrant), (status = 401), (status = 404)))]
+async fn contact_link_unlock(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Json(input): Json<SharePassword>,
+) -> Result<Json<ShareGrant>> {
+    let grant = shares::unlock(&s.db, &token, &input.password).await?;
+    Ok(Json(ShareGrant { grant }))
+}
+
+/// The contacts of a link, by name.
+#[utoipa::path(get, path = "/c/{token}/contacts", tag = "share", params(ContactLinkParams),
+    responses((status = 200, body = Vec<SharedContact>), (status = 401), (status = 404)))]
+async fn contact_link_contacts(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ContactLinkParams>,
+) -> Result<Json<Vec<SharedContact>>> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    Ok(Json(o.contacts(&s.db).await?))
+}
+
+/// The photo of a contact of a link.
+#[utoipa::path(get, path = "/c/{token}/contacts/{id}/photo", tag = "share",
+    params(ContactLinkParams),
+    responses((status = 200, content_type = "image/jpeg", body = Vec<u8>),
+        (status = 304), (status = 401), (status = 404)))]
+async fn contact_link_photo(
+    State(s): State<AppState>,
+    Path((token, id)): Path<(String, Uuid)>,
+    Query(p): Query<ContactLinkParams>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    let (bytes, etag) = o.photo(&s.db, id).await?;
+    Ok(photo_response(bytes, &etag, &headers))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ContactLinkVcard {
+    /// What `unlock` gave, for a link with a password.
+    grant: Option<String>,
+    /// Only this contact.
+    contact: Option<Uuid>,
+    /// Only this address book.
+    book: Option<Uuid>,
+}
+
+/// The contacts of a link as a vCard 3.0 file, when the link allows downloads.
+#[utoipa::path(get, path = "/c/{token}/contacts.vcf", tag = "share", params(ContactLinkVcard),
+    responses((status = 200, content_type = "text/vcard", body = String),
+        (status = 401), (status = 403), (status = 404)))]
+async fn contact_link_vcard(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ContactLinkVcard>,
+) -> Result<Response> {
+    let o = shares::open(&s.db, &token, p.grant.as_deref()).await?;
+    let (name, body) = o.vcard(&s.db, p.contact, p.book).await?;
+    Ok(vcard_response(&name, body))
 }

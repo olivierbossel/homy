@@ -2029,6 +2029,277 @@
         }
       }
     },
+    "/api/c/{token}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "What a link to address books shows; counts a visit.",
+        "operationId": "contact_link_info",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedContactsInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/c/{token}/contacts": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The contacts of a link, by name.",
+        "operationId": "contact_link_contacts",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SharedContact"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/c/{token}/contacts.vcf": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The contacts of a link as a vCard 3.0 file, when the link allows downloads.",
+        "operationId": "contact_link_vcard",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "query",
+            "description": "Only this contact.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "book",
+            "in": "query",
+            "description": "Only this address book.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/vcard": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/c/{token}/contacts/{id}/photo": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The photo of a contact of a link.",
+        "operationId": "contact_link_photo",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/c/{token}/unlock": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Give the password of a link to address books.",
+        "operationId": "contact_link_unlock",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/calendar/accounts": {
       "get": {
         "tags": [
@@ -4175,6 +4446,145 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/contact-shares": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "The member's links to address books (a manager's: everyone's, with `all`).",
+        "operationId": "list_contact_shares",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "description": "Every link of the household (managers).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactShareLink"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Make a link anyone can open to see one or several address books.",
+        "operationId": "create_contact_share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewContactShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/contact-shares/{id}": {
+      "delete": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Stop a link to address books (its creator, or a manager).",
+        "operationId": "revoke_contact_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/contact-shares/{id}/decision": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "A guardian lets a child's link to address books work, or refuses it.",
+        "operationId": "decide_contact_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -20499,6 +20909,100 @@
           }
         }
       },
+      "ContactShareLink": {
+        "type": "object",
+        "description": "A link to address books, as its creator and the household's managers see it.",
+        "required": [
+          "id",
+          "name",
+          "address_book_ids",
+          "token",
+          "status",
+          "has_password",
+          "allow_download",
+          "include_notes",
+          "views",
+          "created_at",
+          "created_by",
+          "created_by_name",
+          "mine"
+        ],
+        "properties": {
+          "address_book_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Its books that still exist and that the requesting member sees."
+          },
+          "allow_download": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "include_notes": {
+            "type": "boolean"
+          },
+          "last_viewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The member made it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The names of its books."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`\n(its books are deleted, or its creator can't see them any more)."
+          },
+          "token": {
+            "type": "string",
+            "description": "The secret part of the link: `/c/{token}`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole link on the public address, when remote access has one."
+          },
+          "views": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ContactTarget": {
         "type": "object",
         "required": [
@@ -27010,7 +27514,7 @@
               },
               {
                 "$ref": "#/components/schemas/AgentAccess",
-                "description": "Defaults to `read`."
+                "description": "Defaults to `write`."
               }
             ]
           },
@@ -27194,7 +27698,7 @@
               },
               {
                 "$ref": "#/components/schemas/AgentAccess",
-                "description": "Defaults to `read`."
+                "description": "Defaults to `write`."
               }
             ]
           },
@@ -27463,6 +27967,52 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "NewContactShare": {
+        "type": "object",
+        "description": "A new link to address books.",
+        "required": [
+          "address_book_ids"
+        ],
+        "properties": {
+          "address_book_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The address books it shows, at least one."
+          },
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may save the contacts as vCard files. Default: yes."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working; none: until stopped."
+          },
+          "include_notes": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors see the contacts' notes. Default: no."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asked before anything is shown."
           }
         }
       },
@@ -30968,6 +31518,168 @@
             "type": "string",
             "format": "uuid",
             "description": "Where the item is now (its own space when it waits for a guardian)."
+          }
+        }
+      },
+      "SharedBook": {
+        "type": "object",
+        "description": "An address book seen through a link.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedContact": {
+        "type": "object",
+        "description": "A contact seen through a link.",
+        "required": [
+          "id",
+          "address_book_id",
+          "kind",
+          "name",
+          "nickname",
+          "organization",
+          "department",
+          "job_title",
+          "emails",
+          "phones",
+          "urls",
+          "addresses",
+          "profiles",
+          "related",
+          "dates",
+          "notes"
+        ],
+        "properties": {
+          "address_book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostalAddress"
+            }
+          },
+          "birthday": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Year 1604 means the year is unknown."
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactDate"
+            }
+          },
+          "department": {
+            "type": "string"
+          },
+          "emails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "job_title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`person` or `organization`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Empty unless the link includes notes."
+          },
+          "organization": {
+            "type": "string"
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "photo_etag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Changes when the photo does; `None` without a photo."
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactProfile"
+            }
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Related"
+            }
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          }
+        }
+      },
+      "SharedContactsInfo": {
+        "type": "object",
+        "description": "What a link to address books shows.",
+        "required": [
+          "locked",
+          "allow_download",
+          "books"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": "boolean",
+            "description": "The contacts can be saved as vCard files."
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedBook"
+            },
+            "description": "Its address books (none while locked)."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "A password is needed first."
           }
         }
       },
