@@ -348,12 +348,14 @@ pub async fn file_content(
 }
 
 async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) -> Result<()> {
-    sqlx::query("UPDATE inbox_items SET status = $2, error = $3 WHERE id = $1")
-        .bind(id)
-        .bind(status)
-        .bind(error)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE inbox_items SET status = $2, error = $3, accepted_by_homy = false WHERE id = $1",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(error)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -439,42 +441,48 @@ pub async fn process(
         return set_status(db, id, "review", note.as_deref()).await;
     };
 
+    // Accepted without the member only when they said from which confidence. What simple rules
+    // guessed and a bill without its amount or payee always wait.
+    let from = match uploader {
+        Some(u) => settings(db, household_id, u).await?.accept_from,
+        None => None,
+    };
+    let (score, missing) = x.score();
+    let unpayable = missing.contains(&Missing::Amount) || missing.contains(&Missing::Payee);
+    let accepts = !x.guessed && !unpayable && from.is_some_and(|from| i16::from(score) >= from);
+    // Still being read until it is filed, and marked before: a page that looks in between never sees
+    // it waiting, nor finds it nowhere.
     sqlx::query(
-        "UPDATE inbox_items SET status = 'review', error = NULL, extraction = $2,
-                confidence = $3, suggested_kind = $4
+        "UPDATE inbox_items SET status = $5, error = NULL, extraction = $2,
+                confidence = $3, suggested_kind = $4, accepted_by_homy = $6
          WHERE id = $1",
     )
     .bind(id)
     .bind(Json(&x))
     .bind(x.confidence)
     .bind(Some(&x.kind).filter(|k| !k.is_empty()))
+    .bind(if accepts { "processing" } else { "review" })
+    .bind(accepts)
     .execute(db)
     .await?;
-
-    // Accepted without the member only when they said from which confidence. What simple rules
-    // guessed and a bill without its amount or payee always wait.
-    let Some(from) = (match uploader {
-        Some(u) => settings(db, household_id, u).await?.accept_from,
-        None => None,
-    }) else {
-        return Ok(());
-    };
-    let (score, missing) = x.score();
-    let unpayable = missing.contains(&Missing::Amount) || missing.contains(&Missing::Payee);
-    if x.guessed || unpayable || i16::from(score) < from {
+    if !accepts {
         return Ok(());
     }
     let system = Viewer::system(household_id);
     match file(db, &system, id, FileRequest::default()).await {
-        Ok(_) => {
-            sqlx::query("UPDATE inbox_items SET accepted_by_homy = true WHERE id = $1")
-                .bind(id)
-                .execute(db)
-                .await?;
+        Ok(_) => Ok(()),
+        // Its app is off, or it was answered meanwhile: then it is the member's.
+        Err(Error::Conflict(_) | Error::Validation(_)) => {
+            sqlx::query(
+                "UPDATE inbox_items SET accepted_by_homy = false,
+                        status = CASE status WHEN 'processing' THEN 'review' ELSE status END
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .execute(db)
+            .await?;
             Ok(())
         }
-        // Its app is off, or it was answered meanwhile: it stays as it is.
-        Err(Error::Conflict(_) | Error::Validation(_)) => Ok(()),
         Err(e) => Err(e),
     }
 }

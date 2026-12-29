@@ -354,6 +354,23 @@ async fn the_threshold_decides_what_waits(db: PgPool) {
     assert_eq!(feed["entries"][0]["thing"]["kind"], "document");
     assert_eq!(feed["accepted"][0]["id"], item["id"]);
 
+    // Where it belongs is off: it waits for the member, and says nothing else.
+    let body = json!({ "enabled": ["calendar"] });
+    let r = send(
+        &app,
+        "PUT",
+        "/api/households/current/apps",
+        Some(&t),
+        Some(body),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let item = read_item(&app, &state, &t).await;
+    assert_eq!(
+        (&item["status"], &item["accepted_by_homy"]),
+        (&json!("review"), &json!(false))
+    );
+
     for bad in [0, 101] {
         let body = json!({ "accept_from": bad });
         let r = send(&app, "PUT", "/api/inbox/settings", Some(&t), Some(body)).await;
