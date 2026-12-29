@@ -111,6 +111,9 @@ The rules at the end of this file ("Working with others in this repository") hol
   background and go on. It doesn't hold back `**TASK COMPLETED**`: the next session reads its result with `forklift status`.
 - A quick change of looks or words (corners, colors, a label) goes straight in the main checkout, with lint, types and a
   look in the app. What can hide, move or cover something, and any change of behavior, data or server, takes a worktree.
+- A worktree given back is built again on the newest `main` in the background, last in the queue (`prepare` in `forklift.json`).
+- `.claude/settings.json` holds Forklift's hooks for Claude Code: they refuse removing worktrees by hand and long commands
+  in the foreground, ask for a word after 30 seconds of silence, and check `**TASK COMPLETED**`.
 - Without `forklift` (a contributor's computer, CI), the same `pnpm` commands work by themselves, without waiting.
 - While coding, name the test: `pnpm server:related photos`, `pnpm e2e:related photos`. A bare `cargo test -p …` has other
   features and compiles the outside libraries again. `cargo check` is enough for a server edit.
@@ -214,6 +217,9 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
   `forklift queue -- <command>`, unless the project's own command does it.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
+- To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
+  `git worktree remove --force`. `forklift rescue` brings saved work back.
+- Take ports and a database name from `forklift env` when you start servers by hand.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
 - When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.
 
@@ -222,7 +228,8 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 `forklift guide reporting` has the details.
 
 - Put a line `**PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
-  about 30 seconds: run longer commands in the background, and copy the line that `forklift progress` prints.
+  about 30 seconds: run `check`, `land`, `full` and other long commands in the background,
+  follow them with `forklift follow` (Monitor tool in Claude Code), and pass on each line it prints.
 - For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
   line it prints.
 - To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then

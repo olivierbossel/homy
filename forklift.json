@@ -30,6 +30,10 @@
       "run": "pnpm e2e:related",
       "queued": true
     },
+    "server-build": {
+      "run": "cargo test -q --manifest-path server/Cargo.toml --workspace --lib --bins --test it --no-run",
+      "heavy": true
+    },
     "server-all": {
       "run": "pnpm server:related --all",
       "queued": true
@@ -40,5 +44,6 @@
     }
   },
   "check": ["lint", "typecheck", "unit", "server", "browser"],
-  "full": ["lint", "typecheck", "unit", "server-all", "browser-all"]
+  "full": ["lint", "typecheck", "unit", "server-all", "browser-all"],
+  "prepare": ["server-build"]
 }
