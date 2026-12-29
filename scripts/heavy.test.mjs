@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { next } from "./heavy.mjs";
+import { next, share } from "./heavy.mjs";
 
 const module = new URL("./heavy.mjs", import.meta.url).href;
 const env = { ...process.env, CI: "", HOMY_HEAVY_HELD: "" };
@@ -70,4 +70,27 @@ test("a job killed while it waits blocks nobody", (t) => {
   const r = spawnSync(process.execPath, args(code(dir, 1, "free();")), { env, timeout: 10_000 });
   assert.equal(r.status, 0, String(r.stderr));
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test("a job that goes last lets the others pass, however long it waited", () => {
+  const last = { pid: 1, at: 0, expected: 1, last: true };
+  const other = { pid: 2, at: 500, expected: 900 };
+  assert.equal(next([last, other], 501, 100), other);
+  assert.equal(next([last], 501, 100), last);
+});
+
+test("builds in every place use the processors just once", (t) => {
+  assert.equal(share(2, 12), 6);
+  assert.equal(share(1, 12), 12);
+  assert.equal(share(4, 4), 2);
+  const dir = folder(t);
+  const jobs =
+    "console.log(process.env.CARGO_BUILD_JOBS); free(); console.log(process.env.CARGO_BUILD_JOBS);";
+  const run = (more) =>
+    spawnSync(process.execPath, args(code(dir, 2, jobs)), {
+      env: { ...env, CARGO_BUILD_JOBS: "", ...more },
+      encoding: "utf8",
+    }).stdout.trim();
+  assert.equal(run({}), `${share(2)}\nundefined`);
+  assert.equal(run({ CARGO_BUILD_JOBS: "3" }), "3\n3");
 });

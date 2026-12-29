@@ -148,7 +148,7 @@ jobs:
           workspaces: server
       # heif-convert, for HEIC photos; ffmpeg, for videos.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265 ffmpeg
-      - run: cargo build --manifest-path server/Cargo.toml -p homy-api
+      - run: cargo build --manifest-path server/Cargo.toml --workspace --bin homy-server --examples
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

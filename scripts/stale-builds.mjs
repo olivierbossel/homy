@@ -37,3 +37,23 @@ export function staleUnits(build) {
       .map((u) => u.unit),
   );
 }
+
+/**
+ * The incremental caches to delete: of each crate, all but the newest. The lint, the server and the
+ * tests each have their own.
+ */
+export function staleIncremental(dir, keep = 4) {
+  if (!existsSync(dir)) return [];
+  const same = new Map();
+  for (const name of readdirSync(dir)) {
+    const crate = name.replace(/-[^-]*$/, "");
+    const path = join(dir, name);
+    same.set(crate, [...(same.get(crate) ?? []), { path, at: statSync(path).mtimeMs }]);
+  }
+  return [...same.values()].flatMap((all) =>
+    all
+      .sort((a, b) => b.at - a.at)
+      .slice(keep)
+      .map((c) => c.path),
+  );
+}

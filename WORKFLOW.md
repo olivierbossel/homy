@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-29 (narrower choice of tests, one compilation per run, short jobs first, updating a setup)\
+> **Last updated:** 2026-12-29 (one command after a batch of edits, a share of the processors per build, what a build must not carry)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -132,6 +132,20 @@ command and one set of options, then run the test programs. To check it, count h
 package is compiled in the output of one run: a library should appear once, or twice if its own unit
 tests need another build.
 
+**Give every command the same options.** The server, the generated client and the tests may each ask for
+other features of the same libraries, and then each compiles its own copy of the project. In Cargo, the
+dependencies of tests change the features of the others: build the program with the options that the tests
+use, and check that a second command after the first compiles nothing.
+
+**Leave out of a build what it can read when it runs**, in development only: migrations, fixtures,
+templates. They change often, and each change compiles what carries them. Releases still carry them. Find
+them from the folder that the program runs in, never from the path where it was compiled, since worktrees
+share builds.
+
+**Incremental caches stay where they are.** `rustc` ignores one that comes from another folder, so copying
+it to a new worktree brings nothing. Don't delete the recent ones when cleaning: the next change would
+compile everything again.
+
 Don't point every worktree at one build folder: builds wait for each other's lock, and one branch's
 output can replace another's.
 
@@ -162,6 +176,9 @@ above the number of cores means that everything is slow because too much runs at
 - **Short jobs go first.** Otherwise a test of 30 seconds waits behind a run of 25 minutes. Order those
   that wait by expected time, taken from earlier runs, and let a job that has waited long enough
   (10 minutes, for example) go before any other, so that long ones get their turn.
+- Give each build its share of the processors: all of them divided by the number of places
+  (`CARGO_BUILD_JOBS`, `make -j`). By default each takes them all.
+- Put everything that compiles behind the queue, also what hides a build, such as generating a client.
 - Hold a place only while working: choose the tests and check what already passed before taking it.
 - Count memory as well as processors. When swap is nearly full, one place is faster than two.
 - Run the background suite at low priority (`nice`), with few workers, and allow only one at a time.
@@ -441,6 +458,8 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
   changes and skips those that already passed. Don't run the full suite, and don't wait for it.
 - While coding, run only the test of the thing you change, by name. Run `test:related` once, when the
   work is ready to commit, not after each edit.
+- Finish a batch of edits, then run the checks once with the one command that does them all in order
+  (lint, generated files, related tests), not one after each edit.
 - Read `test:related --list` before running it. If a small change asks for everything, or for the tests
   of other features, find the file that asks for it and report it, or fix the picker as a task of its
   own. Don't leave out tests by hand to go faster.

@@ -4,6 +4,8 @@
 // a process that is gone is free. `HOMY_HEAVY` sets how many places (default 2, 0 for no limit); only
 // one is given while the computer lacks memory. The shortest job waiting goes first, unless one has
 // waited ten minutes: each leaves a file `wait-<process>` with when it came and how long it expects.
+// With `HOMY_HEAVY_LAST=1` a job lets every other one go first, however long it has waited.
+// Cargo gets its share of the processors: all of them divided by the places (`CARGO_BUILD_JOBS`).
 //   node scripts/heavy.mjs cargo test …   runs a command when there is a place
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -16,6 +18,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { timing } from "./runs.mjs";
 import { mainCheckout } from "./server-binary.mjs";
@@ -62,8 +65,13 @@ function take(place) {
 
 const PATIENCE = 10 * 60_000;
 
-/** Who goes next: the one that waited longest past the limit, otherwise the shortest job. */
-export function next(waiting, now = Date.now(), patience = PATIENCE) {
+/**
+ * Who goes next: the one that waited longest past the limit, otherwise the shortest job. Those
+ * marked `last` only go when nobody else waits.
+ */
+export function next(all, now = Date.now(), patience = PATIENCE) {
+  const normal = all.filter((w) => !w.last);
+  const waiting = normal.length > 0 ? normal : all;
   const late = waiting.filter((w) => now - w.at >= patience);
   const first = (list, by) => list.reduce((a, b) => (by(b, a) < 0 ? b : a));
   const older = (a, b) => a.at - b.at || a.pid - b.pid;
@@ -96,6 +104,10 @@ function pressed() {
   }
 }
 
+/** The processors a build may use, so that a build in every place fills the computer just once. */
+export const share = (places, cores = availableParallelism()) =>
+  Math.max(2, Math.floor(cores / places));
+
 /** What holds the places, and since when. */
 function holders(dir, places) {
   const out = [];
@@ -121,12 +133,13 @@ export async function heavy({
   expected = 300, // seconds
   patience = PATIENCE,
   short = pressed,
+  last = process.env.HOMY_HEAVY_LAST === "1",
 } = {}) {
   if (process.env.CI || process.env.HOMY_HEAVY_HELD || !(places > 0)) return () => {};
   mkdirSync(dir, { recursive: true });
   const ticket = join(dir, `wait-${process.pid}`);
   const leave = () => rmSync(ticket, { force: true });
-  writeFileSync(`${ticket}.new`, JSON.stringify({ at: Date.now(), expected }));
+  writeFileSync(`${ticket}.new`, JSON.stringify({ at: Date.now(), expected, last }));
   renameSync(`${ticket}.new`, ticket);
   process.on("exit", leave);
   for (let told = false; ; ) {
@@ -138,9 +151,12 @@ export async function heavy({
       process.off("exit", leave);
       leave();
       process.env.HOMY_HEAVY_HELD = "1";
+      const own = !process.env.CARGO_BUILD_JOBS;
+      if (own) process.env.CARGO_BUILD_JOBS = String(share(places));
       const free = () => {
         process.off("exit", free);
         delete process.env.HOMY_HEAVY_HELD;
+        if (own) delete process.env.CARGO_BUILD_JOBS;
         rmSync(place, { force: true });
       };
       process.on("exit", free);

@@ -1,7 +1,9 @@
 //! Postgres: the built-in database or `DATABASE_URL`, embedded migrations, safe updates.
 
+use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 pub mod embedded;
@@ -10,7 +12,40 @@ pub mod update;
 
 pub use sqlx::PgPool as Pool;
 
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+/// Every migration. Releases, and any build that carries its database, have them inside. Other debug
+/// builds read them from the checkout they run in, so that a new migration compiles nothing.
+pub static MIGRATOR: LazyLock<Migrator> = LazyLock::new(migrations);
+
+#[cfg(any(not(debug_assertions), feature = "embedded-db"))]
+fn migrations() -> Migrator {
+    sqlx::migrate!("./migrations")
+}
+
+#[cfg(all(debug_assertions, not(feature = "embedded-db")))]
+fn migrations() -> Migrator {
+    let dir = migrations_dir(
+        std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from),
+        std::env::current_dir().ok(),
+    )
+    .expect("a debug build reads its migrations from the checkout: run it from inside one");
+    let found = sqlx::migrate::resolve_blocking(&dir)
+        .unwrap_or_else(|e| panic!("cannot read the migrations in {}: {e}", dir.display()));
+    Migrator {
+        migrations: found.into_iter().map(|(m, _)| m).collect(),
+        ..Migrator::DEFAULT
+    }
+}
+
+/// The migrations of the checkout around one of these folders. Never the path of the checkout that
+/// compiled this: worktrees share builds.
+#[cfg(any(test, all(debug_assertions, not(feature = "embedded-db"))))]
+fn migrations_dir(package: Option<PathBuf>, current: Option<PathBuf>) -> Option<PathBuf> {
+    [package, current].into_iter().flatten().find_map(|from| {
+        from.ancestors()
+            .map(|d| d.join("server/crates/homy-db/migrations"))
+            .find(|d| d.is_dir())
+    })
+}
 
 pub async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
     connect_with(url.parse()?).await
@@ -109,4 +144,44 @@ fn runtime_bin(data_dir: &Path) -> Option<PathBuf> {
     embedded::Runtime::resolve(data_dir)
         .ok()
         .map(|r| r.root.join("bin"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_come_from_the_checkout_that_runs() {
+        let dir = std::env::temp_dir().join(format!("homy-migrations-{}", std::process::id()));
+        let (one, two) = (dir.join("one"), dir.join("two"));
+        for c in [&one, &two] {
+            std::fs::create_dir_all(c.join("server/crates/homy-db/migrations")).unwrap();
+        }
+        let inside = Some(one.join("server/crates/homy-api"));
+        let found = migrations_dir(inside, Some(two.clone())).unwrap();
+        assert!(found.starts_with(&one));
+        assert!(
+            migrations_dir(None, Some(two.clone()))
+                .unwrap()
+                .starts_with(&two)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn every_migration_file_is_known() {
+        let dir = migrations_dir(None, std::env::current_dir().ok()).unwrap();
+        let files = std::fs::read_dir(dir)
+            .unwrap()
+            .filter(|f| {
+                f.as_ref()
+                    .unwrap()
+                    .path()
+                    .extension()
+                    .is_some_and(|e| e == "sql")
+            })
+            .count();
+        assert_eq!(MIGRATOR.iter().count(), files);
+        assert!(MIGRATOR.iter().map(|m| m.version).is_sorted());
+    }
 }

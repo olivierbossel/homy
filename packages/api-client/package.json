@@ -9,7 +9,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "gen": "cargo run -q --manifest-path ../../server/Cargo.toml -p homy-api --bin homy-server -- openapi > openapi.json && openapi-typescript openapi.json -o src/schema.d.ts",
+    "gen": "node ../../scripts/gen-api.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

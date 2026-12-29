@@ -24,7 +24,7 @@ Each feature starts as a short proposal with [OpenSpec](https://github.com/Fissi
 ```sh
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e:related       # the app's tests of what you changed
-pnpm server:lint && pnpm server:related
+pnpm server:check
 ```
 
 4. Commit with a [conventional message](https://www.conventionalcommits.org), such as `feat(shopping): sort lists by shop`.

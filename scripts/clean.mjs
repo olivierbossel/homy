@@ -1,16 +1,17 @@
 // Disk hygiene (see CLAUDE.md): sizes of rebuildable outputs, and cleaning them.
 //   node scripts/clean.mjs --check   sizes and free space, deletes nothing
-//   node scripts/clean.mjs           incremental caches, stale test binaries, e2e output
+//   node scripts/clean.mjs           old incremental caches, stale test binaries, e2e output
 //   node scripts/clean.mjs --all     the above, then `cargo clean` and the app builds
 //   node scripts/clean.mjs --auto    before builds: when less than 20 GB is free, the default
 //                                    clean in this checkout and every other one (main and
-//                                    .claude/worktrees/*), skipping a target cargo is building
+//                                    .claude/worktrees/*), skipping a target cargo is building,
+//                                    and all the incremental caches with it
 // Only rebuildable outputs are touched: never .env, uploaded data, the database or TODO.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { staleUnits } from "./stale-builds.mjs";
+import { staleIncremental, staleUnits } from "./stale-builds.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.argv.includes("--all")
@@ -140,7 +141,10 @@ function cleanCheckout(dir) {
   const target = join(dir, "server/target");
   if (!building(target)) {
     for (const profile of ["debug", "release"]) {
-      remove(join(target, profile, "incremental"));
+      // Those in use stay: without them the next change to homy-core compiles all of it again.
+      const incremental = join(target, profile, "incremental");
+      if (mode === "auto") remove(incremental);
+      else for (const old of staleIncremental(incremental)) remove(old);
       staleBinaries(join(target, profile, "deps"));
       for (const unit of staleUnits(join(target, profile, "build"))) remove(unit);
     }

@@ -36,6 +36,17 @@ export function mainCheckout(root = ROOT) {
 /** Whether a file can change the binary: the integration tests can't. */
 export const inBinary = (path) => !/^server\/crates\/[^/]+\/tests\//.test(path);
 
+/** Whether a file is compiled into the debug build: it reads the migrations from the checkout it runs in. */
+export const compiled = (path) =>
+  inBinary(path) && !/^server\/crates\/homy-db\/migrations\//.test(path);
+
+/**
+ * How cargo builds the API. With the whole workspace and `--examples` (there are none), the libraries
+ * get the features that the tests give them: the server and the tests then share every library,
+ * homy-core included, instead of compiling each twice.
+ */
+export const BUILD = ["build", "--workspace", "--bin", "homy-server", "--examples"];
+
 /** The files git knows or would add under `paths`, as they are now: `{ path: hash }`, sorted. */
 export function filesNow(root, paths, keep) {
   const args = ["ls-files", "-coz", "--exclude-standard", "--", ...paths];
@@ -86,7 +97,7 @@ export const serverKey = (root = ROOT) =>
   filesKey(
     root,
     ["server"],
-    inBinary,
+    compiled,
     execFileSync("rustc", ["-vV"], { cwd: join(root, "server") }),
     process.env.RUSTFLAGS ?? "",
   );
@@ -98,11 +109,10 @@ export function serverBinary(root = ROOT) {
   const build = () => {
     const seed = join(ROOT, "scripts", "server-target.mjs");
     if (root === ROOT) execFileSync(process.execPath, [seed], { cwd: root, stdio: "inherit" });
-    execFileSync(
-      "cargo",
-      ["build", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
-      { cwd: root, stdio: "inherit" },
-    );
+    // In its turn (heavy.mjs), unless what called this already has a place.
+    const queue = join(ROOT, "scripts", "heavy.mjs");
+    const args = [...BUILD, "-q", "--manifest-path", join(root, "server", "Cargo.toml")];
+    execFileSync(process.execPath, [queue, "cargo", ...args], { cwd: root, stdio: "inherit" });
   };
   if (process.env.CI) {
     build();

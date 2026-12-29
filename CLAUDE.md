@@ -45,7 +45,8 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
   `node scripts/server-app-binary.mjs <path to homy-server>`, or name one in `HOMY_SERVER_BIN`.
 - CI: `ci.yml` checks the code; `apps.yml` builds every target and tests it as installed (`e2e/apps/`).
   A branch named `ci/…` runs `apps.yml` before it is merged. Releases: `docs/releasing.md`.
-- `pnpm server:lint`, `pnpm server:related` (the server tests of what the branch changes), `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
+- `pnpm server:check` (after a batch of server changes: format, lint, API client and related tests, in one
+  turn of the queue), or its parts: `pnpm server:lint`, `pnpm server:related` (the server tests of what the branch changes), `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
 Keep the checkout small: build outputs and caches are thrown away regularly, never committed.
@@ -55,7 +56,7 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   `pnpm dev:seed`, but `pnpm clean` leaves it alone; the user's snapshots of it are in
   `data-dev-snapshots/`, not rebuildable), `.impeccable/review/`
   screenshots once reviewed, and `node_modules/.vite`.
-- Check sizes with `pnpm clean:check`; clean with `pnpm clean` (incremental caches, stale test
+- Check sizes with `pnpm clean:check`; clean with `pnpm clean` (old incremental caches, stale test
   binaries, e2e output). Run it after each feature commit, and `pnpm clean:all` (full `cargo clean`)
   when `server/target` passes 10 GB or the disk has less than 20 GB free.
 - `pnpm server`, `pnpm server:test` and `pnpm e2e` run `clean.mjs --auto` first: under 20 GB free
@@ -110,6 +111,12 @@ What is particular to Homy:
   `test:full` is `pnpm e2e:full`, which covers both. Details in `e2e/README.md`.
 - While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
   whose other features compile the outside libraries again.
+- Server changes: finish the batch of edits, then run `pnpm server:check` once, rather than lint, `gen:api`
+  and tests one by one after each edit. While coding, `cargo check` or one named test is enough.
+- Debug builds read the migrations from the checkout they run in (`homy_db::MIGRATOR`); releases carry them.
+  A new migration compiles nothing. Never compile the path of a checkout into Homy: worktrees share builds.
+- The server is built with `BUILD` of `scripts/server-binary.mjs`, so that it shares every library with the
+  tests. `cargo build -p homy-api` or `cargo run -p homy-api` compiles homy-core once more.
 - What the pickers know is in `scripts/e2e-related.mjs`, `server-related.mjs` and `uses.mjs`; a new
   generated file goes in `isGenerated`.
 - Start builds with the `pnpm server*` scripts; before a bare `cargo` in a new worktree, run

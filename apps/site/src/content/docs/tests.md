@@ -5,6 +5,7 @@ Homy has four kinds of tests. While you work, run only those your change can bre
 | Style and types | `pnpm lint`, `pnpm typecheck`, `pnpm server:lint` | everywhere |
 | Unit tests | `pnpm test` | beside the code |
 | Server tests | `pnpm server:related` | `server/crates/homy-api/tests/it/` |
+| Every server check, and the API client | `pnpm server:check` | |
 | Browser tests | `pnpm e2e:related` | `e2e/tests/` |
 
 `related` means that a script looks at the files your branch changes and picks the tests that cover them. Add `--list` to see which ones, and which file asked for each.

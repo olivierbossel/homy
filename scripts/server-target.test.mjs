@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { isLibrary, seedTarget } from "./server-target.mjs";
-import { staleUnits } from "./stale-builds.mjs";
+import { staleIncremental, staleUnits } from "./stale-builds.mjs";
 
 const noCargo = spawnSync("cargo", ["--version"]).status !== 0;
 const off =
@@ -157,4 +157,15 @@ test("only the newest builds of each of Homy's targets is kept", (t) => {
   ]);
   assert.equal(readdirSync(join(dir, "serde")).length, 2);
   assert.deepEqual(staleUnits(join(dir, "none")), []);
+});
+
+test("the newest incremental caches of each crate are kept", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "homy-incremental-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [i, name] of ["homy_core-a", "homy_core-b", "homy_core-c", "homy_db-a"].entries()) {
+    mkdirSync(join(dir, name));
+    utimesSync(join(dir, name), i + 1, i + 1);
+  }
+  assert.deepEqual(staleIncremental(dir, 2), [join(dir, "homy_core-a")]);
+  assert.deepEqual(staleIncremental(join(dir, "none")), []);
 });
