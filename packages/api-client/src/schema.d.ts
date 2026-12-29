@@ -3476,7 +3476,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everything that waits for the member: documents to accept and invitations to answer. */
+        /**
+         * Everything that waits for the member: documents to accept, invitations, what children
+         *     ask, visitors' photos and Homy's suggestions.
+         */
         get: operations["feed_inbox"];
         put?: never;
         post?: never;
@@ -6693,6 +6696,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/subscriptions/suggestions/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Don't suggest this payee to me again. */
+        post: operations["ignore_subscription_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subscriptions/summary": {
         parameters: {
             query?: never;
@@ -9865,6 +9885,11 @@ export interface components {
             /** Format: int32 */
             updated: number;
         };
+        /** @description A suggestion the member doesn't want: the same payee isn't suggested to them again. */
+        IgnoreSuggestion: {
+            currency: string;
+            name: string;
+        };
         /** @description What to do to a picture, in this order. */
         ImageEdit: {
             /**
@@ -10075,6 +10100,34 @@ export interface components {
             event: components["schemas"]["Event"];
             /** @enum {string} */
             kind: "event";
+        } | {
+            approval: components["schemas"]["Approval"];
+            /** @enum {string} */
+            kind: "approval";
+        } | {
+            /** @enum {string} */
+            kind: "link";
+            link: components["schemas"]["PendingLink"];
+        } | {
+            chore: components["schemas"]["PendingChore"];
+            /** @enum {string} */
+            kind: "chore";
+        } | {
+            /** Format: uuid */
+            album_id: string;
+            album_name: string;
+            /** @enum {string} */
+            kind: "visitor_photos";
+            photos: components["schemas"]["VisitorPhoto"][];
+            visitor_name?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "document_entry";
+            suggestion: components["schemas"]["WaitingEntry"];
+        } | {
+            /** @enum {string} */
+            kind: "subscription";
+            suggestion: components["schemas"]["SubscriptionSuggestion"];
         };
         /** @description The server's version, its database and the last backup made before an update. */
         InstanceAbout: {
@@ -10383,6 +10436,11 @@ export interface components {
          * @enum {string}
          */
         LinkKind: "files" | "contacts" | "calendar" | "todo";
+        /**
+         * @description Which kind of link a child made.
+         * @enum {string}
+         */
+        LinkOf: "files" | "calendar" | "contacts";
         LinkedDocument: {
             /** Format: date-time */
             created_at: string;
@@ -11996,6 +12054,24 @@ export interface components {
             /** Format: int64 */
             reward_minor: number;
             title: string;
+        };
+        /** @description A link a child made, which opens once a guardian agrees. */
+        PendingLink: {
+            /** @description Visitors may change what it shows. */
+            allow_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The link's name, else the names of what it shows. */
+            name: string;
+            of: components["schemas"]["LinkOf"];
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
         };
         /** @description A message waiting for its member's confirmation. */
         PendingMail: {
@@ -14743,6 +14819,15 @@ export interface components {
         VoiceStatus: {
             /** @description Something can write down what they say, now. */
             listening: boolean;
+        };
+        /** @description A suggestion of a document just read, waiting in the Inbox. */
+        WaitingEntry: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            document_id: string;
+            document_title: string;
+            entry: components["schemas"]["DocumentEntry"];
         };
         WhatsappPair: {
             /** @description Pair by typing a code on this phone number instead of scanning a QR code. */
@@ -28925,6 +29010,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubscriptionSuggestion"][];
                 };
+            };
+        };
+    };
+    ignore_subscription_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoreSuggestion"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
