@@ -706,7 +706,13 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
       },
     ],
     Quotes: [
-      { title: "Call the carpenter back", who: tom, due: 0, time: "14:00" },
+      {
+        title: "Call the carpenter back",
+        who: tom,
+        due: 0,
+        time: "14:00",
+        file: ["kitchen-sizes.txt", "Door A: 60 × 72 cm\nDoor B: 45 × 72 cm\n"],
+      },
       { title: "Compare the worktops", who: emma, due: 5 },
       { title: "Ask for an electrician's quote", who: emma, due: -3, doneBy: emma },
     ],
@@ -726,6 +732,7 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
   await todoList(emma, "Personal", "mine", {
     "": [
       { title: "Renew the passport", due: 1, important: true },
+      { title: "Water the plants", due: 0, repeat: { every: 3, unit: "day", from: "done" } },
       { title: "Book the dentist", due: 3 },
       { title: "Take the books back to the library", due: 4 },
     ],

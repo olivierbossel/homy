@@ -186,7 +186,15 @@ pub const TABLES: &[Table] = &[
             ("parent_id", "todo_tasks"),
         ],
         // Who they were given to and who did them are members of the other household.
-        drop: &["assignee_id", "completed_by"],
+        drop: &["assignee_id", "completed_by", "next_id", "next_due"],
+        ..T
+    },
+    Table {
+        name: "todo_attachments",
+        app: Some(AppId::Todo),
+        pick: Pick::Parent("task_id", "todo_tasks"),
+        refs: &[("task_id", "todo_tasks"), ("file_id", "files")],
+        files: &[("file_id", false)],
         ..T
     },
     Table {

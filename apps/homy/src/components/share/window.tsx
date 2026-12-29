@@ -9,6 +9,7 @@ import {
   ShareCalendarsPeople,
 } from "@/apps/calendar/links";
 import { ShareBooksEmail, ShareBooksPanel, ShareBooksPeople } from "@/apps/contacts/links";
+import { ShareTodoEmail, ShareTodoPanel } from "@/apps/todo/links";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,7 +35,7 @@ type Way = "people" | "link" | "email" | "card";
 export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () => void }) {
   const { t } = useTranslation();
   const guest = useIsGuest();
-  const linked = !guest && !!(item.link || item.lists);
+  const linked = !guest && !!(item.link || item.todo || item.lists);
   const canMail = useShareWays(linked || !!item.send).data?.email === true;
   const [picked, setPicked] = useState<Way | null>(null);
   // The link to send, chosen from its row.
@@ -68,6 +69,8 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
       icon: Link2,
       panel: item.link ? (
         <LinkPanel item={item.link} onEmail={onEmail} />
+      ) : item.todo ? (
+        <ShareTodoPanel item={item.todo} onEmail={onEmail} />
       ) : lists?.app === "contacts" ? (
         <ShareBooksPanel initial={lists.ids} onEmail={onEmail} />
       ) : (
@@ -88,6 +91,8 @@ export function ShareWindow({ item, onClose }: { item: Shareable; onClose: () =>
       icon: Mail,
       panel: item.link ? (
         <LinkEmail item={item.link} first={sending} onSent={onClose} />
+      ) : item.todo ? (
+        <ShareTodoEmail item={item.todo} first={sending} onSent={onClose} />
       ) : lists?.app === "contacts" ? (
         <ShareBooksEmail ids={lists.ids} first={sending} onSent={onClose} />
       ) : (

@@ -6726,6 +6726,92 @@ export interface paths {
         patch: operations["update_subscription"];
         trace?: never;
     };
+    "/api/t/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a link to a list shows; counts a visit. */
+        get: operations["todo_link_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/t/{token}/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file of a task, through a link that includes them. */
+        get: operations["todo_link_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/t/{token}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sections and tasks of a link. */
+        get: operations["todo_link_tasks"];
+        put?: never;
+        /** Add a task through a link that allows it. */
+        post: operations["add_todo_link_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/t/{token}/tasks/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Complete a task through a link that allows it, or undo it. */
+        put: operations["complete_todo_link_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/t/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the password of a link to a list. */
+        post: operations["todo_link_unlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags": {
         parameters: {
             query?: never;
@@ -6761,6 +6847,59 @@ export interface paths {
         patch: operations["rename_tag"];
         trace?: never;
     };
+    "/api/todo-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's links to lists (a manager's: everyone's, with `all`). */
+        get: operations["list_todo_shares"];
+        put?: never;
+        /** Make a link anyone can open to see a list. */
+        post: operations["create_todo_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo-shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a link to a list, or delete one that is over (its creator, or a manager). */
+        delete: operations["revoke_todo_share"];
+        options?: never;
+        head?: never;
+        /** Change a link to a list without changing its address (its creator, or a manager). */
+        patch: operations["update_todo_share"];
+        trace?: never;
+    };
+    "/api/todo-shares/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guardian lets a child's link to a list work, or refuses it. */
+        post: operations["decide_todo_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/todo/comments/{id}": {
         parameters: {
             query?: never;
@@ -6777,6 +6916,24 @@ export interface paths {
         head?: never;
         /** Change a comment of one's own. */
         patch: operations["update_todo_comment"];
+        trace?: never;
+    };
+    "/api/todo/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file of a task. */
+        get: operations["get_todo_file"];
+        put?: never;
+        post?: never;
+        /** Take a file off a task. */
+        delete: operations["delete_todo_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/todo/lists": {
@@ -6814,6 +6971,26 @@ export interface paths {
         patch: operations["update_todo_list"];
         trace?: never;
     };
+    "/api/todo/lists/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a list from a template (or from another list), or save a list as a template: its sections
+         *     and tasks, without people, dates, comments, files or ticks.
+         */
+        post: operations["copy_todo_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/todo/lists/{id}/sections": {
         parameters: {
             query?: never;
@@ -6842,6 +7019,23 @@ export interface paths {
         put?: never;
         /** Add tasks, or sub-tasks (`parent_id`), at the end. */
         post: operations["add_todo_tasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the member's linked chats hear of their tasks. */
+        get: operations["get_todo_messages"];
+        put: operations["set_todo_messages"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6909,7 +7103,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A task with its sub-tasks and comments. */
+        /** A task with its sub-tasks, comments and files. */
         get: operations["get_todo_task"];
         put?: never;
         post?: never;
@@ -6945,11 +7139,28 @@ export interface paths {
         };
         get?: never;
         /**
-         * Complete a task with its open sub-tasks, or undo it. Members who only read the list may do it for
+         * Complete a task with its open sub-tasks, or undo it. One that repeats makes the next. Members who only read the list may do it for
          *     tasks given to them.
          */
         put: operations["complete_todo_task"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/tasks/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach a file or a photo to a task. */
+        post: operations["attach_todo_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6967,6 +7178,23 @@ export interface paths {
         put?: never;
         /** Move a task within its list, to another section or to another list. */
         post: operations["move_todo_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/todo/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The templates of every space the member sees. */
+        get: operations["list_todo_templates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8509,6 +8737,16 @@ export interface components {
         ConversationDetail: {
             conversation: components["schemas"]["Conversation"];
             messages: components["schemas"]["AssistantMessage"][];
+        };
+        /**
+         * @description A new list with the sections, tasks and sub-tasks of another: nothing is done, and people,
+         *     dates, comments and files stay behind.
+         */
+        CopyTodoList: {
+            name: string;
+            space?: null | components["schemas"]["Space"];
+            /** @description Make a template, which other lists start from. */
+            template?: boolean;
         };
         CreateHouseholdInput: {
             /** @description ISO 4217 code; the default is CHF. */
@@ -10144,7 +10382,7 @@ export interface components {
          * @description What a link opens, which says where to look for it.
          * @enum {string}
          */
-        LinkKind: "files" | "contacts" | "calendar";
+        LinkKind: "files" | "contacts" | "calendar" | "todo";
         LinkedDocument: {
             /** Format: date-time */
             created_at: string;
@@ -11508,6 +11746,12 @@ export interface components {
              */
             transaction_id?: string | null;
         };
+        /** @description A task a visitor adds. */
+        NewSharedTodo: {
+            /** Format: uuid */
+            section_id?: string | null;
+            title: string;
+        };
         NewSpace: {
             /** @description Its icon; one few spaces of the household have when left out. */
             icon?: string | null;
@@ -11556,6 +11800,24 @@ export interface components {
             name: string;
             space?: null | components["schemas"]["Space"];
         };
+        /** @description A new link to a list. */
+        NewTodoShare: {
+            /** @description Visitors may complete and add tasks. Default: no. */
+            allow_edit?: boolean | null;
+            /**
+             * Format: date-time
+             * @description When the link stops working; none: until stopped.
+             */
+            expires_at?: string | null;
+            /** @description Visitors see who does what, the descriptions, comments and files. Default: no. */
+            include_details?: boolean | null;
+            /** Format: uuid */
+            list_id: string;
+            /** @description What visitors and the lists of links call it. Default: the name of the list. */
+            name?: string | null;
+            /** @description Asked before anything is shown. */
+            password?: string | null;
+        };
         NewTodoTask: {
             /** Format: uuid */
             assignee_id?: string | null;
@@ -11569,6 +11831,7 @@ export interface components {
              * @description Makes it a sub-task of that task.
              */
             parent_id?: string | null;
+            repeat?: null | components["schemas"]["TodoRepeat"];
             /** Format: uuid */
             section_id?: string | null;
             title: string;
@@ -11662,7 +11925,7 @@ export interface components {
             id: string;
             /** @description An event the member is a guest of, in a calendar they don't see. */
             invited?: boolean;
-            /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
+            /** @description `event`, `invoice`, `renewal`, `cancel_by`, `birthday` or `todo`. */
             kind: string;
             location: string;
             /** @description For events, their video meeting link. */
@@ -11670,7 +11933,7 @@ export interface components {
             recurring: boolean;
             /**
              * Format: uuid
-             * @description The event, invoice or subscription it comes from.
+             * @description The event, invoice, subscription or task it comes from.
              */
             ref_id: string;
             /**
@@ -12531,6 +12794,9 @@ export interface components {
             move_existing?: boolean;
             routes: components["schemas"]["Route"][];
         };
+        SetTodoMessages: {
+            on: boolean;
+        };
         /** @description A payment that settles the balances: `from` pays `to`. */
         Settlement: {
             /** Format: int64 */
@@ -13001,6 +13267,65 @@ export interface components {
             /** @description The fewest payments that bring every balance to zero, per currency. */
             settle: components["schemas"]["Settlement"][];
         };
+        /** @description A comment seen through a link that includes them. */
+        SharedTodoComment: {
+            author_name?: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+        };
+        /** @description A file seen through a link that includes them. */
+        SharedTodoFile: {
+            /** Format: uuid */
+            id: string;
+            mime: string;
+            name: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        /** @description What a link to a list shows. */
+        SharedTodoInfo: {
+            /** @description Visitors may complete and add tasks. */
+            can_edit: boolean;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** @description Visitors see who does what, the descriptions, comments and files. */
+            include_details: boolean;
+            /** @description A password is needed first. */
+            locked: boolean;
+            /** @description What the link is called: its own name, else the name of the list (empty while locked). */
+            name: string;
+        };
+        /** @description A task or a sub-task seen through a link. */
+        SharedTodoTask: {
+            assignee_name?: string | null;
+            comments: components["schemas"]["SharedTodoComment"][];
+            /** @description These are empty unless the link includes details. */
+            description: string;
+            done: boolean;
+            /** Format: date */
+            due_date?: string | null;
+            due_time?: string | null;
+            files: components["schemas"]["SharedTodoFile"][];
+            /** Format: uuid */
+            id: string;
+            important: boolean;
+            /**
+             * Format: uuid
+             * @description The task it is a sub-task of.
+             */
+            parent_id?: string | null;
+            /** Format: uuid */
+            section_id?: string | null;
+            title: string;
+        };
+        /** @description What is on the list of a link, in order; the completed tasks come last. */
+        SharedTodoTasks: {
+            sections: components["schemas"]["TodoSection"][];
+            tasks: components["schemas"]["SharedTodoTask"][];
+        };
         /** @description A folder inside a link. */
         SharedTree: {
             files: components["schemas"]["SharedFile"][];
@@ -13419,6 +13744,18 @@ export interface components {
             /** @description The bot's @username, without the @. */
             username?: string | null;
         };
+        TodoAttachment: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            mime: string;
+            name: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: uuid */
+            task_id: string;
+        };
         TodoComment: {
             /**
              * Format: uuid
@@ -13444,6 +13781,11 @@ export interface components {
         TodoDone: {
             done: boolean;
         };
+        /** @description Multipart upload form. */
+        TodoFileForm: {
+            /** Format: binary */
+            file: string;
+        };
         TodoList: {
             /** @description The member may change it. */
             can_edit: boolean;
@@ -13462,6 +13804,8 @@ export interface components {
              * @description The space it is in.
              */
             space_id: string;
+            /** @description Other lists start from it: it holds no people, dates or completed tasks. */
+            template: boolean;
         };
         /** @description A list and all that is on it. */
         TodoListDetail: {
@@ -13473,12 +13817,38 @@ export interface components {
             /** @description In order, sub-tasks among them (`parent_id`); those done last come first at the end. */
             tasks: components["schemas"]["TodoTask"][];
         };
+        /** @description Whether the member's chats hear of their tasks, and whether they can. */
+        TodoMessages: {
+            /** @description The household lets them use chats. */
+            channels_allowed: boolean;
+            /**
+             * Format: int64
+             * @description Telegram and WhatsApp chats they linked: without one, nothing is sent.
+             */
+            linked_chats: number;
+            on: boolean;
+        };
         /** @description Someone a task can be given to. */
         TodoPerson: {
             name: string;
             /** Format: uuid */
             user_id: string;
         };
+        /** @description How often a task comes back. */
+        TodoRepeat: {
+            /**
+             * Format: int32
+             * @description Every so many days, weeks, months or years, from 1 to 365.
+             */
+            every: number;
+            /** @description What the next day is counted from. */
+            from?: components["schemas"]["TodoRepeatFrom"];
+            unit: components["schemas"]["TodoRepeatUnit"];
+        };
+        /** @enum {string} */
+        TodoRepeatFrom: "due" | "done";
+        /** @enum {string} */
+        TodoRepeatUnit: "day" | "week" | "month" | "year";
         TodoSection: {
             /** Format: uuid */
             id: string;
@@ -13491,6 +13861,46 @@ export interface components {
         TodoSectionName: {
             name: string;
         };
+        /** @description A link to a list, as its creator and the household's managers see it. */
+        TodoShareLink: {
+            /** @description Visitors may complete and add tasks. */
+            allow_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            created_by_name: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            include_details: boolean;
+            /** Format: date-time */
+            last_viewed_at?: string | null;
+            /** @description The name of the list. */
+            list: string;
+            /**
+             * Format: uuid
+             * @description The list, while it exists and the requesting member sees it.
+             */
+            list_id?: string | null;
+            /** @description The member made it. */
+            mine: boolean;
+            /** @description The name its creator gave it, else the name of the list. */
+            name: string;
+            /**
+             * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone` (the
+             *     list is deleted, or its creator can't see it any more).
+             */
+            status: string;
+            /** @description The secret part of the link: `/t/{token}`. */
+            token: string;
+            /** @description The whole link on the public address, when remote access has one. */
+            url?: string | null;
+            /** Format: int32 */
+            views: number;
+        };
         TodoTask: {
             /**
              * Format: uuid
@@ -13498,6 +13908,8 @@ export interface components {
              */
             assignee_id?: string | null;
             assignee_name?: string | null;
+            /** Format: int64 */
+            attachment_count: number;
             /** Format: int64 */
             comment_count: number;
             /** Format: date-time */
@@ -13522,11 +13934,13 @@ export interface components {
             parent_id?: string | null;
             /** Format: int32 */
             position: number;
+            repeat?: null | components["schemas"]["TodoRepeat"];
             /** Format: uuid */
             section_id?: string | null;
             title: string;
         };
         TodoTaskDetail: {
+            attachments: components["schemas"]["TodoAttachment"][];
             /** @description The member may complete it: they change the list, or it is theirs. */
             can_complete: boolean;
             comments: components["schemas"]["TodoComment"][];
@@ -14171,18 +14585,33 @@ export interface components {
             name?: string | null;
             space?: null | components["schemas"]["Space"];
         };
-        /** @description What to change; `null` empties the person, the day and the time. */
+        /** @description A change to a link to a list: what is left out stays as it is. */
+        UpdateTodoShare: {
+            allow_edit?: boolean | null;
+            /**
+             * Format: date-time
+             * @description `null`: until stopped.
+             */
+            expires_at?: string | null;
+            include_details?: boolean | null;
+            /** @description `null` or empty: the name of the list. */
+            name?: string | null;
+            /** @description `null` takes the password away. Visitors give a new one again. */
+            password?: string | null;
+        };
+        /** @description What to change; `null` empties the person, the day, the time and the repeat. */
         UpdateTodoTask: {
             /** Format: uuid */
             assignee_id?: string | null;
             description?: string | null;
             /**
              * Format: date
-             * @description Without a day there is no time either.
+             * @description Without a day there is no time and no repeat either.
              */
             due_date?: string | null;
             due_time?: string | null;
             important?: boolean | null;
+            repeat?: null | components["schemas"]["TodoRepeat"];
             title?: string | null;
         };
         UpdateTransaction: {
@@ -19715,6 +20144,8 @@ export interface operations {
                 space?: string;
                 /** @description Only these calendars (comma-separated ids). Calendars the member hid are always left out. */
                 calendars?: string;
+                /** @description Also the open tasks with a day, when Todo is on. */
+                todo?: boolean;
             };
             header?: never;
             path?: never;
@@ -28588,6 +29019,245 @@ export interface operations {
             };
         };
     };
+    todo_link_info: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTodoInfo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    todo_link_file: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    todo_link_tasks: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTodoTasks"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_todo_link_task: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSharedTodo"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTodoTask"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete_todo_link_task: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoDone"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTodoTask"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    todo_link_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePassword"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGrant"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_tags: {
         parameters: {
             query?: never;
@@ -28653,6 +29323,169 @@ export interface operations {
             };
         };
     };
+    list_todo_shares: {
+        parameters: {
+            query?: {
+                /** @description Every link of the household (managers). */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoShareLink"][];
+                };
+            };
+        };
+    };
+    create_todo_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTodoShare"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoShareLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_todo_share: {
+        parameters: {
+            query?: {
+                /** @description Delete a link that doesn't work any more, instead of stopping it. */
+                forever?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_todo_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTodoShare"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoShareLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_todo_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareDecision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     delete_todo_comment: {
         parameters: {
             query?: never;
@@ -28694,6 +29527,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TodoComment"];
                 };
+            };
+        };
+    };
+    get_todo_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_todo_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -28804,6 +29683,37 @@ export interface operations {
             };
         };
     };
+    copy_todo_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyTodoList"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     add_todo_section: {
         parameters: {
             query?: never;
@@ -28850,6 +29760,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoTask"][];
+                };
+            };
+        };
+    };
+    get_todo_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoMessages"];
+                };
+            };
+        };
+    };
+    set_todo_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTodoMessages"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoMessages"];
                 };
             };
         };
@@ -29057,6 +30009,43 @@ export interface operations {
             };
         };
     };
+    attach_todo_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["TodoFileForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoAttachment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     move_todo_task: {
         parameters: {
             query?: never;
@@ -29078,6 +30067,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoTask"];
+                };
+            };
+        };
+    };
+    list_todo_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"][];
                 };
             };
         };

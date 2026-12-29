@@ -1,11 +1,16 @@
 //! Todo: lists of tasks, with sections. A list is in one space, and everything on it follows: who
 //! sees the list sees its tasks and comments, and can be given a task.
 
+pub mod attachments;
 pub mod comments;
+pub mod notices;
+pub mod repeat;
+pub mod shares;
 pub mod tasks;
 pub mod tools;
 
 use crate::spaces::{self, Space, Viewer};
+use crate::storage::Stores;
 use crate::{Error, Result, new_id};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -28,6 +33,8 @@ pub struct TodoList {
     pub open_count: i64,
     /// The space it is in.
     pub space_id: Uuid,
+    /// Other lists start from it: it holds no people, dates or completed tasks.
+    pub template: bool,
     /// The member may change it.
     #[sqlx(skip)]
     pub can_edit: bool,
@@ -68,6 +75,18 @@ pub struct NewTodoList {
     pub space: Option<Space>,
 }
 
+/// A new list with the sections, tasks and sub-tasks of another: nothing is done, and people,
+/// dates, comments and files stay behind.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CopyTodoList {
+    pub name: String,
+    /// Defaults to where the member's new items go.
+    pub space: Option<Space>,
+    /// Make a template, which other lists start from.
+    #[serde(default)]
+    pub template: bool,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateTodoList {
     pub name: Option<String>,
@@ -97,7 +116,7 @@ fn clean_name(name: &str) -> Result<String> {
 
 // ---------------------------------------------------------------- lists
 
-const LIST_SELECT: &str = "SELECT l.id, l.name, l.space_id, l.created_at,
+const LIST_SELECT: &str = "SELECT l.id, l.name, l.space_id, l.template, l.created_at,
         (SELECT count(*) FROM todo_tasks t
          WHERE t.list_id = l.id AND t.parent_id IS NULL AND t.completed_at IS NULL) AS open_count
      FROM todo_lists l";
@@ -109,12 +128,28 @@ fn with_rights(v: &Viewer, mut l: TodoList) -> TodoList {
 
 /// The lists of the spaces the member selected, by name.
 pub async fn lists(db: &PgPool, v: &Viewer) -> Result<Vec<TodoList>> {
+    by_name(db, v, false, v.bind_list()).await
+}
+
+/// The templates of every space the member sees, by name.
+pub async fn templates(db: &PgPool, v: &Viewer) -> Result<Vec<TodoList>> {
+    by_name(db, v, true, v.bind()).await
+}
+
+async fn by_name(
+    db: &PgPool,
+    v: &Viewer,
+    template: bool,
+    spaces: Option<Vec<Uuid>>,
+) -> Result<Vec<TodoList>> {
     let rows = sqlx::query_as::<_, TodoList>(&format!(
-        "{LIST_SELECT} WHERE l.household_id = $1 AND {} ORDER BY lower(l.name), l.created_at",
+        "{LIST_SELECT} WHERE l.household_id = $1 AND {} AND l.template = $3
+         ORDER BY lower(l.name), l.created_at",
         Viewer::sql("l.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind_list())
+    .bind(spaces)
+    .bind(template)
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().map(|l| with_rights(v, l)).collect())
@@ -128,6 +163,14 @@ async fn seen(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Uuid> {
 /// The space of a list the member may change (403 in a space they only read).
 async fn editable(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Uuid> {
     spaces::editable_space(db, v, TABLE, id).await
+}
+
+async fn is_template(db: &PgPool, id: Uuid) -> Result<bool> {
+    let t = sqlx::query_scalar("SELECT template FROM todo_lists WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    Ok(t.unwrap_or(false))
 }
 
 async fn one_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<TodoList> {
@@ -188,6 +231,59 @@ pub async fn create_list(db: &PgPool, v: &Viewer, input: NewTodoList) -> Result<
     one_list(db, v, id).await
 }
 
+/// Make a list from another one, or a template from a list.
+pub async fn copy_list(
+    db: &PgPool,
+    v: &Viewer,
+    from: Uuid,
+    input: CopyTodoList,
+) -> Result<TodoList> {
+    seen(db, v, from).await?;
+    let name = clean_name(&input.name)?;
+    let space = v.resolve_new(db, input.space).await?;
+    let id = new_id();
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO todo_lists (id, household_id, name, space_id, created_by, template)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .bind(name)
+    .bind(space)
+    .bind(v.user_id)
+    .bind(input.template)
+    .execute(&mut *tx)
+    .await?;
+    // A task that repeats comes once: those it left behind when they were done have `next_due`.
+    sqlx::query(
+        "WITH s AS MATERIALIZED (
+             SELECT id, gen_random_uuid() AS new FROM todo_sections WHERE list_id = $1
+         ), t AS MATERIALIZED (
+             SELECT t.id, gen_random_uuid() AS new FROM todo_tasks t
+             LEFT JOIN todo_tasks p ON p.id = t.parent_id
+             WHERE t.list_id = $1 AND t.next_due IS NULL AND p.next_due IS NULL
+         ), made AS (
+             INSERT INTO todo_sections (id, household_id, list_id, name, position)
+             SELECT s.new, x.household_id, $2, x.name, x.position
+             FROM todo_sections x JOIN s ON s.id = x.id
+         )
+         INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
+             description, important, position, created_by)
+         SELECT t.new, x.household_id, $2, s.new, p.new, x.title, x.description, x.important,
+                x.position, $3
+         FROM todo_tasks x JOIN t ON t.id = x.id
+              LEFT JOIN s ON s.id = x.section_id LEFT JOIN t p ON p.id = x.parent_id",
+    )
+    .bind(from)
+    .bind(id)
+    .bind(v.user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    one_list(db, v, id).await
+}
+
 pub async fn update_list(
     db: &PgPool,
     v: &Viewer,
@@ -208,13 +304,14 @@ pub async fn update_list(
     one_list(db, v, id).await
 }
 
-pub async fn delete_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+pub async fn delete_list(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     editable(db, v, id).await?;
+    let files = attachments::held(db, Some(id), None).await?;
     sqlx::query("DELETE FROM todo_lists WHERE id = $1")
         .bind(id)
         .execute(db)
         .await?;
-    Ok(())
+    attachments::release(db, storage, files).await
 }
 
 // ---------------------------------------------------------------- sections

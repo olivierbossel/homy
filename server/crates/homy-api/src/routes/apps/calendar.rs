@@ -983,6 +983,7 @@ async fn calendar_link_events(
         tz: p.tz,
         space: None,
         calendars: None,
+        todo: None,
     };
     Ok(Json(o.range(&s.db, q).await?))
 }

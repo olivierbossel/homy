@@ -541,9 +541,9 @@ DTSTART;TZID=Europe/Zurich:20261210T180000\r\nDTEND;TZID=Europe/Zurich:20261210T
     assert_eq!(r.status, 404);
 }
 
-type Sent = Arc<Mutex<Vec<Value>>>;
+pub(crate) type Sent = Arc<Mutex<Vec<Value>>>;
 
-async fn fake_telegram(sent: Sent) -> String {
+pub(crate) async fn fake_telegram(sent: Sent) -> String {
     async fn method(
         State(sent): State<Sent>,
         Path((_bot, method)): Path<(String, String)>,

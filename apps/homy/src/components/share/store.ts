@@ -12,8 +12,15 @@ export type LinkedItem = { name: string } & (
   | { albumId: string; editable: boolean }
 );
 
+/** A to-do list to share by link. `editable`: the member may let visitors complete and add tasks. */
+export interface LinkedTodo {
+  id: string;
+  name: string;
+  editable: boolean;
+}
+
 /** The kinds of links, as the server names them. */
-export type LinkKind = "files" | "contacts" | "calendar";
+export type LinkKind = "files" | "contacts" | "calendar" | "todo";
 
 /** A link, whatever it opens, as the lists of links and the email show it. */
 export interface AnyLink {
@@ -53,6 +60,8 @@ export interface Shareable {
   people?: SharedWith;
   /** By link: a file, a folder, a document or an album. */
   link?: LinkedItem;
+  /** By link: a to-do list. */
+  todo?: LinkedTodo;
   /** By link: address books or calendars, those picked first. */
   lists?: { app: "contacts" | "calendar"; ids: string[] };
   /** By email: this link and no other. */

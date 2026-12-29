@@ -5,25 +5,38 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-struct Person {
-    token: String,
-    id: String,
+pub(crate) struct Person {
+    pub token: String,
+    pub id: String,
 }
 
-async fn call(app: &Router, p: &Person, method: &str, path: &str, body: Value) -> TestResponse {
+pub(crate) async fn call(
+    app: &Router,
+    p: &Person,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> TestResponse {
     let body = (!body.is_null()).then_some(body);
     send(app, method, &format!("/api{path}"), Some(&p.token), body).await
 }
 
 /// The answer, which must have this status.
-async fn ok(app: &Router, p: &Person, status: u16, method: &str, path: &str, body: Value) -> Value {
+pub(crate) async fn ok(
+    app: &Router,
+    p: &Person,
+    status: u16,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> Value {
     let r = call(app, p, method, path, body).await;
     assert_eq!(r.status, status, "{method} {path}: {:?}", r.json);
     r.json
 }
 
 /// Mom (the owner), Dad and Léa.
-async fn household(app: &Router) -> [Person; 3] {
+pub(crate) async fn household(app: &Router) -> [Person; 3] {
     let token = owner(app).await;
     let me = send(app, "GET", "/api/me", Some(&token), None).await;
     let mom = Person {
@@ -45,11 +58,11 @@ async fn household(app: &Router) -> [Person; 3] {
     [mom, others.pop().unwrap(), lea]
 }
 
-fn id(v: &Value) -> String {
+pub(crate) fn id(v: &Value) -> String {
     v["id"].as_str().unwrap().to_string()
 }
 
-fn titles(v: &Value) -> Vec<&str> {
+pub(crate) fn titles(v: &Value) -> Vec<&str> {
     v.as_array()
         .unwrap()
         .iter()
@@ -57,18 +70,18 @@ fn titles(v: &Value) -> Vec<&str> {
         .collect()
 }
 
-async fn list(app: &Router, p: &Person, name: &str, space: &str) -> String {
+pub(crate) async fn list(app: &Router, p: &Person, name: &str, space: &str) -> String {
     let body = json!({"name": name, "space": space});
     id(&ok(app, p, 201, "POST", "/todo/lists", body).await)
 }
 
-async fn task(app: &Router, p: &Person, list: &str, task: Value) -> String {
+pub(crate) async fn task(app: &Router, p: &Person, list: &str, task: Value) -> String {
     let path = format!("/todo/lists/{list}/tasks");
     id(&ok(app, p, 201, "POST", &path, json!({"tasks": [task]})).await[0])
 }
 
 /// The space Mom shares with `other`.
-async fn space_with(app: &Router, mom: &Person, other: &Person) -> String {
+pub(crate) async fn space_with(app: &Router, mom: &Person, other: &Person) -> String {
     let body = json!({"members": [other.id]});
     id(&ok(app, mom, 200, "POST", "/spaces/for", body).await)
 }

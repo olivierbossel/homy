@@ -6,6 +6,7 @@ import {
   type NewTodoTask,
   newTask,
   parseTaskLine,
+  type TodoRepeat,
   type TodoTask,
   taskLines,
   todoTime,
@@ -18,7 +19,9 @@ import {
   ListTree,
   Loader2,
   MessageCircle,
+  Paperclip,
   Plus,
+  Repeat,
   User,
   X,
 } from "lucide-react";
@@ -56,6 +59,12 @@ export function useWhen(): (date: string, time?: string | null) => string {
           });
     return [day, todoTime(time)].filter(Boolean).join(" ");
   };
+}
+
+/** "Every 2 weeks". */
+export function useRepeatWords() {
+  const { t } = useTranslation();
+  return (r: TodoRepeat) => t(`todo.repeats.${r.unit}`, { count: r.every });
 }
 
 /** Completing a task: asks first when sub-tasks are open, and offers to undo. */
@@ -122,7 +131,7 @@ export function Tick({
   disabled,
   onTick,
 }: {
-  task: TodoTask;
+  task: Pick<TodoTask, "title" | "completed_at">;
   disabled?: boolean;
   onTick: () => void;
 }) {
@@ -159,6 +168,7 @@ export function TaskRow({
   place,
   mark,
   canTick,
+  plain,
   actions,
   onTick,
   onOpen,
@@ -171,17 +181,24 @@ export function TaskRow({
   /** The mark of its space. */
   mark?: ReactNode;
   canTick: boolean;
+  /** In a template: nothing to complete. */
+  plain?: boolean;
   actions: ItemActions;
   onTick: () => void;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const when = useWhen();
+  const words = useRepeatWords();
   const done = !!task.completed_at;
   return (
     <ItemMenu actions={actions}>
       <div className="flex items-center gap-1 rounded-row pr-2 transition hover:bg-accent/60">
-        <Tick task={task} disabled={!canTick} onTick={onTick} />
+        {plain ? (
+          <span className="w-3 shrink-0" />
+        ) : (
+          <Tick task={task} disabled={!canTick} onTick={onTick} />
+        )}
         <button
           type="button"
           onClick={onOpen}
@@ -219,6 +236,12 @@ export function TaskRow({
                 </span>
               </span>
             )}
+            {!done && task.repeat && (
+              <span className="inline-flex items-center gap-1">
+                <Repeat className="size-3.5" aria-hidden />
+                {words(task.repeat)}
+              </span>
+            )}
             {!done && task.assignee_name && (
               <span className="inline-flex items-center gap-1">
                 <User className="size-3.5" aria-hidden />
@@ -237,6 +260,12 @@ export function TaskRow({
                 {t("todo.commentCount", { count: task.comment_count })}
               </span>
             )}
+            {task.attachment_count > 0 && (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Paperclip className="size-3.5" aria-hidden />
+                {t("todo.fileCount", { count: task.attachment_count })}
+              </span>
+            )}
             {place && <span className="truncate">{place}</span>}
           </span>
         </button>
@@ -250,11 +279,15 @@ export function TaskRow({
   );
 }
 
-/** The field that adds tasks: reads when they are due, and takes several pasted lines. */
+/**
+ * The field that adds tasks: reads when they are due (not when `plain`: a visitor's, or a
+ * template's), and takes several pasted lines.
+ */
 export function AddTask({
   label,
   placeholder,
   onAdd,
+  plain,
   children,
   autoFocus,
   field,
@@ -263,6 +296,7 @@ export function AddTask({
   label: string;
   placeholder: string;
   onAdd: (tasks: NewTodoTask[]) => Promise<unknown>;
+  plain?: boolean;
   /** Next to the field (which list). */
   children?: ReactNode;
   autoFocus?: boolean;
@@ -277,7 +311,9 @@ export function AddTask({
   const [busy, setBusy] = useState(false);
   const own = useRef<HTMLInputElement>(null);
   const input = field ?? own;
-  const read = newTask(parseTaskLine(text));
+  const readLine = (line: string): NewTodoTask =>
+    plain ? { title: line.trim() } : newTask(parseTaskLine(line));
+  const read = readLine(text);
   const due = !asWritten && read.due_date;
   const send = async (tasks: NewTodoTask[]) => {
     if (busy || tasks.length === 0) return false;
@@ -323,7 +359,7 @@ export function AddTask({
             const lines = taskLines(e.clipboardData.getData("text"));
             if (lines.length < 2 || text.trim()) return;
             e.preventDefault();
-            void send(lines.map((l) => newTask(parseTaskLine(l)))).then(
+            void send(lines.map(readLine)).then(
               (ok) => ok && toast.success(t("todo.added", { count: lines.length })),
             );
           }}

@@ -1,5 +1,6 @@
 import {
   formatDate,
+  isoDay,
   type TodoComment,
   type TodoTask,
   type TodoTaskDetail,
@@ -43,7 +44,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { useLeaving } from "@/lib/motion";
+import { Files } from "./files";
 import { AddTask, TaskRow, Tick, useDraft, useTicking } from "./parts";
+import { RepeatField } from "./repeat";
 
 const NOBODY = "nobody";
 
@@ -168,11 +171,13 @@ function Detail({
           {locked ? t("todo.readOnly") : t("todo.savedByItself")}
         </DialogDescription>
         <div className="flex items-center gap-1">
-          <Tick
-            task={task}
-            disabled={!detail.can_complete}
-            onTick={() => ticking.tick(task, openSubtasks)}
-          />
+          {!list.template && (
+            <Tick
+              task={task}
+              disabled={!detail.can_complete}
+              onTick={() => ticking.tick(task, openSubtasks)}
+            />
+          )}
           <Input
             value={title.value}
             onChange={(e) => title.set(e.target.value)}
@@ -186,57 +191,71 @@ function Detail({
         </div>
       </DialogHeader>
       <DialogBody>
-        {locked && <p className="text-sm text-muted-foreground">{t("todo.readOnly")}</p>}
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-who`}>{t("todo.assignee")}</Label>
-            <Select
-              value={task.assignee_id ?? NOBODY}
-              disabled={locked}
-              onValueChange={(v) => change({ assignee_id: v === NOBODY ? null : v })}
-            >
-              <SelectTrigger id={`${ids}-who`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NOBODY}>{t("todo.nobody")}</SelectItem>
-                {people.map((p) => (
-                  <SelectItem key={p.user_id} value={p.user_id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid min-w-0 gap-2">
-              <Label htmlFor={`${ids}-day`}>{t("todo.dueDate")}</Label>
-              <Input
-                id={`${ids}-day`}
-                type="date"
-                max="9999-12-31"
-                value={day.value}
-                onChange={(e) => day.set(e.target.value)}
-                onBlur={day.flush}
-                readOnly={locked}
-                className="h-11 rounded-xl"
-              />
+        {locked && !list.template && (
+          <p className="text-sm text-muted-foreground">{t("todo.readOnly")}</p>
+        )}
+        {!list.template && (
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-who`}>{t("todo.assignee")}</Label>
+              <Select
+                value={task.assignee_id ?? NOBODY}
+                disabled={locked}
+                onValueChange={(v) => change({ assignee_id: v === NOBODY ? null : v })}
+              >
+                <SelectTrigger id={`${ids}-who`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOBODY}>{t("todo.nobody")}</SelectItem>
+                  {people.map((p) => (
+                    <SelectItem key={p.user_id} value={p.user_id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div className="grid min-w-0 gap-2">
-              <Label htmlFor={`${ids}-time`}>{t("todo.dueTime")}</Label>
-              <Input
-                id={`${ids}-time`}
-                type="time"
-                value={day.value ? time.value : ""}
-                onChange={(e) => time.set(e.target.value)}
-                onBlur={time.flush}
-                readOnly={locked}
-                disabled={!day.value}
-                className="h-11 rounded-xl"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor={`${ids}-day`}>{t("todo.dueDate")}</Label>
+                <Input
+                  id={`${ids}-day`}
+                  type="date"
+                  max="9999-12-31"
+                  value={day.value}
+                  onChange={(e) => day.set(e.target.value)}
+                  onBlur={day.flush}
+                  readOnly={locked}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor={`${ids}-time`}>{t("todo.dueTime")}</Label>
+                <Input
+                  id={`${ids}-time`}
+                  type="time"
+                  value={day.value ? time.value : ""}
+                  onChange={(e) => time.set(e.target.value)}
+                  onBlur={time.flush}
+                  readOnly={locked}
+                  disabled={!day.value}
+                  className="h-11 rounded-xl"
+                />
+              </div>
             </div>
+            {!parent && (!locked || task.repeat) && (
+              <RepeatField
+                value={task.repeat ?? null}
+                locked={locked}
+                onChange={(repeat, back) =>
+                  // It repeats from a day: today, when it has none.
+                  change({ repeat, ...(repeat && !day.value && { due_date: isoDay() }) }, back)
+                }
+              />
+            )}
           </div>
-        </div>
+        )}
         <Label variant="choice">
           <Switch
             checked={task.important}
@@ -284,6 +303,7 @@ function Detail({
                       <TaskRow
                         task={s}
                         canTick={detail.can_complete}
+                        plain={list.template}
                         actions={actions}
                         onTick={() => ticking.tick(s, 0)}
                         onOpen={() => onOpen(s.id)}
@@ -297,6 +317,7 @@ function Detail({
               <AddTask
                 label={t("todo.addSubtask")}
                 placeholder={t("todo.addSubtask")}
+                plain={list.template}
                 onAdd={(tasks) =>
                   add.mutateAsync({
                     listId: task.list_id,
@@ -307,7 +328,8 @@ function Detail({
             )}
           </fieldset>
         )}
-        {!parent && <Comments detail={detail} />}
+        {!list.template && <Files detail={detail} />}
+        {!parent && !list.template && <Comments detail={detail} />}
       </DialogBody>
       <DialogActions>
         {!locked && (

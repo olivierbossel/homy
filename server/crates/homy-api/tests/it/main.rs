@@ -85,6 +85,7 @@ mod storage_encryption;
 mod storage_import;
 mod subscriptions;
 mod todo;
+mod todo_extras;
 mod translations;
 mod updates;
 mod upgrades;

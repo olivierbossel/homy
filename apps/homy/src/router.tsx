@@ -21,6 +21,7 @@ import { allApps } from "@/apps";
 import { SharedCalendarsPage } from "@/apps/calendar/visitor";
 import { SharedContactsPage } from "@/apps/contacts/visitor";
 import { OLD_MONEY_PATHS } from "@/apps/money/sections";
+import { SharedTodoPage } from "@/apps/todo/visitor";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { CrashScreen } from "@/components/crash-screen";
@@ -149,6 +150,11 @@ const sharedCalendarsLink = createRoute({
   path: "/k/$token",
   component: SharedCalendarsPage,
 });
+const sharedTodoLink = createRoute({
+  getParentRoute: () => root,
+  path: "/t/$token",
+  component: SharedTodoPage,
+});
 const settings = createRoute({
   getParentRoute: () => app,
   path: "/settings",
@@ -253,6 +259,7 @@ const routeTree = root.addChildren([
   sharedLink,
   sharedContactsLink,
   sharedCalendarsLink,
+  sharedTodoLink,
   // Signed in or not: Settings → Change server runs the same steps.
   createRoute({
     getParentRoute: () => root,

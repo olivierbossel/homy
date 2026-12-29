@@ -7359,6 +7359,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "todo",
+            "in": "query",
+            "description": "Also the open tasks with a day, when Todo is on.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19651,6 +19660,330 @@
         }
       }
     },
+    "/api/t/{token}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "What a link to a list shows; counts a visit.",
+        "operationId": "todo_link_info",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTodoInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/t/{token}/files/{id}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A file of a task, through a link that includes them.",
+        "operationId": "todo_link_file",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/t/{token}/tasks": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "The sections and tasks of a link.",
+        "operationId": "todo_link_tasks",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTodoTasks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Add a task through a link that allows it.",
+        "operationId": "add_todo_link_task",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSharedTodo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTodoTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/t/{token}/tasks/{id}/done": {
+      "put": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Complete a task through a link that allows it, or undo it.",
+        "operationId": "complete_todo_link_task",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoDone"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTodoTask"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/t/{token}/unlock": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Give the password of a link to a list.",
+        "operationId": "todo_link_unlock",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/tags": {
       "get": {
         "tags": [
@@ -19745,6 +20078,203 @@
         }
       }
     },
+    "/api/todo-shares": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "The member's links to lists (a manager's: everyone's, with `all`).",
+        "operationId": "list_todo_shares",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "description": "Every link of the household (managers).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TodoShareLink"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Make a link anyone can open to see a list.",
+        "operationId": "create_todo_share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTodoShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/todo-shares/{id}": {
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Stop a link to a list, or delete one that is over (its creator, or a manager).",
+        "operationId": "revoke_todo_share",
+        "parameters": [
+          {
+            "name": "forever",
+            "in": "query",
+            "description": "Delete a link that doesn't work any more, instead of stopping it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Change a link to a list without changing its address (its creator, or a manager).",
+        "operationId": "update_todo_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTodoShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/todo-shares/{id}/decision": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "A guardian lets a child's link to a list work, or refuses it.",
+        "operationId": "decide_todo_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/todo/comments/{id}": {
       "delete": {
         "tags": [
@@ -19806,6 +20336,69 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/todo/files/{id}": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "A file of a task.",
+        "operationId": "get_todo_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Take a file off a task.",
+        "operationId": "delete_todo_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           }
         }
       }
@@ -19956,6 +20549,51 @@
         }
       }
     },
+    "/api/todo/lists/{id}/copy": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Start a list from a template (or from another list), or save a list as a template: its sections\nand tasks, without people, dates, comments, files or ticks.",
+        "operationId": "copy_todo_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyTodoList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/todo/lists/{id}/sections": {
       "post": {
         "tags": [
@@ -20036,6 +20674,55 @@
                   "items": {
                     "$ref": "#/components/schemas/TodoTask"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/messages": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Whether the member's linked chats hear of their tasks.",
+        "operationId": "get_todo_messages",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoMessages"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "todo"
+        ],
+        "operationId": "set_todo_messages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTodoMessages"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoMessages"
                 }
               }
             }
@@ -20178,7 +20865,7 @@
         "tags": [
           "todo"
         ],
-        "summary": "A task with its sub-tasks and comments.",
+        "summary": "A task with its sub-tasks, comments and files.",
         "operationId": "get_todo_task",
         "parameters": [
           {
@@ -20313,7 +21000,7 @@
         "tags": [
           "todo"
         ],
-        "summary": "Complete a task with its open sub-tasks, or undo it. Members who only read the list may do it for\ntasks given to them.",
+        "summary": "Complete a task with its open sub-tasks, or undo it. One that repeats makes the next. Members who only read the list may do it for\ntasks given to them.",
         "operationId": "complete_todo_task",
         "parameters": [
           {
@@ -20346,6 +21033,54 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/todo/tasks/{id}/files": {
+      "post": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "Attach a file or a photo to a task.",
+        "operationId": "attach_todo_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/TodoFileForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "413": {
+            "description": ""
           }
         }
       }
@@ -20385,6 +21120,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TodoTask"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/todo/templates": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "The templates of every space the member sees.",
+        "operationId": "list_todo_templates",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TodoList"
+                  }
                 }
               }
             }
@@ -24450,6 +25209,33 @@
             "items": {
               "$ref": "#/components/schemas/AssistantMessage"
             }
+          }
+        }
+      },
+      "CopyTodoList": {
+        "type": "object",
+        "description": "A new list with the sections, tasks and sub-tasks of another: nothing is done, and people,\ndates, comments and files stay behind.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to where the member's new items go."
+              }
+            ]
+          },
+          "template": {
+            "type": "boolean",
+            "description": "Make a template, which other lists start from."
           }
         }
       },
@@ -28581,7 +29367,8 @@
         "enum": [
           "files",
           "contacts",
-          "calendar"
+          "calendar",
+          "todo"
         ]
       },
       "LinkedDocument": {
@@ -32489,6 +33276,25 @@
           }
         }
       },
+      "NewSharedTodo": {
+        "type": "object",
+        "description": "A task a visitor adds.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NewSpace": {
         "type": "object",
         "required": [
@@ -32647,6 +33453,55 @@
           }
         }
       },
+      "NewTodoShare": {
+        "type": "object",
+        "description": "A new link to a list.",
+        "required": [
+          "list_id"
+        ],
+        "properties": {
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may complete and add tasks. Default: no."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working; none: until stopped."
+          },
+          "include_details": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors see who does what, the descriptions, comments and files. Default: no."
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What visitors and the lists of links call it. Default: the name of the list."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asked before anything is shown."
+          }
+        }
+      },
       "NewTodoTask": {
         "type": "object",
         "required": [
@@ -32686,6 +33541,17 @@
             ],
             "format": "uuid",
             "description": "Makes it a sub-task of that task."
+          },
+          "repeat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoRepeat",
+                "description": "Needs a day; a sub-task doesn't repeat."
+              }
+            ]
           },
           "section_id": {
             "type": [
@@ -32924,7 +33790,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`event`, `invoice`, `renewal`, `cancel_by` or `birthday`."
+            "description": "`event`, `invoice`, `renewal`, `cancel_by`, `birthday` or `todo`."
           },
           "location": {
             "type": "string"
@@ -32942,7 +33808,7 @@
           "ref_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The event, invoice or subscription it comes from."
+            "description": "The event, invoice, subscription or task it comes from."
           },
           "space_id": {
             "type": [
@@ -35116,6 +35982,17 @@
           }
         }
       },
+      "SetTodoMessages": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
       "Settlement": {
         "type": "object",
         "description": "A payment that settles the balances: `from` pays `to`.",
@@ -36528,6 +37405,195 @@
           }
         }
       },
+      "SharedTodoComment": {
+        "type": "object",
+        "description": "A comment seen through a link that includes them.",
+        "required": [
+          "id",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "author_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SharedTodoFile": {
+        "type": "object",
+        "description": "A file seen through a link that includes them.",
+        "required": [
+          "id",
+          "name",
+          "mime",
+          "size_bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SharedTodoInfo": {
+        "type": "object",
+        "description": "What a link to a list shows.",
+        "required": [
+          "locked",
+          "name",
+          "include_details",
+          "can_edit"
+        ],
+        "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "Visitors may complete and add tasks."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "include_details": {
+            "type": "boolean",
+            "description": "Visitors see who does what, the descriptions, comments and files."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "A password is needed first."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the link is called: its own name, else the name of the list (empty while locked)."
+          }
+        }
+      },
+      "SharedTodoTask": {
+        "type": "object",
+        "description": "A task or a sub-task seen through a link.",
+        "required": [
+          "id",
+          "title",
+          "important",
+          "done",
+          "description",
+          "comments",
+          "files"
+        ],
+        "properties": {
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedTodoComment"
+            }
+          },
+          "description": {
+            "type": "string",
+            "description": "These are empty unless the link includes details."
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedTodoFile"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The task it is a sub-task of."
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedTodoTasks": {
+        "type": "object",
+        "description": "What is on the list of a link, in order; the completed tasks come last.",
+        "required": [
+          "sections",
+          "tasks"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoSection"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedTodoTask"
+            }
+          }
+        }
+      },
       "SharedTree": {
         "type": "object",
         "description": "A folder inside a link.",
@@ -37608,6 +38674,41 @@
           }
         }
       },
+      "TodoAttachment": {
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "name",
+          "mime",
+          "size_bytes",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "TodoComment": {
         "type": "object",
         "required": [
@@ -37682,6 +38783,19 @@
           }
         }
       },
+      "TodoFileForm": {
+        "type": "object",
+        "description": "Multipart upload form.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      },
       "TodoList": {
         "type": "object",
         "required": [
@@ -37689,6 +38803,7 @@
           "name",
           "open_count",
           "space_id",
+          "template",
           "can_edit",
           "created_at"
         ],
@@ -37717,6 +38832,10 @@
             "type": "string",
             "format": "uuid",
             "description": "The space it is in."
+          },
+          "template": {
+            "type": "boolean",
+            "description": "Other lists start from it: it holds no people, dates or completed tasks."
           }
         }
       },
@@ -37756,6 +38875,29 @@
           }
         }
       },
+      "TodoMessages": {
+        "type": "object",
+        "description": "Whether the member's chats hear of their tasks, and whether they can.",
+        "required": [
+          "on",
+          "linked_chats",
+          "channels_allowed"
+        ],
+        "properties": {
+          "channels_allowed": {
+            "type": "boolean",
+            "description": "The household lets them use chats."
+          },
+          "linked_chats": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Telegram and WhatsApp chats they linked: without one, nothing is sent."
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
       "TodoPerson": {
         "type": "object",
         "description": "Someone a task can be given to.",
@@ -37772,6 +38914,45 @@
             "format": "uuid"
           }
         }
+      },
+      "TodoRepeat": {
+        "type": "object",
+        "description": "How often a task comes back.",
+        "required": [
+          "every",
+          "unit"
+        ],
+        "properties": {
+          "every": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every so many days, weeks, months or years, from 1 to 365.",
+            "minimum": 0
+          },
+          "from": {
+            "$ref": "#/components/schemas/TodoRepeatFrom",
+            "description": "What the next day is counted from."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/TodoRepeatUnit"
+          }
+        }
+      },
+      "TodoRepeatFrom": {
+        "type": "string",
+        "enum": [
+          "due",
+          "done"
+        ]
+      },
+      "TodoRepeatUnit": {
+        "type": "string",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "year"
+        ]
       },
       "TodoSection": {
         "type": "object",
@@ -37810,6 +38991,105 @@
           }
         }
       },
+      "TodoShareLink": {
+        "type": "object",
+        "description": "A link to a list, as its creator and the household's managers see it.",
+        "required": [
+          "id",
+          "name",
+          "list",
+          "token",
+          "status",
+          "has_password",
+          "include_details",
+          "allow_edit",
+          "views",
+          "created_at",
+          "created_by",
+          "created_by_name",
+          "mine"
+        ],
+        "properties": {
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may complete and add tasks."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "include_details": {
+            "type": "boolean"
+          },
+          "last_viewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "list": {
+            "type": "string",
+            "description": "The name of the list."
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The list, while it exists and the requesting member sees it."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The member made it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name its creator gave it, else the name of the list."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone` (the\nlist is deleted, or its creator can't see it any more)."
+          },
+          "token": {
+            "type": "string",
+            "description": "The secret part of the link: `/t/{token}`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole link on the public address, when remote access has one."
+          },
+          "views": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TodoTask": {
         "type": "object",
         "required": [
@@ -37820,6 +39100,7 @@
           "important",
           "position",
           "comment_count",
+          "attachment_count",
           "created_at"
         ],
         "properties": {
@@ -37836,6 +39117,10 @@
               "string",
               "null"
             ]
+          },
+          "attachment_count": {
+            "type": "integer",
+            "format": "int64"
           },
           "comment_count": {
             "type": "integer",
@@ -37898,6 +39183,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "repeat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoRepeat",
+                "description": "Completing it makes the next one."
+              }
+            ]
+          },
           "section_id": {
             "type": [
               "string",
@@ -37917,10 +39213,17 @@
           "list",
           "subtasks",
           "comments",
+          "attachments",
           "people",
           "can_complete"
         ],
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoAttachment"
+            }
+          },
           "can_complete": {
             "type": "boolean",
             "description": "The member may complete it: they change the list, or it is theirs."
@@ -40287,9 +41590,49 @@
           }
         }
       },
+      "UpdateTodoShare": {
+        "type": "object",
+        "description": "A change to a link to a list: what is left out stays as it is.",
+        "properties": {
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null`: until stopped."
+          },
+          "include_details": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` or empty: the name of the list."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` takes the password away. Visitors give a new one again."
+          }
+        }
+      },
       "UpdateTodoTask": {
         "type": "object",
-        "description": "What to change; `null` empties the person, the day and the time.",
+        "description": "What to change; `null` empties the person, the day, the time and the repeat.",
         "properties": {
           "assignee_id": {
             "type": [
@@ -40310,7 +41653,7 @@
               "null"
             ],
             "format": "date",
-            "description": "Without a day there is no time either."
+            "description": "Without a day there is no time and no repeat either."
           },
           "due_time": {
             "type": [
@@ -40322,6 +41665,16 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "repeat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TodoRepeat"
+              }
             ]
           },
           "title": {

@@ -168,6 +168,13 @@ pub async fn relayout_item(db: &PgPool, household_id: Uuid, table: &str, id: Uui
         }
         "documents" => "SELECT file_id FROM documents WHERE id = $1 AND household_id = $2",
         "inbox_items" => "SELECT file_id FROM inbox_items WHERE id = $1 AND household_id = $2",
+        "todo_tasks" => {
+            "SELECT file_id FROM todo_attachments WHERE task_id = $1 AND household_id = $2"
+        }
+        "todo_lists" => {
+            "SELECT DISTINCT a.file_id FROM todo_attachments a JOIN todo_tasks t ON t.id = a.task_id
+             WHERE t.list_id = $1 AND a.household_id = $2"
+        }
         _ => return Ok(()),
     };
     let files: Vec<Uuid> = sqlx::query_scalar(sql)

@@ -75,17 +75,22 @@ export function useDeleteCalendar() {
   );
 }
 
-/** Calendar items between two days (inclusive, `YYYY-MM-DD`) in the device's time zone. */
-export function useCalendar(from: string, to: string, space: SpaceFilter = "all") {
+/** Calendar items between two days (inclusive, `YYYY-MM-DD`) in the device's time zone; `todo`: with
+ * the tasks due. */
+export function useCalendar(from: string, to: string, space: SpaceFilter = "all", todo = false) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const tz = localTimeZone();
   const on = useAppEnabled("calendar");
   return useQuery({
-    queryKey: [...calendarKeys.all(hid), "range", from, to, tz, space],
+    queryKey: [...calendarKeys.all(hid), "range", from, to, tz, space, todo],
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/events", { params: { query: { from, to, tz, space } } })),
+      unwrap(
+        await api.GET("/api/events", {
+          params: { query: { from, to, tz, space, ...(todo && { todo }) } },
+        }),
+      ),
     placeholderData: keepPreviousData,
   });
 }

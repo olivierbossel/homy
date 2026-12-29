@@ -19,6 +19,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  CopyPlus,
   Expand,
   Flag,
   FolderInput,
@@ -56,6 +57,7 @@ export function ListView({
   onTick,
   onOpen,
   onSection,
+  onStart,
 }: {
   detail: TodoListDetail;
   listActions: ItemActions;
@@ -63,6 +65,8 @@ export function ListView({
   onOpen: (id: string) => void;
   /** Name a section: a new one, or this one. */
   onSection: (section: TodoSection | null) => void;
+  /** Start a list from this one, a template. */
+  onStart: () => void;
 }) {
   const { t } = useTranslation();
   const { list, sections, tasks } = detail;
@@ -100,14 +104,17 @@ export function ListView({
           before !== undefined && move.mutate({ id: task.id, section, before }, { onError }),
       };
     };
-    const others = lists.filter((l) => l.id !== list.id && canEditIn(l.space_id));
+    const others = list.template
+      ? []
+      : lists.filter((l) => l.id !== list.id && canEditIn(l.space_id));
     const movable = editable && !task.completed_at;
     return [
-      mayTick && {
-        label: task.completed_at ? t("todo.reopen") : t("todo.complete"),
-        icon: task.completed_at ? Undo2 : Check,
-        onSelect: () => onTick(task, openSubtasks),
-      },
+      mayTick &&
+        !list.template && {
+          label: task.completed_at ? t("todo.reopen") : t("todo.complete"),
+          icon: task.completed_at ? Undo2 : Check,
+          onSelect: () => onTick(task, openSubtasks),
+        },
       { label: t("itemMenu.open"), icon: Expand, onSelect: () => onOpen(task.id) },
       editable && {
         label: t("todo.important"),
@@ -167,6 +174,7 @@ export function ListView({
         subtasks={parts.length}
         subtasksDone={partsDone}
         canTick={editable || (!!me && task.assignee_id === me)}
+        plain={list.template}
         actions={actionsOf(task, order)}
         onTick={() => onTick(task, parts.length - partsDone)}
         onOpen={() => onOpen(task.id)}
@@ -248,11 +256,23 @@ export function ListView({
           <AddTask
             key={list.id}
             label={t("todo.addTask")}
-            placeholder={t("todo.addPlaceholder")}
+            placeholder={t(list.template ? "todo.addTask" : "todo.addPlaceholder")}
+            plain={list.template}
             onAdd={(added) => add.mutateAsync({ listId: list.id, tasks: added })}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">{t("todo.readOnly")}</p>
+          !list.template && <p className="text-sm text-muted-foreground">{t("todo.readOnly")}</p>
+        )}
+        {list.template && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">
+              {t("todo.templateNote")}
+            </p>
+            <Button variant="outline" onClick={onStart}>
+              <CopyPlus />
+              {t("todo.useTemplate")}
+            </Button>
+          </div>
         )}
       </section>
 
@@ -341,6 +361,7 @@ export function ListView({
                     autoFocus
                     label={t("todo.addTo", { name: s.name })}
                     placeholder={t("todo.addTo", { name: s.name })}
+                    plain={list.template}
                     onAdd={(added) =>
                       add.mutateAsync({
                         listId: list.id,

@@ -30,7 +30,7 @@ export function LinkGate<T extends { locked: boolean }>({
   onGrant,
   children,
 }: {
-  module: "contacts" | "calendar" | "files";
+  module: "contacts" | "calendar" | "files" | "todo";
   /** Over the password; what is shared stays unsaid. */
   title: string;
   info: { isPending: boolean; isError: boolean; data?: T };

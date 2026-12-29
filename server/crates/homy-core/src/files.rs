@@ -396,6 +396,7 @@ async fn release_one(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<boo
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM todo_attachments t WHERE t.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM drive_files df WHERE df.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM file_versions v WHERE v.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM share_uploads u

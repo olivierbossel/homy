@@ -4,6 +4,7 @@ import {
   type TodoList,
   type TodoSection,
   useAddTodoSection,
+  useCopyTodoList,
   useCreateTodoList,
   useDefaultSpace,
   useDeleteTodoList,
@@ -12,9 +13,19 @@ import {
   useSpaceWord,
   useTodoList,
   useTodoLists,
+  useTodoTemplates,
   useUpdateTodoList,
 } from "@homy/core";
-import { Expand, Pencil, Plus, Rows3, Trash2 } from "lucide-react";
+import {
+  BellRing,
+  CopyPlus,
+  Expand,
+  LayoutTemplate,
+  Pencil,
+  Plus,
+  Rows3,
+  Trash2,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -32,17 +43,30 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { ListView } from "./list";
+import { MessagesDialog } from "./messages";
 import { MyTasks } from "./my-tasks";
 import { useTicking } from "./parts";
 import { TaskDialog } from "./task-dialog";
+import { TemplatesDialog } from "./templates";
 
-type ListDialogState = { list: TodoList | null } | null;
+/**
+ * A list to rename, or a new one: started from a template when `from` is one, or a template made
+ * from a list (`save`).
+ */
+type ListDialogState = { list: TodoList | null; from?: TodoList; save?: boolean } | null;
 /** Which section to name, or a new one, and on which list. */
 type SectionDialogState = { listId: string; section: TodoSection | null } | null;
 
@@ -60,6 +84,8 @@ export function TodoPage() {
   const [section, setSection] = useState<SectionDialogState>(null);
   const [deleting, setDeleting] = useState<TodoList | null>(null);
   const { value: leaving } = useLeaving(deleting);
+  const [templates, setTemplates] = useState(false);
+  const [messages, setMessages] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(0);
   const linked = useOpenParam(
@@ -97,7 +123,14 @@ export function TodoPage() {
 
   /** What a list offers, on its tab and in its own menu. */
   const listActions = (l: TodoList): ItemActions => {
-    const shared = { kind: "todo_list" as const, id: l.id, name: l.name, spaceId: l.space_id };
+    const shared = {
+      kind: "todo_list" as const,
+      id: l.id,
+      name: l.name,
+      spaceId: l.space_id,
+      // A template is no list: visitors have nothing to see on it.
+      ...(!l.template && { todo: { id: l.id, name: l.name, editable: l.can_edit } }),
+    };
     return [
       l.can_edit && {
         label: t("todo.renameList"),
@@ -112,10 +145,21 @@ export function TodoPage() {
           setSection({ listId: l.id, section: null });
         },
       },
+      l.template
+        ? {
+            label: t("todo.useTemplate"),
+            icon: CopyPlus,
+            onSelect: () => setNaming({ list: null, from: l }),
+          }
+        : {
+            label: t("todo.saveTemplate"),
+            icon: LayoutTemplate,
+            onSelect: () => setNaming({ list: null, from: l, save: true }),
+          },
       share.action(shared),
       share.space(shared),
       l.can_edit && {
-        label: t("todo.deleteList"),
+        label: t(l.template ? "todo.deleteTemplate" : "todo.deleteList"),
         icon: Trash2,
         destructive: true,
         separated: true,
@@ -134,11 +178,13 @@ export function TodoPage() {
         title={t("nav.todo")}
         subtitle={
           <p className="mt-1 text-muted-foreground">
-            {current
-              ? t("todo.left", { count: current.open_count })
-              : due > 0
-                ? t("todo.due", { count: due })
-                : "\u00a0"}
+            {current?.template
+              ? t("todo.template")
+              : current
+                ? t("todo.left", { count: current.open_count })
+                : due > 0
+                  ? t("todo.due", { count: due })
+                  : "\u00a0"}
           </p>
         }
         place={
@@ -154,9 +200,22 @@ export function TodoPage() {
         }
         main={{
           label: t("todo.newList"),
+          shortLabel: t("todo.newListShort"),
           icon: Plus,
           onSelect: () => setNaming({ list: null }),
         }}
+        actions={[
+          {
+            label: t("todo.templates"),
+            icon: LayoutTemplate,
+            onSelect: () => setTemplates(true),
+          },
+          {
+            label: t("todo.messages.title"),
+            icon: BellRing,
+            onSelect: () => setMessages(true),
+          },
+        ]}
       />
 
       <nav className="relative flex gap-2 overflow-x-auto px-1 pb-1" aria-label={t("todo.lists")}>
@@ -213,12 +272,21 @@ export function TodoPage() {
           onTick={ticking.tick}
           onOpen={setTaskId}
           onSection={(s) => setSection({ listId, section: s })}
+          onStart={() => setNaming({ list: null, from: detail.data.list })}
         />
       ) : (
         <Skeleton className="h-64 rounded-3xl" />
       )}
 
       <ListDialog state={naming} onClose={() => setNaming(null)} onCreated={setListId} />
+      <TemplatesDialog
+        open={templates}
+        onClose={() => setTemplates(false)}
+        actionsOf={listActions}
+        onOpen={setListId}
+        onStart={(from) => setNaming({ list: null, from })}
+      />
+      <MessagesDialog open={messages} onClose={() => setMessages(false)} />
       <SectionDialog state={section} onClose={() => setSection(null)} />
       <TaskDialog id={taskId} onOpen={setTaskId} onClose={closeTask} />
       {ticking.dialog}
@@ -227,7 +295,9 @@ export function TodoPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("todo.deleteListConfirm", { name: leaving?.name ?? "" })}</DialogTitle>
-            <DialogDescription>{t("todo.deleteListHint")}</DialogDescription>
+            <DialogDescription>
+              {t(leaving?.template ? "todo.deleteTemplateHint" : "todo.deleteListHint")}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleting(null)}>
@@ -247,7 +317,7 @@ export function TodoPage() {
                 })
               }
             >
-              {t("todo.deleteList")}
+              {t(leaving?.template ? "todo.deleteTemplate" : "todo.deleteList")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -324,6 +394,8 @@ function NameDialog({
   );
 }
 
+const BLANK = "blank";
+
 function ListDialog({
   state,
   onClose,
@@ -336,46 +408,92 @@ function ListDialog({
   const { t } = useTranslation();
   const create = useCreateTodoList();
   const update = useUpdateTodoList();
+  const copy = useCopyTodoList();
+  const templates = useTodoTemplates(!!state).data ?? [];
+  const startId = useId();
+  /** The template a new list starts from; none for an empty one. */
+  const [start, setStart] = useState<string>(BLANK);
   const defaultSpace = useDefaultSpace();
   const spaceWord = useSpaceWord();
   const { value: shown } = useLeaving(state);
   const list = shown?.list;
-  const was = list ? spaceWord(list.space_id) : defaultSpace;
+  const { from, save } = shown ?? {};
+  // A template is for the same people as its list, until the member says otherwise.
+  const was = list
+    ? spaceWord(list.space_id)
+    : save && from
+      ? spaceWord(from.space_id)
+      : defaultSpace;
   const [space, setSpace] = useState<Space>(was);
   // Only when the window opens: a refresh meanwhile doesn't undo the choice.
   // biome-ignore lint/correctness/useExhaustiveDependencies: as above
   useEffect(() => {
-    if (state) setSpace(was);
+    if (!state) return;
+    setSpace(was);
+    setStart(state.from && !state.save ? state.from.id : BLANK);
   }, [state]);
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   return (
     <NameDialog
       open={!!state}
-      title={list ? t("todo.renameList") : t("todo.newList")}
+      title={list ? t("todo.renameList") : t(save ? "todo.saveTemplate" : "todo.newList")}
       label={t("todo.listName")}
-      initial={list?.name ?? ""}
-      submit={list ? t("todo.save") : t("todo.create")}
-      busy={create.isPending || update.isPending}
+      initial={list?.name ?? from?.name ?? ""}
+      submit={list || save ? t("todo.save") : t("todo.create")}
+      busy={create.isPending || update.isPending || copy.isPending}
       onClose={onClose}
-      onSubmit={(name) =>
-        list
-          ? update.mutate(
-              { id: list.id, name, ...(space !== was && { space }) },
-              { onSuccess: onClose, onError },
-            )
-          : create.mutate(
-              { name, space },
-              {
-                onSuccess: (l) => {
-                  onCreated(l.id);
-                  onClose();
-                },
-                onError,
+      onSubmit={(name) => {
+        const source = save ? from?.id : start === BLANK ? null : start;
+        if (list)
+          update.mutate(
+            { id: list.id, name, ...(space !== was && { space }) },
+            { onSuccess: onClose, onError },
+          );
+        else if (source)
+          copy.mutate(
+            { id: source, name, space, template: !!save },
+            {
+              onSuccess: (l) => {
+                if (save) toast.success(t("todo.templateSaved", { name: l.name }));
+                else onCreated(l.id);
+                onClose();
               },
-            )
-      }
+              onError,
+            },
+          );
+        else
+          create.mutate(
+            { name, space },
+            {
+              onSuccess: (l) => {
+                onCreated(l.id);
+                onClose();
+              },
+              onError,
+            },
+          );
+      }}
     >
       <SpacePicker value={space} onChange={setSpace} />
+      {save && <p className="text-sm text-muted-foreground">{t("todo.templateHint")}</p>}
+      {!list && !save && templates.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor={startId}>{t("todo.startFrom")}</Label>
+          <Select value={start} onValueChange={setStart}>
+            <SelectTrigger id={startId} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={BLANK}>{t("todo.blank")}</SelectItem>
+              {templates.map((l) => (
+                <SelectItem key={l.id} value={l.id}>
+                  {l.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
     </NameDialog>
   );
 }

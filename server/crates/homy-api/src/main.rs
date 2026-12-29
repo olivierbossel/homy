@@ -364,6 +364,7 @@ async fn serve(config: Config, managed: bool) -> anyhow::Result<()> {
         homy_api::routes::digests::schedule(state.clone()),
         homy_api::routes::logs::schedule_alerts(state.clone()),
         homy_api::routes::apps::calendar::schedule_reminders(state.clone()),
+        homy_api::routes::apps::todo::schedule_messages(state.clone()),
         homy_api::routes::apps::calendar::schedule_external_sync(state.clone()),
         homy_api::routes::connections::schedule_contacts_sync(state.clone()),
         homy_api::routes::storage::schedule(state.clone()),

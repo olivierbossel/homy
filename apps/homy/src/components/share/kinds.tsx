@@ -31,7 +31,7 @@ interface Look {
   to: string;
   search?: (item: SharedInHomy) => Record<string, string>;
   /** How it goes by link, besides who sees it in Homy. */
-  link?: (item: SharedInHomy) => Pick<Shareable, "link" | "lists">;
+  link?: (item: SharedInHomy) => Pick<Shareable, "link" | "lists" | "todo">;
 }
 
 const open = (item: SharedInHomy) => ({ open: item.id });
@@ -58,7 +58,12 @@ export const KINDS: Record<ItemKind, Look> = {
     link: (i) => ({ link: { name: i.name, albumId: i.id, editable: i.can_change } }),
   },
   shopping_list: { icon: ShoppingCart, to: "/shopping", search: open },
-  todo_list: { icon: SquareCheckBig, to: "/todo", search: (i) => ({ list: i.id }) },
+  todo_list: {
+    icon: SquareCheckBig,
+    to: "/todo",
+    search: (i) => ({ list: i.id }),
+    link: (i) => ({ todo: { id: i.id, name: i.name, editable: i.can_change } }),
+  },
   calendar: {
     icon: CalendarDays,
     to: "/calendar",

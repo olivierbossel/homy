@@ -13,6 +13,9 @@ interface Task {
   due?: number;
   time?: string;
   important?: boolean;
+  repeat?: { every: number; unit: "day" | "week" | "month" | "year"; from?: "due" | "done" };
+  /** A text file on it. */
+  file?: [string, string];
   subtasks?: Task[];
   comments?: [Who, string][];
   /** Who completed it. */
@@ -37,6 +40,7 @@ export async function todoList(
           due_date: t.due === undefined ? undefined : day(t.due),
           due_time: t.time,
           important: t.important,
+          repeat: t.repeat,
           ...more,
         },
       ],
@@ -45,6 +49,12 @@ export async function todoList(
     for (const s of t.subtasks ?? []) await add(s, { parent_id: made.id });
     for (const [who, body] of t.comments ?? [])
       await who.api.post(`/api/todo/tasks/${made.id}/comments`, { body });
+    if (t.file)
+      await m.api.upload(`/api/todo/tasks/${made.id}/files`, {
+        name: t.file[0],
+        type: "text/plain",
+        bytes: t.file[1],
+      });
     if (t.doneBy) await t.doneBy.api.put(`/api/todo/tasks/${made.id}/done`, { done: true });
   };
   for (const [section, tasks] of Object.entries(sections)) {
@@ -58,7 +68,7 @@ export async function todoList(
 
 export default async function todo(seed: Seed) {
   const { gisele, olivier, sebastien, fanny } = seed.users;
-  await todoList(gisele, "Rénovation cuisine", "family", {
+  const kitchen = await todoList(gisele, "Rénovation cuisine", "family", {
     "": [
       {
         title: "Choisir la date des travaux",
@@ -78,6 +88,7 @@ export default async function todo(seed: Seed) {
         who: olivier,
         due: 0,
         time: "14:00",
+        file: ["mesures-cuisine.txt", "Façade A : 60 × 72 cm\nFaçade B : 45 × 72 cm\n"],
       },
       { title: "Comparer les plans de travail", who: gisele, due: 5 },
       { title: "Demander un devis électricité", who: gisele, due: -3, doneBy: gisele },
@@ -96,14 +107,34 @@ export default async function todo(seed: Seed) {
       { title: "Réserver la benne", due: 14 },
     ],
   });
+  // The joiner follows along, without an account.
+  await gisele.api.post("/api/todo-shares", { list_id: kitchen.id, name: "Pour le menuisier" });
   await todoList(gisele, "Personnel", "mine", {
     "": [
+      { title: "Arroser les plantes", due: 0, repeat: { every: 3, unit: "day", from: "done" } },
       { title: "Renouveler la carte d’identité", due: -1, important: true },
       { title: "Prendre rendez-vous chez le dentiste", due: 1 },
       { title: "Rendre les livres à la bibliothèque", due: 4 },
       { title: "Trier les habits d’hiver" },
     ],
   });
+  const holidays = await todoList(gisele, "Départ en vacances", "family", {
+    "": [{ title: "Vérifier les passeports", important: true }],
+    "La veille": [
+      { title: "Vider le frigo" },
+      {
+        title: "Préparer les valises",
+        subtasks: [{ title: "Trousse de toilette" }, { title: "Chargeurs" }],
+      },
+    ],
+    "En partant": [{ title: "Baisser le chauffage" }, { title: "Sortir les poubelles" }],
+  });
+  await gisele.api.post(`/api/todo/lists/${holidays.id}/copy`, {
+    name: "Départ en vacances",
+    space: "family",
+    template: true,
+  });
+  await gisele.api.del(`/api/todo/lists/${holidays.id}`);
   await todoList(olivier, "Voiture", "mine", {
     "": [
       { title: "Changer les pneus", due: 9 },
@@ -123,5 +154,5 @@ export default async function todo(seed: Seed) {
       { title: "Dessiner l’affiche", due: 8 },
     ],
   });
-  seed.log("5 lists (1 Family, 4 private)");
+  seed.log("5 lists (1 Family, 4 private), a template and a link");
 }

@@ -4,7 +4,7 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-async fn multipart(
+pub(crate) async fn multipart(
     app: &Router,
     token: &str,
     path: &str,

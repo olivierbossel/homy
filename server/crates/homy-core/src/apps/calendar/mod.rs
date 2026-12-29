@@ -153,6 +153,8 @@ pub struct RangeQuery {
     pub space: Option<SpaceFilter>,
     /// Only these calendars (comma-separated ids). Calendars the member hid are always left out.
     pub calendars: Option<String>,
+    /// Also the open tasks with a day, when Todo is on.
+    pub todo: Option<bool>,
 }
 
 /// One item on the calendar: an event occurrence or a money date.
@@ -160,9 +162,9 @@ pub struct RangeQuery {
 pub struct Occurrence {
     /// Stable per occurrence.
     pub id: String,
-    /// `event`, `invoice`, `renewal`, `cancel_by` or `birthday`.
+    /// `event`, `invoice`, `renewal`, `cancel_by`, `birthday` or `todo`.
     pub kind: String,
-    /// The event, invoice or subscription it comes from.
+    /// The event, invoice, subscription or task it comes from.
     pub ref_id: Uuid,
     pub title: String,
     pub starts_at: DateTime<Utc>,
@@ -752,6 +754,81 @@ async fn linked_items(
     Ok(out)
 }
 
+#[derive(FromRow)]
+struct TaskDue {
+    id: Uuid,
+    title: String,
+    due_date: NaiveDate,
+    due_time: Option<NaiveTime>,
+    repeats: bool,
+    space_id: Uuid,
+}
+
+/// The open tasks and sub-tasks due between two days. One with a time takes half an hour. They are
+/// only for the member's own calendar: neither feeds, links nor digests have them.
+async fn task_dates(
+    db: &PgPool,
+    v: &Viewer,
+    scope: &Scope,
+    from: NaiveDate,
+    to: NaiveDate,
+    tz: Tz,
+) -> Result<Vec<Occurrence>> {
+    let tasks = sqlx::query_as::<_, TaskDue>(&format!(
+        "SELECT t.id, t.title, t.due_date, t.due_time, t.repeat IS NOT NULL AS repeats, l.space_id
+         FROM todo_tasks t JOIN todo_lists l ON l.id = t.list_id
+         WHERE t.household_id = $1 AND t.completed_at IS NULL AND t.due_date BETWEEN $2 AND $3
+           AND {} AND {}",
+        Viewer::sql("l.space_id", 4),
+        Scope::sql("l.space_id", 5)
+    ))
+    .bind(v.household_id)
+    .bind(from)
+    .bind(to)
+    .bind(v.bind())
+    .bind(scope.family)
+    .bind(scope.owners.as_deref())
+    .fetch_all(db)
+    .await?;
+    Ok(tasks
+        .into_iter()
+        .map(|t| {
+            let (starts_at, ends_at) = match t.due_time {
+                Some(h) => {
+                    let at = ics::local_to_utc(t.due_date.and_time(h), tz);
+                    (at, at + chrono::Duration::minutes(30))
+                }
+                None => (
+                    midnight(t.due_date, tz),
+                    midnight(t.due_date + Days::new(1), tz),
+                ),
+            };
+            Occurrence {
+                id: format!("todo:{}", t.id),
+                kind: "todo".into(),
+                ref_id: t.id,
+                title: t.title,
+                starts_at,
+                ends_at,
+                all_day: t.due_time.is_none(),
+                date: t.due_date,
+                end_date: t.due_date,
+                location: String::new(),
+                recurring: t.repeats,
+                amount_minor: None,
+                currency: None,
+                age: None,
+                space_id: Some(t.space_id),
+                calendar_id: None,
+                color: None,
+                invited: false,
+                meeting_url: None,
+                detached: false,
+            }
+        })
+        .collect())
+}
+
 async fn bill_dates(
     db: &PgPool,
     v: &Viewer,
@@ -888,7 +965,26 @@ pub async fn range(
         .into_iter()
         .filter(|c| !c.hidden && only.as_ref().is_none_or(|o| o.contains(&c.id)))
         .collect();
-    range_in(db, v, apps, q, &cals, true).await
+    let wanted = q.todo == Some(true) && apps.contains(AppId::Todo);
+    let (from, to, scope) = (q.from, q.to, v.scope(q.space));
+    let tz = parse_tz(q.tz.as_deref().unwrap_or("UTC"))?;
+    let mut out = range_in(db, v, apps, q, &cals, true).await?;
+    if wanted {
+        out.extend(task_dates(db, v, &scope, from, to, tz).await?);
+        in_order(&mut out);
+    }
+    Ok(out)
+}
+
+fn in_order(items: &mut [Occurrence]) {
+    items.sort_by(|a, b| {
+        (a.date, !a.all_day, a.starts_at, &a.title).cmp(&(
+            b.date,
+            !b.all_day,
+            b.starts_at,
+            &b.title,
+        ))
+    });
 }
 
 /// The range over the given calendars (which the viewer can see).
@@ -1014,14 +1110,7 @@ async fn range_over(
         }
     }
     out.extend(linked_items(db, v, &scope, apps, q.from, q.to, tz).await?);
-    out.sort_by(|a, b| {
-        (a.date, !a.all_day, a.starts_at, &a.title).cmp(&(
-            b.date,
-            !b.all_day,
-            b.starts_at,
-            &b.title,
-        ))
-    });
+    in_order(&mut out);
     Ok(out)
 }
 

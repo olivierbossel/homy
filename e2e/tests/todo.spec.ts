@@ -82,6 +82,8 @@ test("a list with sections: add, plan, split and complete tasks", async ({ brows
   await openTask(page, "Compare worktops");
   await expect(page.getByRole("dialog").getByLabel("Description")).toHaveValue("Oak or stone?");
   await page.keyboard.press("Escape");
+  // Its window has a box of the same name: not that one, while it leaves.
+  await expect(dialog).toHaveCount(0);
 
   // A sub-task is open: Homy asks, then completes it too. Undo brings back only that one.
   await tick(page, "Compare worktops").click();
@@ -233,6 +235,8 @@ test("moving tasks: by drag, by the menu, and to another list", async ({ browser
     page
       .locator("main li button[aria-pressed]")
       .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")?.replace("Done: ", "")));
+  // The order changes at once, while the menu still closes.
+  const menuGone = () => expect(page.getByRole("menuitem")).toHaveCount(0);
   await expect.poll(order).toEqual(["One", "Two", "Three"]);
 
   await task(page, "Three").dragTo(task(page, "One"), { targetPosition: { x: 80, y: 4 } });
@@ -241,11 +245,13 @@ test("moving tasks: by drag, by the menu, and to another list", async ({ browser
   await task(page, "Three").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move down" }).click();
   await expect.poll(order).toEqual(["One", "Three", "Two"]);
+  await menuGone();
 
   await task(page, "One").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to section" }).hover();
   await page.getByRole("menuitem", { name: "Later on" }).click();
   await expect.poll(order).toEqual(["Three", "Two", "One"]);
+  await menuGone();
 
   await task(page, "Two").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to list" }).hover();

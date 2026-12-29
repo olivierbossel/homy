@@ -22,6 +22,7 @@ import {
   Receipt,
   Repeat as RepeatIcon,
   SkipForward,
+  SquareCheckBig,
   Trash2,
   Video,
 } from "lucide-react";
@@ -47,6 +48,7 @@ export function timeOf(iso: string, locale: string): string {
 export function kindIcon(kind: string) {
   if (kind === "invoice") return <Receipt className="size-3.5 shrink-0" />;
   if (kind === "renewal") return <RepeatIcon className="size-3.5 shrink-0" />;
+  if (kind === "todo") return <SquareCheckBig className="size-3.5 shrink-0" />;
   if (kind === "birthday") return <Cake className="size-3.5 shrink-0" />;
   if (kind === "cancel_by")
     return <AlertTriangle className="size-3.5 shrink-0 text-warning-foreground" />;

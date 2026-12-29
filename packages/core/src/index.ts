@@ -23,6 +23,7 @@ export * from "./apps/planning";
 export * from "./apps/shopping";
 export * from "./apps/subscriptions";
 export * from "./apps/todo";
+export * from "./apps/todo-links";
 export * from "./colors";
 export * from "./csv";
 export * from "./format";

@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useCalendarLinks } from "@/apps/calendar/links";
 import { useBookLinks } from "@/apps/contacts/links";
+import { useTodoLinks } from "@/apps/todo/links";
 import type { ItemAction } from "@/components/item-menu";
 import { useLinkOrigin } from "./fields";
 import type { ItemKind } from "./kinds";
@@ -119,6 +120,7 @@ export function useSharedLinks(everyone: boolean): SharedLink[] | undefined {
     files: useFileLinks(everyone),
     contacts: useBookLinks(everyone),
     calendar: useCalendarLinks(everyone),
+    todo: useTodoLinks(everyone),
   };
   const all: SharedLink[] = [];
   for (const links of Object.values(byKind)) {

@@ -246,11 +246,17 @@ export const features: Feature[] = [
         title: "Big tasks, in small steps",
         text: "Sub-tasks have their own person and date. Talk about a task in its comments, and tick it off together.",
       },
+      {
+        title: "It comes back when it should",
+        text: "Water the plants every three days, pay the rent every month: tick it off, and the next one is there. Homy reminds you in Telegram or WhatsApp.",
+      },
     ],
     also: [
       "Private lists, or shared with the people you choose",
       "My tasks: overdue, today, this week and later",
-      "Mark what is important",
+      "Files and photos on tasks, and your tasks in the calendar",
+      "Templates for what you do again: a trip, a party, a move",
+      "A link for someone without an account, with a password if you like",
       "Ask Homy to add or complete tasks, also from Telegram or WhatsApp",
     ],
   },

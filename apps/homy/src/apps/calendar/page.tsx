@@ -7,6 +7,7 @@ import {
   eventAt,
   isoDay,
   type Occurrence,
+  useAppEnabled,
   useCalendar,
   useCalendars,
   useCreateEvent,
@@ -30,6 +31,7 @@ import {
   RefreshCw,
   Settings2,
   SkipForward,
+  SquareCheckBig,
   Trash2,
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -69,7 +71,7 @@ import {
   useWritableCalendars,
 } from "./free-time-menu";
 import { DuplicateContext, sharedEvent, useEventActions } from "./occurrence";
-import { DayAgenda, onDay, PeriodPanel, periodLabel, useView } from "./period";
+import { DayAgenda, onDay, PeriodPanel, periodLabel, useShowTasks, useView } from "./period";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
@@ -124,12 +126,20 @@ export function CalendarPage() {
 
   const [view, setView] = useView();
   const days = useMemo(() => viewDays(view, selected), [view, selected]);
-  const range = useCalendar(days[0] ?? today, days[days.length - 1] ?? today);
+  const todoOn = useAppEnabled("todo");
+  const [showTasks, setShowTasks] = useShowTasks();
+  const range = useCalendar(
+    days[0] ?? today,
+    days[days.length - 1] ?? today,
+    "all",
+    todoOn && showTasks,
+  );
   const items = range.data ?? [];
   const openItem = (o: Occurrence) => {
     if (o.kind === "invoice") navigate({ to: "/money/bills" });
     else if (o.kind === "birthday")
       navigate({ to: "/contacts", search: { open: o.ref_id } as never });
+    else if (o.kind === "todo") navigate({ to: "/todo", search: { open: o.ref_id } as never });
     else if (o.kind !== "event") navigate({ to: "/money/recurring" });
     else setOpen({ event: { id: o.ref_id }, occurrence: o });
   };
@@ -197,6 +207,12 @@ export function CalendarPage() {
               label: t("calendar.sync.button"),
               icon: RefreshCw,
               onSelect: () => setFeedOpen(true),
+            },
+            todoOn && {
+              label: t("calendar.showTasks"),
+              icon: SquareCheckBig,
+              checked: showTasks,
+              onSelect: () => setShowTasks(!showTasks),
             },
             !guest &&
               shareEntry(t, {

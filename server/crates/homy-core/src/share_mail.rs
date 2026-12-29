@@ -2,7 +2,7 @@
 //! and says who to write to; its address and what it shares come from the server, so nobody can have
 //! Homy send an address of their own. The email never holds the password.
 
-use crate::apps::{calendar, contacts};
+use crate::apps::{calendar, contacts, todo};
 use crate::auth::AuthContext;
 use crate::mail::{Mail, Mailer};
 use crate::secret::ServerKey;
@@ -33,6 +33,8 @@ pub enum LinkKind {
     Contacts,
     /// Calendars.
     Calendar,
+    /// Lists of tasks.
+    Todo,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -104,6 +106,7 @@ async fn mine(
         }
         LinkKind::Contacts => pick!(contacts::shares::list(db, key, ctx, url, false).await?),
         LinkKind::Calendar => pick!(calendar::shares::list(db, key, ctx, url, false).await?),
+        LinkKind::Todo => pick!(todo::shares::list(db, key, ctx, url, false).await?),
     }
     .ok_or_else(|| Error::not_found("link"))
 }

@@ -20,7 +20,12 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
-import { type LinkedItem, openShare, type Shareable } from "@/components/share/store";
+import {
+  type LinkedItem,
+  type LinkedTodo,
+  openShare,
+  type Shareable,
+} from "@/components/share/store";
 import { shareEntry } from "@/components/share/ways";
 import { navRow } from "@/components/shell/nav-row";
 import { IconPicker, SPACE_GLYPHS, SpaceBadge, SpaceIcon } from "@/components/space-look";
@@ -472,6 +477,8 @@ type ShareItem = {
   spaceId: string;
   /** What a link to it opens, for what has links. */
   link?: LinkedItem;
+  /** A to-do list that can be shared by link. */
+  todo?: LinkedTodo;
 };
 
 /** What the mark of a space opens: its name, who sees it, and what a member can do from there. */
@@ -716,10 +723,11 @@ export function useShareAction(): {
 }
 
 /** An item as the Share window takes it. */
-export const shareable = ({ kind, id, name, spaceId, link }: ShareItem): Shareable => ({
+export const shareable = ({ kind, id, name, spaceId, link, todo }: ShareItem): Shareable => ({
   name,
   people: { kind, id, spaceId },
   link,
+  todo,
 });
 
 /** Create a named space up front: a name, the people in it and what each may do. */

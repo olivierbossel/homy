@@ -1,6 +1,7 @@
 //! Assistant tools of the Todo app.
 
 use super::comments::{self, TodoCommentBody};
+use super::repeat::TodoRepeat;
 use super::tasks::{self, MyTodo, NewTodoTask, NewTodoTasks, TodoTask, UpdateTodoTask};
 use super::{NewTodoList, TodoList, TodoPerson, detail, lists};
 use crate::assistant::{
@@ -23,6 +24,16 @@ pub fn tools() -> Vec<ToolSpec> {
     let time = json!({"type": "string", "description": "HH:MM, only with due"});
     let assignee = json!({"type": "string", "description": "The first name of someone who sees the \
         list, \"me\", or \"nobody\""});
+    let repeat = json!({
+        "type": "object",
+        "description": "Completing the task makes the next one; only with due, not for sub-tasks",
+        "properties": {
+            "every": {"type": "integer", "minimum": 1, "maximum": 365},
+            "unit": {"type": "string", "enum": ["day", "week", "month", "year"]},
+            "from": {"type": "string", "enum": ["due", "done"], "description": "Count from the day it was due (default), or from the day it is done"}
+        },
+        "required": ["every", "unit"]
+    });
     vec![
         spec(
             "my_todos",
@@ -62,7 +73,8 @@ pub fn tools() -> Vec<ToolSpec> {
                     "important": {"type": "boolean"},
                     "assignee": assignee,
                     "due": date_schema(),
-                    "time": time
+                    "time": time,
+                    "repeat": repeat
                 }),
                 &["title"],
             ),
@@ -80,7 +92,8 @@ pub fn tools() -> Vec<ToolSpec> {
                     "important": {"type": "boolean"},
                     "assignee": assignee,
                     "due": {"type": "string", "description": "YYYY-MM-DD, or none"},
-                    "time": time
+                    "time": time,
+                    "repeat": repeat
                 }),
                 &["id"],
             ),
@@ -118,6 +131,7 @@ struct AddInput {
     assignee: Option<String>,
     due: Option<String>,
     time: Option<String>,
+    repeat: Option<TodoRepeat>,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +144,7 @@ struct UpdateInput {
     assignee: Option<String>,
     due: Option<String>,
     time: Option<String>,
+    repeat: Option<TodoRepeat>,
 }
 
 #[derive(Deserialize)]
@@ -211,6 +226,9 @@ fn task_json(t: &TodoTask) -> Value {
     }
     if let Some(h) = t.due_time {
         o["time"] = json!(h.format("%H:%M").to_string());
+    }
+    if let Some(r) = &t.repeat {
+        o["repeat"] = json!(r.0);
     }
     if t.comment_count > 0 {
         o["comments"] = json!(t.comment_count);
@@ -356,6 +374,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 assignee_id,
                 due_date: named(i.due.as_deref()).map(day).transpose()?,
                 due_time: named(i.time.as_deref()).map(parse_time).transpose()?,
+                repeat: i.repeat,
             };
             let added = tasks::add(db, v, list, NewTodoTasks { tasks: vec![task] }).await?;
             Ok(json!({
@@ -388,6 +407,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 || assignee_id.is_some()
                 || due_date.is_some()
                 || due_time.is_some()
+                || i.repeat.is_some()
             {
                 let change = UpdateTodoTask {
                     title: i.title,
@@ -396,6 +416,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     assignee_id,
                     due_date,
                     due_time,
+                    repeat: i.repeat.map(Some),
                 };
                 t = tasks::update(db, v, id, change).await?;
             }

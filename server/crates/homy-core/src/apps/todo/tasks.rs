@@ -1,14 +1,19 @@
 //! Tasks and their sub-tasks (tasks with a `parent_id`, one level).
 
+use super::attachments::{self, TodoAttachment};
+use super::repeat::{self, TodoRepeat};
 use super::{
-    TodoList, TodoPerson, editable, insert_before, lock_list, one_list, people, renumber, seen,
+    TodoList, TodoPerson, editable, insert_before, is_template, lock_list, notices, one_list,
+    people, renumber, seen,
 };
 use crate::invoices::double_option;
 use crate::spaces::Viewer;
-use crate::{Error, Result, new_id};
+use crate::storage::{Stores, place};
+use crate::{Error, Result, digests, new_id};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::types::Json;
+use sqlx::{FromRow, PgExecutor, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -36,10 +41,14 @@ pub struct TodoTask {
     /// A time on that day, wherever the member is.
     #[schema(value_type = Option<String>)]
     pub due_time: Option<NaiveTime>,
+    /// Completing it makes the next one.
+    #[schema(value_type = Option<TodoRepeat>)]
+    pub repeat: Option<Json<TodoRepeat>>,
     pub position: i32,
     pub completed_at: Option<DateTime<Utc>>,
     pub completed_by_name: Option<String>,
     pub comment_count: i64,
+    pub attachment_count: i64,
     pub created_at: DateTime<Utc>,
 }
 
@@ -66,6 +75,7 @@ pub struct TodoTaskDetail {
     pub parent: Option<TodoTask>,
     pub subtasks: Vec<TodoTask>,
     pub comments: Vec<super::comments::TodoComment>,
+    pub attachments: Vec<TodoAttachment>,
     /// Who it can be given to.
     pub people: Vec<TodoPerson>,
     /// The member may complete it: they change the list, or it is theirs.
@@ -86,6 +96,8 @@ pub struct NewTodoTask {
     pub due_date: Option<NaiveDate>,
     #[schema(value_type = Option<String>)]
     pub due_time: Option<NaiveTime>,
+    /// Needs a day; a sub-task doesn't repeat.
+    pub repeat: Option<TodoRepeat>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -93,7 +105,7 @@ pub struct NewTodoTasks {
     pub tasks: Vec<NewTodoTask>,
 }
 
-/// What to change; `null` empties the person, the day and the time.
+/// What to change; `null` empties the person, the day, the time and the repeat.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct UpdateTodoTask {
     pub title: Option<String>,
@@ -102,13 +114,16 @@ pub struct UpdateTodoTask {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub assignee_id: Option<Option<Uuid>>,
-    /// Without a day there is no time either.
+    /// Without a day there is no time and no repeat either.
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<NaiveDate>)]
     pub due_date: Option<Option<NaiveDate>>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub due_time: Option<Option<NaiveTime>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<TodoRepeat>)]
+    pub repeat: Option<Option<TodoRepeat>>,
 }
 
 /// Where a task goes. A sub-task only moves among those of its task.
@@ -128,9 +143,10 @@ pub struct TodoDone {
 }
 
 const SELECT: &str = "SELECT t.id, t.list_id, t.section_id, t.parent_id, t.title, t.description,
-        t.important, t.assignee_id, a.name AS assignee_name, t.due_date, t.due_time, t.position,
-        t.completed_at, d.name AS completed_by_name, t.created_at,
-        (SELECT count(*) FROM todo_comments c WHERE c.task_id = t.id) AS comment_count";
+        t.important, t.assignee_id, a.name AS assignee_name, t.due_date, t.due_time, t.repeat,
+        t.position, t.completed_at, d.name AS completed_by_name, t.created_at,
+        (SELECT count(*) FROM todo_comments c WHERE c.task_id = t.id) AS comment_count,
+        (SELECT count(*) FROM todo_attachments f WHERE f.task_id = t.id) AS attachment_count";
 const FROM: &str = "FROM todo_tasks t
      LEFT JOIN users a ON a.id = t.assignee_id
      LEFT JOIN users d ON d.id = t.completed_by";
@@ -167,7 +183,7 @@ pub(super) async fn of_list(db: &PgPool, list: Uuid) -> Result<Vec<TodoTask>> {
     .await?)
 }
 
-async fn row(db: &PgPool, id: Uuid) -> Result<TodoTask> {
+async fn row<'e>(db: impl PgExecutor<'e>, id: Uuid) -> Result<TodoTask> {
     sqlx::query_as(&format!("{SELECT} {FROM} WHERE t.id = $1"))
         .bind(id)
         .fetch_optional(db)
@@ -214,12 +230,14 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<TodoTaskDetail> {
     .bind(id)
     .fetch_all(db)
     .await?;
+    let list = one_list(db, v, task.list_id).await?;
     Ok(TodoTaskDetail {
-        list: one_list(db, v, task.list_id).await?,
         subtasks,
         comments: super::comments::of_task(db, v, id).await?,
         people: people(db, v.household_id, space).await?,
-        can_complete: may_complete(v, space, &task, parent.as_ref()),
+        attachments: attachments::of_task(db, id).await?,
+        can_complete: !list.template && may_complete(v, space, &task, parent.as_ref()),
+        list,
         parent,
         task,
     })
@@ -236,7 +254,7 @@ pub async fn mine(db: &PgPool, v: &Viewer) -> Result<Vec<MyTodo>> {
          {FROM}
          JOIN todo_lists l ON l.id = t.list_id
          LEFT JOIN todo_tasks p ON p.id = t.parent_id
-         WHERE t.household_id = $1 AND t.completed_at IS NULL AND {}
+         WHERE t.household_id = $1 AND t.completed_at IS NULL AND NOT l.template AND {}
            AND (t.assignee_id = $3
                 OR (t.assignee_id IS NULL AND l.space_id = $4
                     AND (t.parent_id IS NULL OR t.due_date IS NOT NULL)))
@@ -284,12 +302,44 @@ async fn check_section(db: &PgPool, list: Uuid, section: Option<Uuid>) -> Result
     Ok(())
 }
 
+/// What a task of a template can't have.
+fn template_only() -> Error {
+    Error::validation("A template holds no people, dates or completed tasks.")
+}
+
+/// A repeat needs a day to start from, and a task of its own.
+fn check_repeat(
+    repeat: Option<&TodoRepeat>,
+    day: Option<NaiveDate>,
+    parent: Option<Uuid>,
+) -> Result<()> {
+    let Some(r) = repeat else { return Ok(()) };
+    if parent.is_some() {
+        return Err(Error::validation("a sub-task repeats with its task"));
+    }
+    if day.is_none() {
+        return Err(Error::validation("a task that repeats needs a day"));
+    }
+    r.check()
+}
+
 /// Add tasks at the end of their section, or of the sub-tasks of their task.
 pub async fn add(
     db: &PgPool,
     v: &Viewer,
     list: Uuid,
     input: NewTodoTasks,
+) -> Result<Vec<TodoTask>> {
+    add_by(db, v, list, input, v.user_id).await
+}
+
+/// [`add`], with the eyes of `v` and by someone else: nobody for the visitor of a link.
+pub(super) async fn add_by(
+    db: &PgPool,
+    v: &Viewer,
+    list: Uuid,
+    input: NewTodoTasks,
+    by: Option<Uuid>,
 ) -> Result<Vec<TodoTask>> {
     let space = editable(db, v, list).await?;
     if input.tasks.is_empty() {
@@ -300,7 +350,12 @@ pub async fn add(
             "Add at most {MAX_ADDED} tasks at a time."
         )));
     }
+    let template = is_template(db, list).await?;
     for t in &input.tasks {
+        if template && (t.assignee_id.is_some() || t.due_date.is_some()) {
+            return Err(template_only());
+        }
+        check_repeat(t.repeat.as_ref(), t.due_date, t.parent_id)?;
         clean_title(&t.title)?;
         clean_description(&t.description)?;
         check_assignee(db, space, t.assignee_id).await?;
@@ -331,10 +386,16 @@ pub async fn add(
     for t in &input.tasks {
         let id = new_id();
         let section = t.section_id.filter(|_| t.parent_id.is_none());
+        // Something is left to do in it again.
+        if let Some(p) = t.parent_id {
+            open_one(&mut tx, p).await?;
+        }
         sqlx::query(
             "INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
-                 description, important, assignee_id, due_date, due_time, created_by, position)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                 description, important, assignee_id, due_date, due_time, created_by, repeat,
+                 repeat_day, position)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+                 CASE WHEN $13 IS NOT NULL THEN extract(day FROM $10)::smallint END,
                  (SELECT coalesce(max(position) + 1, 0) FROM todo_tasks
                   WHERE list_id = $3 AND section_id IS NOT DISTINCT FROM $4
                     AND parent_id IS NOT DISTINCT FROM $5))",
@@ -350,13 +411,11 @@ pub async fn add(
         .bind(t.assignee_id)
         .bind(t.due_date)
         .bind(t.due_time)
-        .bind(v.user_id)
+        .bind(by)
+        .bind(t.repeat.map(Json))
         .execute(&mut *tx)
         .await?;
-        // Something is left to do in it again.
-        if let Some(p) = t.parent_id {
-            open_one(&mut tx, p).await?;
-        }
+        notices::given(&mut tx, v, id, t.assignee_id).await?;
         ids.push(id);
     }
     tx.commit().await?;
@@ -378,11 +437,27 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
         (None, _) => None,
         (_, t) => t.unwrap_or(cur.due_time),
     };
+    let repeat = match input.repeat {
+        Some(r) => r,
+        None => cur.repeat.map(|r| r.0).filter(|_| due_date.is_some()),
+    };
+    check_repeat(repeat.as_ref(), due_date, cur.parent_id)?;
+    if (due_date.is_some() || input.assignee_id.flatten().is_some())
+        && is_template(db, cur.list_id).await?
+    {
+        return Err(template_only());
+    }
+    let mut tx = db.begin().await?;
     sqlx::query(
         "UPDATE todo_tasks SET title = coalesce($2, title), description = coalesce($3, description),
                 important = coalesce($4, important),
                 assignee_id = CASE WHEN $5 THEN $6 ELSE assignee_id END,
-                due_date = $7, due_time = $8
+                due_date = $7, due_time = $8, repeat = $9,
+                -- The 31st stays the 31st after a shorter month, until another day is picked.
+                repeat_day = CASE WHEN $9 IS NULL THEN NULL
+                                  WHEN repeat_day IS NULL OR due_date IS DISTINCT FROM $7
+                                  THEN extract(day FROM $7)::smallint
+                                  ELSE repeat_day END
          WHERE id = $1",
     )
     .bind(id)
@@ -399,19 +474,30 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
     .bind(input.assignee_id.flatten())
     .bind(due_date)
     .bind(due_time)
-    .execute(db)
+    .bind(repeat.map(Json))
+    .execute(&mut *tx)
     .await?;
+    if let Some(who) = input.assignee_id.filter(|who| *who != cur.assignee_id) {
+        notices::given(&mut tx, v, id, who).await?;
+    }
+    tx.commit().await?;
     row(db, id).await
 }
 
 pub async fn move_task(db: &PgPool, v: &Viewer, id: Uuid, input: MoveTodoTask) -> Result<TodoTask> {
-    let (cur, _) = find_editable(db, v, id).await?;
+    let (cur, space) = find_editable(db, v, id).await?;
     let list = input.list_id.unwrap_or(cur.list_id);
     if cur.parent_id.is_some() && (list != cur.list_id || input.section_id.is_some()) {
         return Err(Error::validation("a sub-task stays with its task"));
     }
+    let mut to = space;
     if list != cur.list_id {
-        editable(db, v, list).await?;
+        to = editable(db, v, list).await?;
+        if is_template(db, list).await? != is_template(db, cur.list_id).await? {
+            return Err(Error::validation(
+                "Tasks don't move between templates and lists.",
+            ));
+        }
     }
     check_section(db, list, input.section_id).await?;
     let mut tx = db.begin().await?;
@@ -430,6 +516,14 @@ pub async fn move_task(db: &PgPool, v: &Viewer, id: Uuid, input: MoveTodoTask) -
         )
         .bind(id)
         .bind(list)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE files f SET space_id = $2 FROM todo_attachments a
+             WHERE a.task_id = $1 AND f.id = a.file_id",
+        )
+        .bind(id)
+        .bind(to)
         .execute(&mut *tx)
         .await?;
     }
@@ -452,24 +546,41 @@ pub async fn move_task(db: &PgPool, v: &Viewer, id: Uuid, input: MoveTodoTask) -
     insert_before(&mut order, id, input.before)?;
     renumber(&mut tx, "todo_tasks", &order).await?;
     tx.commit().await?;
+    if to != space {
+        place::relayout_item(db, v.household_id, "todo_tasks", id).await?;
+    }
     row(db, id).await
 }
 
-/// Open a completed task again, and nothing else.
+/// Open a completed task again, and take back the one that followed it.
 async fn open_one(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<()> {
-    sqlx::query(
+    let opened = sqlx::query(
         "UPDATE todo_tasks SET completed_at = NULL, completed_by = NULL
          WHERE id = $1 AND completed_at IS NOT NULL",
     )
     .bind(id)
-    .execute(tx)
+    .execute(&mut *tx)
     .await?;
+    if opened.rows_affected() == 1 {
+        repeat::take_back(tx, id).await?;
+    }
     Ok(())
 }
 
 /// Complete a task and its open sub-tasks, or undo it: the sub-tasks completed with it open again. A
-/// sub-task that opens again opens its task.
+/// sub-task that opens again opens its task. A task that repeats makes the next one.
 pub async fn set_done(db: &PgPool, v: &Viewer, id: Uuid, done: bool) -> Result<TodoTask> {
+    done_by(db, v, id, done, v.user_id).await
+}
+
+/// [`set_done`], with the eyes of `v` and by someone else: nobody for the visitor of a link.
+pub(super) async fn done_by(
+    db: &PgPool,
+    v: &Viewer,
+    id: Uuid,
+    done: bool,
+    by: Option<Uuid>,
+) -> Result<TodoTask> {
     let (task, space) = find(db, v, id).await?;
     let parent = match task.parent_id {
         Some(p) => Some(row(db, p).await?),
@@ -478,7 +589,17 @@ pub async fn set_done(db: &PgPool, v: &Viewer, id: Uuid, done: bool) -> Result<T
     if !may_complete(v, space, &task, parent.as_ref()) {
         return Err(Error::Forbidden("you can only read this space".into()));
     }
+    if is_template(db, task.list_id).await? {
+        return Err(template_only());
+    }
+    let tz = match v.user_id {
+        Some(user) => digests::locale(db, v.household_id, user).await?.0,
+        None => chrono_tz::UTC,
+    };
     let mut tx = db.begin().await?;
+    // Two people who tick it at once make one next task.
+    lock_list(&mut tx, task.list_id).await?;
+    let task = row(&mut *tx, id).await?;
     if done {
         // `now()` is the same for the whole statement: it ties the sub-tasks to their task.
         sqlx::query(
@@ -486,9 +607,13 @@ pub async fn set_done(db: &PgPool, v: &Viewer, id: Uuid, done: bool) -> Result<T
              WHERE (id = $1 OR parent_id = $1) AND completed_at IS NULL",
         )
         .bind(id)
-        .bind(v.user_id)
+        .bind(by)
         .execute(&mut *tx)
         .await?;
+        if task.completed_at.is_none() {
+            let today = Utc::now().with_timezone(&tz).date_naive();
+            repeat::make_next(&mut tx, &task, today).await?;
+        }
     } else if task.completed_at.is_some() {
         sqlx::query(
             "UPDATE todo_tasks s SET completed_at = NULL, completed_by = NULL FROM todo_tasks t
@@ -506,13 +631,14 @@ pub async fn set_done(db: &PgPool, v: &Viewer, id: Uuid, done: bool) -> Result<T
     row(db, id).await
 }
 
-pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     find_editable(db, v, id).await?;
+    let files = attachments::held(db, None, Some(id)).await?;
     sqlx::query("DELETE FROM todo_tasks WHERE id = $1")
         .bind(id)
         .execute(db)
         .await?;
-    Ok(())
+    attachments::release(db, storage, files).await
 }
 
 #[cfg(test)]

@@ -678,6 +678,17 @@ pub(crate) async fn set_space(
         .execute(db)
         .await?;
     }
+    if table == "todo_lists" {
+        sqlx::query(
+            "UPDATE files f SET space_id = $3 FROM todo_attachments a JOIN todo_tasks t ON t.id = a.task_id
+             WHERE t.list_id = $1 AND t.household_id = $2 AND f.id = a.file_id",
+        )
+        .bind(id)
+        .bind(household_id)
+        .bind(space)
+        .execute(db)
+        .await?;
+    }
     crate::storage::place::relayout_item(db, household_id, table, id).await?;
     Ok(())
 }

@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import {
   keepPreviousData,
+  type QueryClient,
   type QueryKey,
   useMutation,
   useQuery,
@@ -9,6 +10,7 @@ import {
 import { daysUntil, isoDay } from "../format";
 import { useApi, useSession } from "../provider";
 import { parseTaskLine, type QuickTask } from "../quick-add";
+import { calendarKeys } from "./calendar";
 import { useAppEnabled } from "./index";
 
 export type TodoList = Schemas["TodoList"];
@@ -20,6 +22,11 @@ export type TodoPerson = Schemas["TodoPerson"];
 export type TodoComment = Schemas["TodoComment"];
 export type MyTodo = Schemas["MyTodo"];
 export type NewTodoTask = Schemas["NewTodoTask"];
+export type TodoRepeat = Schemas["TodoRepeat"];
+export type TodoAttachment = Schemas["TodoAttachment"];
+
+/** How often a task can come back. */
+export const TODO_UNITS = ["day", "week", "month", "year"] as const;
 
 export const todoKeys = {
   all: (hid: string | null) => ["todo", hid] as const,
@@ -158,6 +165,47 @@ export function useTodoList(id: string | null, live = false) {
   });
 }
 
+/** The templates of every space the member sees. */
+export function useTodoTemplates(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("todo");
+  return useQuery({
+    queryKey: [...todoKeys.all(hid), "templates"],
+    enabled: on && enabled,
+    queryFn: async () => unwrap(await api.GET("/api/todo/templates")),
+  });
+}
+
+/** A file of a task. */
+export function useTodoFile(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["todo-file", hid, id],
+    enabled: !!id,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/todo/files/{id}", {
+          params: { path: { id: id ?? "" } },
+          parseAs: "blob",
+        }),
+      ) as unknown as Blob,
+  });
+}
+
+/** Whether the member's linked chats hear of their tasks. */
+export function useTodoMessages(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...todoKeys.all(hid), "messages"],
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/todo/messages")),
+  });
+}
+
 /** The member's open tasks, from every list. */
 export function useMyTodos(enabled = true) {
   const api = useApi();
@@ -192,8 +240,14 @@ function useTodoMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => P
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationFn: (arg: T) => fn(api, arg),
-    onSettled: () => qc.invalidateQueries({ queryKey: todoKeys.all(hid) }),
+    onSettled: () => refresh(qc, hid),
   });
+}
+
+/** The calendar shows tasks too. */
+function refresh(qc: QueryClient, hid: string | null) {
+  void qc.invalidateQueries({ queryKey: calendarKeys.all(hid) });
+  return qc.invalidateQueries({ queryKey: todoKeys.all(hid) });
 }
 
 const of = (id: string) => ({ params: { path: { id } } });
@@ -201,6 +255,36 @@ const of = (id: string) => ({ params: { path: { id } } });
 export const useCreateTodoList = () =>
   useTodoMutation(async (api, body: Schemas["NewTodoList"]) =>
     unwrap(await api.POST("/api/todo/lists", { body })),
+  );
+
+/** Start a list from a template, or save a list as one. */
+export const useCopyTodoList = () =>
+  useTodoMutation(async (api, { id, ...body }: Schemas["CopyTodoList"] & { id: string }) =>
+    unwrap(await api.POST("/api/todo/lists/{id}/copy", { ...of(id), body })),
+  );
+
+export const useAttachTodoFile = () =>
+  useTodoMutation(async (api, { taskId, file }: { taskId: string; file: File }) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return unwrap(
+      await api.POST("/api/todo/tasks/{id}/files", {
+        ...of(taskId),
+        // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+        body: form as any,
+        bodySerializer: (b) => b as unknown as FormData,
+      }),
+    );
+  });
+
+export const useDeleteTodoFile = () =>
+  useTodoMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/todo/files/{id}", of(id))),
+  );
+
+export const useSetTodoMessages = () =>
+  useTodoMutation(async (api, on: boolean) =>
+    unwrap(await api.PUT("/api/todo/messages", { body: { on } })),
   );
 
 export const useUpdateTodoList = () =>
@@ -295,13 +379,13 @@ function useTaskPatch<T extends { id: string }, R>(
     onError: (_e, _arg, before) => {
       for (const [key, data] of before ?? []) qc.setQueryData(key, data);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: todoKeys.all(hid) }),
+    onSettled: () => refresh(qc, hid),
   });
 }
 
 type TaskPatch = Schemas["UpdateTodoTask"] & { id: string };
 
-/** Change what a task says: only what is given; `null` empties the person, the day and the time. */
+/** Change what a task says: only what is given; `null` empties the person, the day, the time and the repeat. */
 export const useUpdateTodoTask = () =>
   useTaskPatch(
     async (api, { id, ...body }: TaskPatch) =>
@@ -312,7 +396,7 @@ export const useUpdateTodoTask = () =>
           ? ({
               ...t,
               ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
-              ...(patch.due_date === null && { due_time: null }),
+              ...(patch.due_date === null && { due_time: null, repeat: null }),
             } as TodoTask)
           : t,
       ),

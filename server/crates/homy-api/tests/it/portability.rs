@@ -214,6 +214,9 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     post(&format!("{url}/tasks"), part).await;
     let comments = format!("/api/todo/tasks/{pack}/comments");
     post(&comments, json!({"body": "Ask Paul"})).await;
+    let files = format!("/api/todo/tasks/{pack}/files");
+    let (s, _) = crate::contacts::multipart(&app, &lea, &files, "plan.txt", b"the van").await;
+    assert_eq!(s, 201);
     upload_doc(&app, &lea, "lease.txt", b"the lease of my flat", "mine").await;
     upload_doc(&app, &lea, "recipes.txt", b"grandma's recipes", "family").await;
     let r = send(
@@ -319,7 +322,8 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         .collect();
     assert!(!all.contains("password") && !all.contains("Mom's secret"));
     let blobs = files.keys().filter(|k| k.starts_with("files/")).count();
-    assert_eq!(blobs, 2, "{:?}", files.keys().collect::<Vec<_>>());
+    // Two documents, and the file on her task.
+    assert_eq!(blobs, 3, "{:?}", files.keys().collect::<Vec<_>>());
 
     // Léa starts her own household and brings it all in as Family.
     let r = register(&app, "lea.home@example.com", None).await;
@@ -361,6 +365,13 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     let one = send(&app, "GET", &url, Some(&home), None).await.json;
     assert_eq!(one["comments"][0]["body"], "Ask Paul");
     assert_eq!(one["comments"][0]["author_id"], json!(null));
+    assert_eq!(one["attachments"][0]["name"], "plan.txt");
+    let file = one["attachments"][0]["id"].as_str().unwrap();
+    let req = axum::http::Request::get(format!("/api/todo/files/{file}"))
+        .header("authorization", format!("Bearer {home}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    assert_eq!(send_raw(&app, req).await.2, b"the van");
     // Every item has a new id.
     assert_ne!(flat["id"].as_str().unwrap(), flat_id);
     let fam = family_space(&app, &home).await;

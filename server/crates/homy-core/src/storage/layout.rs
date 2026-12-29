@@ -368,6 +368,21 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
             ),
         }));
     }
+
+    // A file of a task. The space is the file's own: a task that repeats hands its files on.
+    let todo: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "SELECT private_space(f.space_id) FROM files f
+         WHERE f.id = $1 AND EXISTS (SELECT 1 FROM todo_attachments a WHERE a.file_id = f.id)",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((owner,)) = todo {
+        return Ok(Some(Placement {
+            target: Target::Default,
+            path: format!("{}/Todo/{}", space(db, owner).await?, clean_name(&filename)),
+        }));
+    }
     Ok(None)
 }
 

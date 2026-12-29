@@ -36,6 +36,20 @@ export function useView(): [CalendarView, (v: CalendarView) => void] {
   ];
 }
 
+const TASKS_KEY = "homy.calendar.tasks";
+
+/** Whether this device shows tasks among the events; it does at first. */
+export function useShowTasks(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => deviceStorage.getItem(TASKS_KEY) !== "off");
+  return [
+    on,
+    (next) => {
+      deviceStorage.setItem(TASKS_KEY, next ? "on" : "off");
+      setOn(next);
+    },
+  ];
+}
+
 /** What the view shows, in words: a month, a week from its first to its last day, or a day. */
 export function periodLabel(
   view: CalendarView,

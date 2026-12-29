@@ -298,6 +298,7 @@ async fn range(ctx: &ToolCtx<'_>, from: NaiveDate, to: NaiveDate) -> Result<Vec<
             tz: Some(ctx.tz.name().into()),
             space: None,
             calendars: None,
+            todo: None,
         },
         &cals,
         false,

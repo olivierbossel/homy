@@ -85,6 +85,7 @@ pub async fn add(
         return Err(Error::validation("comment on its task instead"));
     }
     let id = new_id();
+    let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO todo_comments (id, household_id, task_id, created_by, body)
          VALUES ($1, $2, $3, $4, $5)",
@@ -94,8 +95,10 @@ pub async fn add(
     .bind(task)
     .bind(v.user_id)
     .bind(clean(&input.body)?)
-    .execute(db)
+    .execute(&mut *tx)
     .await?;
+    super::notices::commented(&mut tx, v, task, id).await?;
+    tx.commit().await?;
     Ok(find_comment(db, v, id).await?.0)
 }
 
