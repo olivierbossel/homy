@@ -48,6 +48,13 @@ describe("inboxPlace", () => {
     expect(inboxPlace(inboxDetails(read("photo")), true, on)).toBe("photo");
     expect(inboxPlace(inboxDetails(read("photo")), false, on)).toBe("document");
   });
+  it("takes a picture that couldn't be read for a photo", () => {
+    const unread = { extraction: null, edits: null };
+    expect(inboxPlace(inboxDetails({ ...unread, mime: "image/png" }), true, on)).toBe("photo");
+    expect(inboxPlace(inboxDetails({ ...unread, mime: "application/pdf" }), false, on)).toBe(
+      "document",
+    );
+  });
   it("goes around the apps that are off", () => {
     const bill = inboxDetails(read("invoice", 5));
     expect(inboxPlace(bill, false, { ...on, money: false })).toBe("document");

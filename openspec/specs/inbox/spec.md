@@ -110,7 +110,7 @@ SHALL name. A bill without its amount or payee SHALL have at most 50, and a QR-b
 Members SHALL accept or reject a document from the list, its preview, its context menu and its edit
 window. Editing SHALL keep the title, type, date, tags, folder, space, place and payment details for when it
 is accepted. Accepted without a place, a bill whose amount and payee are known SHALL go to the bills to
-pay, a photo to Photos, anything else to Documents. Rejecting SHALL ask first, then delete the item and
+pay, a photo or a picture that could not be read to Photos, anything else to Documents. Rejecting SHALL ask first, then delete the item and
 its file for good.
 
 #### Scenario: Accept from the list after an edit

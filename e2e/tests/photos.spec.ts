@@ -153,7 +153,8 @@ test("a photo from the inbox is saved to Photos", async ({ browser }) => {
   expect(sent.status).toBe(201);
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
-  await page.getByRole("button", { name: "Save to Photos" }).click();
+  // Nothing could be read in it: a picture is taken for a photo.
+  await page.getByRole("button", { name: "Accept: beach.png" }).click();
   await expect(page.getByText("Saved to Photos")).toBeVisible();
   await page.goto("/photos");
   await expect(page.getByText("1 photo", { exact: true })).toBeVisible();

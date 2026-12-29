@@ -151,7 +151,7 @@ impl FileRequest {
 }
 
 /// Where an item belongs: a bill whose amount and payee are known goes to the bills to pay, a
-/// photo to Photos, anything else (a receipt too: it is paid) to Documents.
+/// photo to Photos, and so does a picture that nobody could read; anything else (a receipt too: it is paid) to Documents.
 fn place(
     req: &FileRequest,
     x: &Extraction,
@@ -163,7 +163,7 @@ fn place(
     let amount = req.amount_minor.is_some_and(|a| a > 0) || x.money.amount > 0.0;
     if kind == "invoice" && amount && !payee.trim().is_empty() && apps.contains(AppId::Money) {
         Ok("invoice")
-    } else if kind == PHOTO_KIND
+    } else if (kind == PHOTO_KIND || kind.is_empty())
         && photos::IMAGE_TYPES.contains(&mime)
         && apps.contains(AppId::Photos)
     {

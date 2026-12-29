@@ -66,7 +66,7 @@ test("a member connects an address and bills from a sender reach their inbox", a
   await expect(mail.getByTestId("mailbox-message")).toContainText("1 file to the inbox");
 
   await page.goto("/inbox");
-  await expect(page.getByRole("button", { name: /facture-assura\.pdf/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^facture-assura\.pdf/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /promo\.pdf/ })).toHaveCount(0);
 
   // The owner sees none of it.

@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type DocumentKind, documentKinds } from "../apps/documents";
+import { PHOTO_TYPES } from "../apps/photos";
 import { currencyDigits } from "../format";
 import { useApi, useSession } from "../provider";
 import { useIsGuest } from "./members";
@@ -190,13 +191,17 @@ export interface InboxDetails {
   iban: string;
 }
 
-export function inboxDetails(item: Pick<InboxItem, "extraction" | "edits">): InboxDetails {
+export function inboxDetails(
+  item: Pick<InboxItem, "extraction" | "edits"> & { mime?: string },
+): InboxDetails {
   const x = item.extraction;
   const e = item.edits;
   const m = x?.money;
   const currency = e?.currency || m?.currency || "CHF";
   const read = m?.amount ? Math.round(m.amount * 10 ** currencyDigits(currency)) : null;
-  const kind = e?.kind || x?.kind || "";
+  // A picture that nobody could read is taken for a photo, as the server does.
+  const picture = (PHOTO_TYPES as readonly string[]).includes(item.mime ?? "");
+  const kind = e?.kind || x?.kind || (picture ? "photo" : "");
   const known = kind === "photo" || (documentKinds as readonly string[]).includes(kind);
   return {
     title: e?.title ?? x?.title?.trim() ?? "",
