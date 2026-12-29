@@ -97,6 +97,40 @@ test("a dropped recording leaves what was typed", async ({ browser }) => {
   await expect(page.getByText(/Homy can't use the microphone/)).toBeVisible();
 });
 
+test("a last tick of the clock doesn't leave the assistant listening", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  // The clock may tick once more between the end of a recording and the moment it is switched off,
+  // which a busy device makes likely: here it always does.
+  await page.addInitScript(() => {
+    const [start, clear] = [window.setInterval, window.clearInterval];
+    const ticks = new Map<unknown, () => void>();
+    window.setInterval = ((tick: () => void, ms: number) => {
+      const id = start(tick, ms);
+      if (ms === 250) ticks.set(id, tick);
+      return id;
+    }) as typeof window.setInterval;
+    window.clearInterval = (id) => {
+      clear(id);
+      ticks.get(id)?.();
+      ticks.delete(id);
+    };
+  });
+  const a = await assistant(page);
+  await a.speak.click();
+  // Long enough for the microphone to beep: a silence gives no words.
+  await expect(a.timer).toHaveText(/Listening · 0:0[1-9]/);
+  await a.stop.click();
+  await expect(a.box).toHaveValue(SAID);
+  await expect(a.timer).toHaveCount(0);
+  // Dropping a recording ends the same way.
+  await a.speak.click();
+  await expect(a.timer).toBeVisible();
+  await a.sheet.getByRole("button", { name: "Drop the recording" }).click();
+  await expect(a.timer).toHaveCount(0);
+  await expect(a.speak).toBeVisible();
+});
+
 test("the household chooses who listens, or to write", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const page = await signedIn(browser, owner);

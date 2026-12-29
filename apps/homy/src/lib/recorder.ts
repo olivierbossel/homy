@@ -112,7 +112,8 @@ export function useRecorder(onRecorded: (wav: Blob) => void, onError: (e: unknow
     const began = Date.now();
     const timer = setInterval(() => {
       const s = Math.floor((Date.now() - began) / 1000);
-      setSeconds(s);
+      // A tick can come after the recording has ended and before this is cleared: it stays ended.
+      setSeconds((now) => (now === null ? null : s));
       if (s >= MAX_SECONDS) stop();
     }, 250);
     return () => clearInterval(timer);
