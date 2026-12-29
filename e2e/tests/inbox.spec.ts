@@ -1,8 +1,10 @@
 import type { Page } from "@playwright/test";
 import {
   api,
+  deliverMail,
   fakeOllama,
   household,
+  IMAP_PORT,
   pageOption,
   signedIn,
   textPdf,
@@ -355,4 +357,93 @@ test("a chore to approve and a payment to follow wait with the rest", async ({ b
   await expect(page.getByText("Inbox zero")).toBeVisible();
   const subs = await api("GET", "/api/subscriptions", owner.token);
   expect(subs.json.map((s: { name: string }) => s.name)).toEqual(["Swisscom"]);
+});
+
+/** A mail of Ana's with an invitation to a lunch in three days, or its cancellation. */
+function lunch(to: string, method: "REQUEST" | "CANCEL", sequence: number) {
+  const at = (hours: number) =>
+    `${new Date(Date.now() + hours * 3_600_000).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
+  return [
+    "From: Ana Keller <ana@mail.test>",
+    `To: ${to}`,
+    "Subject: Lunch",
+    `Message-ID: <${method}-${sequence}-${to}>`,
+    `Date: ${new Date().toUTCString()}`,
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/alternative; boundary="b"',
+    "",
+    "--b",
+    "Content-Type: text/plain",
+    "",
+    "Lunch?",
+    "--b",
+    `Content-Type: text/calendar; charset=utf-8; method=${method}`,
+    "",
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    `METHOD:${method}`,
+    "BEGIN:VEVENT",
+    `UID:lunch-${to}`,
+    `SEQUENCE:${sequence}`,
+    `DTSTAMP:${at(0)}`,
+    `DTSTART:${at(72)}`,
+    `DTEND:${at(73)}`,
+    "SUMMARY:Lunch by the lake",
+    "ORGANIZER;CN=Ana Keller:mailto:ana@mail.test",
+    `ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${to}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "--b--",
+    "",
+  ].join("\r\n");
+}
+
+test("an invitation by email is answered in the Inbox, then cancelled", async ({ browser }) => {
+  const { owner } = await household();
+  const address = `lunch-${Date.now().toString(36)}@mail.test`;
+  const connected = await api("POST", "/api/connections", owner.token, {
+    provider: "other",
+    account: address,
+    password: "app-pass",
+    services: ["mail"],
+    servers: { imap: { host: "127.0.0.1", port: IMAP_PORT, tls: false } },
+    mail: { lookback_days: 0, monitors: [{ kind: "invitations" }] },
+  });
+  expect(connected.status).toBe(201);
+  const check = () => api("POST", `/api/connections/${connected.json.id}/check`, owner.token);
+  const connection = async () => {
+    const all = await api("GET", "/api/mailboxes", owner.token);
+    return all.json.mailboxes[0].last_checked_at;
+  };
+  // The first check decides where "new mail" starts.
+  await expect.poll(connection).toBeTruthy();
+
+  await deliverMail(address, lunch(address, "REQUEST", 0));
+  await check();
+  const waits = async () => {
+    const feed = await api("GET", "/api/inbox/feed", owner.token);
+    return feed.json.entries.length;
+  };
+  await expect.poll(waits).toBe(1);
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/inbox");
+  await row(page, "Lunch by the lake").getByRole("button").first().click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Ana Keller");
+  // Without a server to send with, the member knows it before they answer.
+  await expect(panel).toContainText("Homy can't tell the organizer.");
+  await panel.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText("You're going")).toBeVisible();
+  await expect(row(page, "Lunch by the lake")).toHaveCount(0);
+
+  await deliverMail(address, lunch(address, "CANCEL", 1));
+  await check();
+  await expect.poll(waits).toBe(1);
+  await page.reload();
+  const cancelled = row(page, "Lunch by the lake");
+  await expect(cancelled).toContainText("Cancelled by the organizer");
+  await cancelled.getByRole("button", { name: "Remove from calendar" }).click();
+  await expect(page.getByText("Removed from your calendar")).toBeVisible();
+  await expect(cancelled).toHaveCount(0);
 });

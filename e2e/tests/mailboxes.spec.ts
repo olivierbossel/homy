@@ -44,6 +44,10 @@ test("a member connects an address and bills from a sender reach their inbox", a
 
   const dialog = await connectMail(page, email, "app-pass");
   await expect(dialog.getByRole("checkbox", { name: /^Bills/ })).toBeChecked();
+  // Invitations are picked up too, unless the member says no.
+  const invitations = dialog.getByRole("checkbox", { name: /^Invitations/ });
+  await expect(invitations).toBeChecked();
+  await invitations.uncheck();
   await dialog.getByLabel("From (words, comma-separated)").fill("assura");
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText(`${email} is connected`)).toBeVisible();

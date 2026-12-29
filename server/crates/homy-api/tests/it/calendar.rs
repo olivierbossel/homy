@@ -4,7 +4,7 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-async fn import(app: &Router, token: &str, ics: &str) -> (u16, Value) {
+pub async fn import(app: &Router, token: &str, ics: &str) -> (u16, Value) {
     let b = "homyboundary";
     let body = format!(
         "--{b}\r\nContent-Disposition: form-data; name=\"tz\"\r\n\r\nEurope/Zurich\r\n\

@@ -407,7 +407,7 @@ pub struct Answer {
     pub answer: String,
 }
 
-fn check_answer(a: &str) -> Result<&str> {
+pub(crate) fn check_answer(a: &str) -> Result<&str> {
     match a {
         "accepted" | "tentative" | "declined" => Ok(a),
         _ => Err(Error::validation(

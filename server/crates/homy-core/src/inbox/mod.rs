@@ -3,6 +3,7 @@
 //! everything else that waits.
 
 pub mod feed;
+pub mod invitations;
 
 use crate::ai::AiDefaults;
 use crate::apps::{self, AppId};

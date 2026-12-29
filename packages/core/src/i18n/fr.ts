@@ -2886,6 +2886,9 @@ export const fr: Messages = {
     lookback_90: "Des 90 derniers jours",
     monitors: "Que récupérer",
     monitorsHint: "Laissez les filtres vides pour récupérer chaque message avec une pièce jointe.",
+    kind_invitations: "Invitations",
+    kind_invitations_hint:
+      "Les invitations à des événements attendent votre réponse dans votre boîte de réception.",
     kind_bank_statements: "Relevés bancaires",
     kind_bank_statements_hint:
       "Les relevés et avis de n'importe quelle banque (PDF, camt, CSV ou OFX) mettent à jour vos comptes dans Finances. Le solde indiqué par la banque est le solde du compte. Les PDF scannés sont lus quand « Texte des scans » utilise un modèle de ce serveur ou un service en ligne, dans Réglages → IA.",
@@ -2899,7 +2902,7 @@ export const fr: Messages = {
     fromPlaceholder: "assura, swisscom",
     subject: "Le sujet contient",
     subjectPlaceholder: "facture, rechnung",
-    noKinds: "Activez Finances ou Documents pour récupérer du courrier.",
+    noKinds: "Activez Finances, Documents ou Calendrier pour récupérer du courrier.",
     mailOf: "Courrier de {{address}}",
     nothingPicked: "Rien n'est récupéré : Homy ne lit cette adresse que pour l'assistant.",
     lastCheck: "Vérifiée {{date}}",
@@ -2950,7 +2953,7 @@ export const fr: Messages = {
     more_one: "{{count}} document plus ancien n'est pas affiché. Répondez d'abord aux autres.",
     more_other:
       "{{count}} documents plus anciens ne sont pas affichés. Répondez d'abord aux autres.",
-    kinds: { event: "Invitation" },
+    kinds: { event: "Invitation", mail_invitation: "Invitation par e-mail" },
     kindsMany: {
       document: "Documents",
       event: "Invitations",
@@ -3027,6 +3030,16 @@ export const fr: Messages = {
     declineTitle: "Décliner « {{title}} » ?",
     declineBody: "{{name}} verra que vous ne venez pas.",
     declineBodyUnnamed: "L'organisateur verra que vous ne venez pas.",
+    declineRemoves: "L'événement quitte votre calendrier.",
+    notTold:
+      "Homy ne peut pas prévenir l'organisateur. Répondez depuis votre messagerie s'il doit le savoir.",
+    toldFrom: "L'organisateur reçoit votre réponse depuis {{address}}.",
+    changedEvent: "Modifié par l'organisateur",
+    cancelledEvent: "Annulé par l'organisateur",
+    cancelledHint: "Cet événement est encore dans votre calendrier.",
+    removeEvent: "Retirer du calendrier",
+    keepEvent: "Garder",
+    eventRemoved: "Retiré de votre calendrier",
     answered: {
       accepted: "Vous y allez",
       tentative: "Vous avez répondu peut-être",

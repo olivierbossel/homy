@@ -14,10 +14,13 @@ import {
   inboxPlace,
   inboxTitle,
   localTimeZone,
+  type MailInvitation,
   PHOTO_TYPES,
   type SubscriptionSuggestion,
   useAcceptInboxItem,
+  useAnswerCancelled,
   useAnswerEvent,
+  useAnswerMailInvitation,
   useAppEnabled,
   useCreateDocumentEntry,
   useCreateSubscription,
@@ -35,6 +38,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   CalendarDays,
+  CalendarX2,
   Check,
   CircleHelp,
   ExternalLink,
@@ -49,6 +53,7 @@ import {
   Receipt,
   Repeat,
   RotateCcw,
+  Trash2,
   Wallet,
   X,
 } from "lucide-react";
@@ -86,7 +91,11 @@ export interface Described {
 }
 
 /** When an event is, in one line. */
-export function eventWhen(ev: CalendarEvent, t: TFunction, locale: string): string {
+export function eventWhen(
+  ev: Pick<CalendarEvent, "all_day" | "starts_at" | "ends_at">,
+  t: TFunction,
+  locale: string,
+): string {
   const day = formatDate(ev.all_day ? ev.starts_at.slice(0, 10) : ev.starts_at, locale);
   return ev.all_day
     ? `${day} · ${t("calendar.allDay")}`
@@ -139,6 +148,8 @@ export function useDescribe(): (entry: InboxEntry) => Described {
   const reject = useRejectInboxItem();
   const retry = useRetryInboxItem();
   const answer = useAnswerEvent();
+  const answerMail = useAnswerMailInvitation();
+  const answerCancelled = useAnswerCancelled();
   const navigate = useNavigate();
   const decide = useDecideApproval();
   const decideLink = useDecideChildLink();
@@ -302,6 +313,99 @@ export function useDescribe(): (entry: InboxEntry) => Described {
     },
     onError,
   });
+
+  const mailInvitation = (i: MailInvitation): Described => {
+    const name = i.organizer_name || i.organizer_email || "";
+    const title = i.title || t("inbox.kinds.event");
+    if (i.status === "cancelled")
+      return {
+        title,
+        icon: CalendarX2,
+        line: [t("inbox.cancelledEvent"), eventWhen(i, t, locale), name].filter(Boolean),
+        acts: [
+          {
+            id: "remove",
+            label: t("inbox.removeEvent"),
+            icon: Trash2,
+            main: true,
+            disabled: answerCancelled.isPending,
+            run: (done) =>
+              answerCancelled.mutate(
+                { id: i.id, remove: true },
+                says(done, t("inbox.eventRemoved")),
+              ),
+          },
+          {
+            id: "keep",
+            label: t("inbox.keepEvent"),
+            icon: Check,
+            disabled: answerCancelled.isPending,
+            run: (done) =>
+              answerCancelled.mutate({ id: i.id, remove: false }, { onSuccess: done, onError }),
+          },
+        ],
+      };
+    const reply = (value: GuestAnswer) => (done: () => void) =>
+      answerMail.mutate(
+        { id: i.id, answer: value },
+        {
+          onSuccess: ({ told }) => {
+            done();
+            const text = t(`inbox.answered.${value}`);
+            if (told) toast.success(text);
+            else toast.warning(text, { description: t("inbox.notTold") });
+          },
+          onError,
+        },
+      );
+    return {
+      title,
+      icon: CalendarDays,
+      line: [
+        t(i.event_id ? "inbox.changedEvent" : "inbox.kinds.mail_invitation"),
+        eventWhen(i, t, locale),
+        name,
+      ].filter(Boolean),
+      acts: [
+        {
+          id: "accept",
+          label: t("inbox.accept"),
+          icon: Check,
+          main: true,
+          disabled: answerMail.isPending,
+          run: reply("accepted"),
+        },
+        {
+          id: "maybe",
+          label: t("inbox.maybe"),
+          icon: CircleHelp,
+          minor: true,
+          disabled: answerMail.isPending,
+          run: reply("tentative"),
+        },
+        {
+          id: "decline",
+          label: t("inbox.decline"),
+          icon: X,
+          disabled: answerMail.isPending,
+          refuses: {
+            title: t("inbox.declineTitle", { title }),
+            body: [
+              i.event_id ? t("inbox.declineRemoves") : "",
+              !i.can_tell
+                ? t("inbox.notTold")
+                : name
+                  ? t("inbox.declineBody", { name })
+                  : t("inbox.declineBodyUnnamed"),
+            ]
+              .filter(Boolean)
+              .join(" "),
+          },
+          run: reply("declined"),
+        },
+      ],
+    };
+  };
 
   /** What a child asks: agreed, or kept to themselves. */
   const asks = (
@@ -542,6 +646,8 @@ export function useDescribe(): (entry: InboxEntry) => Described {
         return document(thing.item);
       case "event":
         return event(thing.event);
+      case "mail_invitation":
+        return mailInvitation(thing.invitation);
       case "approval":
         return approval(thing.approval);
       case "link":
@@ -571,6 +677,7 @@ export const GROUPS: InboxGroup[] = [
 const GROUP_OF: Record<InboxKind, InboxGroup> = {
   document: "document",
   event: "event",
+  mail_invitation: "event",
   approval: "request",
   link: "request",
   chore: "chore",

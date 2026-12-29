@@ -5,6 +5,7 @@ import type { Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";
 
 const MONITORS = [
+  { kind: "invitations" },
   { kind: "bills", from: "swisscom,groupemutuel,romande-energie,serafe,digitec" },
   { kind: "documents", from: "vaudoise,ep-pully" },
 ];

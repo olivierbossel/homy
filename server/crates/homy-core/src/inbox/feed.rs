@@ -2,6 +2,7 @@
 //! source here only reads it, so an answer given in the app is an answer given in the Inbox. A new
 //! kind of entry is a [`Thing`] and its source in [`list`].
 
+use super::invitations::{self, MailInvitation};
 use super::{InboxItem, InboxQuery, SELECT};
 use crate::Result;
 use crate::approvals::{self, Approval, PendingLink};
@@ -38,6 +39,8 @@ pub enum Thing {
     Document { item: Box<InboxItem> },
     /// An event the member is invited to.
     Event { event: Box<Event> },
+    /// An event the member is invited to by email, a change of it, or its cancellation.
+    MailInvitation { invitation: Box<MailInvitation> },
     /// A document or photo a child asked to share.
     Approval { approval: Approval },
     /// A link a child made, which opens once a guardian agrees.
@@ -118,6 +121,14 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
             at: event.created_at,
             thing: Thing::Event {
                 event: Box::new(event),
+            },
+        }));
+        let mailed = invitations::list(db, ctx, &v).await?;
+        entries.extend(mailed.into_iter().map(|invitation| InboxEntry {
+            id: invitation.id,
+            at: invitation.received_at,
+            thing: Thing::MailInvitation {
+                invitation: Box::new(invitation),
             },
         }));
     }

@@ -11,7 +11,7 @@ use crate::{
 use chrono::{DateTime, Utc};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    message::{Mailbox, header::ContentType},
+    message::{Mailbox, MultiPart, SinglePart, header::ContentType},
     transport::smtp::{
         authentication::{Credentials as SmtpCredentials, Mechanism},
         client::{Tls, TlsParameters},
@@ -68,6 +68,35 @@ pub(crate) async fn accounts(
             }
         })
         .filter(|a| a.access > MailAccess::None)
+        .collect())
+}
+
+/// The member's accounts that can send mail, whatever the assistant may do with them: for what
+/// the member sends themselves.
+pub(crate) async fn senders(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<Account>> {
+    let rows: Vec<(Uuid, String, String, Json<Servers>)> = sqlx::query_as(
+        "SELECT id, provider, account, servers FROM connections
+         WHERE household_id = $1 AND user_id = $2 AND 'mail' = ANY(services)
+           AND (provider IN ('google', 'microsoft') OR servers -> 'smtp' ->> 'host' IS NOT NULL)
+         ORDER BY created_at, id",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, provider, address, servers)| Account {
+            id,
+            provider,
+            address,
+            servers: servers.0,
+            access: MailAccess::Send,
+        })
         .collect())
 }
 
@@ -272,6 +301,43 @@ pub(crate) struct Read {
     /// Where an answer goes: Reply-To, else From.
     #[serde(skip)]
     pub reply_address: Option<String>,
+}
+
+/// An answer to an invitation, as calendar apps read it (iMIP).
+pub(crate) struct CalendarReply<'a> {
+    pub from: (&'a str, &'a str),
+    pub to: (&'a str, &'a str),
+    pub subject: &'a str,
+    pub text: &'a str,
+    pub ics: &'a str,
+}
+
+pub(crate) fn calendar_reply(r: &CalendarReply<'_>) -> Result<Message> {
+    let named = |(name, address): (&str, &str)| -> Result<Mailbox> {
+        let name = name.replace(['\r', '\n'], " ");
+        Ok(Mailbox::new(
+            (!name.trim().is_empty()).then(|| name.trim().to_string()),
+            mailbox(address)?.email,
+        ))
+    };
+    let calendar = ContentType::parse("text/calendar; charset=utf-8; method=REPLY")
+        .map_err(|e| Error::internal(e.to_string()))?;
+    Message::builder()
+        .from(named(r.from)?)
+        .to(named(r.to)?)
+        .subject(r.subject.replace(['\r', '\n'], " "))
+        .date_now()
+        .message_id(None)
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(SinglePart::plain(r.text.to_string()))
+                .singlepart(
+                    SinglePart::builder()
+                        .header(calendar)
+                        .body(r.ics.to_string()),
+                ),
+        )
+        .map_err(|e| Error::validation(e.to_string()))
 }
 
 fn person(name: Option<&str>, address: Option<&str>) -> String {

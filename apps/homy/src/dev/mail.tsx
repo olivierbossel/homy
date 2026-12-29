@@ -38,7 +38,10 @@ function Connect({ mail }: { mail: DevState["mail"] }) {
           password: mail.password,
           services: ["mail"],
           servers: { imap: server(mail.imap_port), smtp: server(mail.smtp_port) },
-          mail: { lookback_days: 60, monitors: [{ kind: "bills" }, { kind: "documents" }] },
+          mail: {
+            lookback_days: 60,
+            monitors: [{ kind: "invitations" }, { kind: "bills" }, { kind: "documents" }],
+          },
         },
       });
       answered(added);

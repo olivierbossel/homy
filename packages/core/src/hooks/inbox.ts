@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import type { GuestAnswer } from "../apps/calendar";
 import { type DocumentKind, documentKinds } from "../apps/documents";
 import { PHOTO_TYPES } from "../apps/photos";
 import { currencyDigits } from "../format";
@@ -12,6 +13,7 @@ export type Extraction = Schemas["Extraction"];
 export type InboxEntry = Schemas["InboxEntry"];
 export type InboxKind = InboxEntry["thing"]["kind"];
 export type ChildLink = Schemas["PendingLink"];
+export type MailInvitation = Schemas["MailInvitation"];
 export type WaitingEntry = Schemas["WaitingEntry"];
 export type InboxEdits = Schemas["FileRequest"];
 export type InboxMissing = Schemas["Missing"];
@@ -102,6 +104,43 @@ function useInboxMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => 
       void qc.invalidateQueries({ queryKey: ["photos", hid] });
     },
   });
+}
+
+function useInvitationMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Promise<R>) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: (arg: T) => fn(api, arg),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["calendar", hid] });
+      return qc.invalidateQueries({ queryKey: inboxKeys.all(hid) });
+    },
+  });
+}
+
+/** Answer an invitation that came by email; the result says whether the organizer was told. */
+export function useAnswerMailInvitation() {
+  return useInvitationMutation(async (api, { id, answer }: { id: string; answer: GuestAnswer }) =>
+    unwrap(
+      await api.POST("/api/inbox/invitations/{id}/answer", {
+        params: { path: { id } },
+        body: { answer },
+      }),
+    ),
+  );
+}
+
+/** The organizer cancelled an event I had added: take it out of my calendar, or keep it. */
+export function useAnswerCancelled() {
+  return useInvitationMutation(async (api, { id, remove }: { id: string; remove: boolean }) =>
+    unwrap(
+      await api.POST("/api/inbox/invitations/{id}/cancelled", {
+        params: { path: { id } },
+        body: { remove },
+      }),
+    ),
+  );
 }
 
 /** Let a link a child made work (`approve`), or refuse it. */

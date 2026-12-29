@@ -7,6 +7,7 @@ import {
   type InboxEntry,
   type InboxItem,
   inboxDetails,
+  type MailInvitation,
   type SubscriptionSuggestion,
   useDocument,
   useDocumentFile,
@@ -112,6 +113,13 @@ function Preview({ entry }: { entry: InboxEntry }) {
       return <DocumentPreview key={entry.id} item={thing.item} />;
     case "event":
       return <EventPreview event={thing.event} />;
+    case "mail_invitation":
+      return (
+        <>
+          <EventPreview event={thing.invitation} />
+          <MailInvitationNote invitation={thing.invitation} />
+        </>
+      );
     case "approval":
       return thing.approval.kind === "photo" ? (
         <ApprovalPhoto id={thing.approval.id} approval={thing.approval} />
@@ -202,7 +210,32 @@ function DocumentPreview({ item }: { item: InboxItem }) {
   );
 }
 
-function EventPreview({ event }: { event: CalendarEvent }) {
+/** What answering does, for an invitation that came by email. */
+function MailInvitationNote({ invitation: i }: { invitation: MailInvitation }) {
+  const { t } = useTranslation();
+  const text =
+    i.status === "cancelled"
+      ? t("inbox.cancelledHint")
+      : i.can_tell
+        ? t("inbox.toldFrom", { address: i.invited_as })
+        : t("inbox.notTold");
+  return <p className="text-sm text-muted-foreground">{text}</p>;
+}
+
+function EventPreview({
+  event,
+}: {
+  event: Pick<
+    CalendarEvent,
+    | "all_day"
+    | "starts_at"
+    | "ends_at"
+    | "location"
+    | "notes"
+    | "organizer_name"
+    | "organizer_email"
+  >;
+}) {
   const { t, i18n } = useTranslation();
   const place = placeUrl(event.location);
   const name = event.organizer_name || event.organizer_email;

@@ -38,9 +38,15 @@ const AFTER_ERROR_MINUTES: i32 = 60;
 
 // ---------------------------------------------------------------- monitors
 
+/// The kind that takes messages with an invitation to an event, and only these.
+pub const INVITATIONS: &str = "invitations";
+/// The longest calendar part read from a message.
+const MAX_INVITATION: usize = 256 * 1024;
+
 /// A kind of message to pick up, and the app that handles it. The order is the priority when a
 /// message matches several monitors.
 pub const KINDS: &[(&str, AppId)] = &[
+    (INVITATIONS, AppId::Calendar),
     ("bank_statements", AppId::Money),
     ("bills", AppId::Money),
     ("documents", AppId::Documents),
@@ -57,7 +63,7 @@ pub fn kinds(apps: AppSet) -> Vec<&'static str> {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Monitor {
-    /// `bills` or `documents`.
+    /// `invitations`, `bank_statements`, `bills` or `documents`.
     pub kind: String,
     /// Comma-separated words, one of which must be in the sender's address or name. Empty: any.
     #[serde(default)]
@@ -89,10 +95,11 @@ pub fn pick<'a>(
     on: &[&str],
     sender: &str,
     subject: &str,
+    invitation: bool,
 ) -> Option<&'a Monitor> {
     KINDS
         .iter()
-        .filter(|(k, _)| on.contains(k))
+        .filter(|(k, _)| on.contains(k) && (invitation || *k != INVITATIONS))
         .find_map(|(k, _)| {
             monitors
                 .iter()
@@ -847,6 +854,8 @@ pub struct Parsed {
     pub sender: String,
     pub subject: String,
     pub attachments: Vec<Attachment>,
+    /// The calendar part that asks something: an invitation, its change or its cancellation.
+    pub invitation: Option<String>,
 }
 
 const ACCEPTED: &[(&str, &str)] = &[
@@ -876,6 +885,41 @@ fn mime_of(content_type: Option<&str>, filename: &str) -> Option<&'static str> {
         ext
     };
     ACCEPTED.iter().find(|(_, e)| *e == ext).map(|(m, _)| *m)
+}
+
+/// The first calendar part with a method that concerns a guest. Mail apps send it beside the text or
+/// attached, or both.
+fn invitation(msg: &mail_parser::Message<'_>) -> Option<String> {
+    msg.parts().find_map(|part| {
+        let calendar = part.content_type().is_some_and(|c| {
+            matches!(
+                (
+                    c.ctype().to_ascii_lowercase().as_str(),
+                    c.subtype().map(str::to_ascii_lowercase).as_deref()
+                ),
+                ("text", Some("calendar")) | ("application", Some("ics"))
+            )
+        }) || part
+            .attachment_name()
+            .is_some_and(|n| n.to_lowercase().ends_with(".ics"));
+        if !calendar {
+            return None;
+        }
+        let bytes = part.decoded();
+        if bytes.len() > MAX_INVITATION {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        text.lines()
+            .filter_map(|l| l.trim().split_once(':'))
+            .any(|(k, v)| {
+                k.eq_ignore_ascii_case("METHOD")
+                    && ["REQUEST", "CANCEL"]
+                        .iter()
+                        .any(|m| v.trim().eq_ignore_ascii_case(m))
+            })
+            .then_some(text)
+    })
 }
 
 pub fn parse(raw: &[u8], max_bytes: usize) -> Option<Parsed> {
@@ -932,6 +976,7 @@ pub fn parse(raw: &[u8], max_bytes: usize) -> Option<Parsed> {
         sender,
         subject: msg.subject().unwrap_or("").trim().to_string(),
         attachments,
+        invitation: invitation(&msg),
     })
 }
 
@@ -954,7 +999,13 @@ async fn handle(
     let Some(msg) = parse(raw, max_bytes) else {
         return Ok(false);
     };
-    let Some(monitor) = pick(&row.monitors, on, &msg.sender, &msg.subject) else {
+    let Some(monitor) = pick(
+        &row.monitors,
+        on,
+        &msg.sender,
+        &msg.subject,
+        msg.invitation.is_some(),
+    ) else {
         return Ok(false);
     };
     let message_id = msg
@@ -987,7 +1038,8 @@ async fn handle(
         Err(e) => ("failed", Handled::default(), Some(e.to_string())),
     };
     sqlx::query(
-        "UPDATE mailbox_messages SET status = $2, items = $3, statements = $4, error = $5
+        "UPDATE mailbox_messages SET status = $2, items = $3, statements = $4, error = $5,
+             invitations = $6
          WHERE id = $1",
     )
     .bind(record)
@@ -995,6 +1047,7 @@ async fn handle(
     .bind(&done.items)
     .bind(Json(&done.statements))
     .bind(error)
+    .bind(&done.invitations)
     .execute(db)
     .await?;
     Ok(true)
@@ -1009,11 +1062,12 @@ fn truncate(s: &str, max: usize) -> String {
 struct Handled {
     items: Vec<Uuid>,
     statements: Vec<StatementReceived>,
+    invitations: Vec<Uuid>,
 }
 
 impl Handled {
     fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.statements.is_empty()
+        self.items.is_empty() && self.statements.is_empty() && self.invitations.is_empty()
     }
 }
 
@@ -1028,6 +1082,10 @@ async fn to_app(
     msg: &Parsed,
 ) -> Result<Handled> {
     match kind {
+        INVITATIONS => Ok(Handled {
+            invitations: inbox::invitations::receive(db, ctx, msg).await?,
+            ..Default::default()
+        }),
         "bank_statements" => Ok(Handled {
             statements: bank::from_email(db, stores, ai, models, ctx, msg).await?,
             ..Default::default()
@@ -1101,29 +1159,45 @@ mod tests {
         let monitors = vec![m("documents", "", ""), m("bills", "assura", "")];
         let on = ["bills", "documents"];
         assert_eq!(
-            pick(&monitors, &on, "assura@x.ch", "s").unwrap().kind,
+            pick(&monitors, &on, "assura@x.ch", "s", false)
+                .unwrap()
+                .kind,
             "bills"
         );
         assert_eq!(
-            pick(&monitors, &on, "bank@x.ch", "s").unwrap().kind,
+            pick(&monitors, &on, "bank@x.ch", "s", false).unwrap().kind,
             "documents"
         );
         assert_eq!(
-            pick(&monitors, &["documents"], "assura@x.ch", "s")
+            pick(&monitors, &["documents"], "assura@x.ch", "s", false)
                 .unwrap()
                 .kind,
             "documents"
         );
-        assert!(pick(&monitors, &[], "assura@x.ch", "s").is_none());
+        assert!(pick(&monitors, &[], "assura@x.ch", "s", false).is_none());
+        // Only what carries an invitation, before anything else.
+        let monitors = vec![m("documents", "", ""), m(INVITATIONS, "", "")];
+        let on = [INVITATIONS, "documents"];
+        assert_eq!(
+            pick(&monitors, &on, "ana@x.ch", "s", true).unwrap().kind,
+            INVITATIONS
+        );
+        assert_eq!(
+            pick(&monitors, &on, "ana@x.ch", "s", false).unwrap().kind,
+            "documents"
+        );
     }
 
     #[test]
     fn kinds_follow_apps() {
         assert_eq!(
             kinds(AppSet::all()),
-            vec!["bank_statements", "bills", "documents"]
+            vec!["invitations", "bank_statements", "bills", "documents"]
         );
-        assert_eq!(kinds(AppSet::all().without(&["money"])), vec!["documents"]);
+        assert_eq!(
+            kinds(AppSet::all().without(&["money", "calendar"])),
+            vec!["documents"]
+        );
         assert!(check_monitors(&[m("bills", "", "")], AppSet::all().without(&["money"])).is_err());
         assert!(check_monitors(&[m("photos", "", "")], AppSet::all()).is_err());
     }
@@ -1145,5 +1219,25 @@ Date: Tue, 22 Dec 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: mult
         assert_eq!(p.attachments[0].mime, "application/pdf");
         assert_eq!(&p.attachments[0].bytes[..], b"%PDF-1.4\n");
         assert!(parse(raw, 4).unwrap().attachments.is_empty());
+    }
+
+    #[test]
+    fn invitations_beside_the_text() {
+        let raw = |method: &str| {
+            format!(
+                "From: Ana <ana@example.org>\r\nSubject: Lunch\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\nLunch?\r\n\
+--b\r\nContent-Type: text/calendar; charset=utf-8; method={method}\r\n\r\n\
+BEGIN:VCALENDAR\r\nMETHOD:{method}\r\nEND:VCALENDAR\r\n--b--\r\n"
+            )
+        };
+        let found = |method: &str| parse(raw(method).as_bytes(), 1 << 20).unwrap().invitation;
+        assert!(found("REQUEST").unwrap().contains("BEGIN:VCALENDAR"));
+        assert!(found("CANCEL").is_some());
+        assert!(
+            found("REPLY").is_none(),
+            "someone's answer isn't an invitation"
+        );
     }
 }

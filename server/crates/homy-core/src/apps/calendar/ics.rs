@@ -105,6 +105,8 @@ impl OutEvent {
 /// A calendar object read from ICS: its events (series first) and its VTIMEZONEs (unfolded lines).
 #[derive(Debug, Clone, Default)]
 pub struct IcsObject {
+    /// What a message asks with it (iTIP): `REQUEST`, `CANCEL`, `REPLY`…
+    pub method: Option<String>,
     pub events: Vec<IcsEvent>,
     pub timezones: String,
 }
@@ -334,6 +336,9 @@ pub fn parse_object(text: &str, fallback_tz: Tz) -> Result<IcsObject, String> {
         };
         let value = line.value.trim().to_ascii_uppercase();
         if cur.is_none() {
+            if line.name == "METHOD" && in_tz == 0 {
+                out.method = Some(value.clone());
+            }
             match (line.name.as_str(), value.as_str()) {
                 ("BEGIN", "VTIMEZONE") => in_tz += 1,
                 ("BEGIN", _) if in_tz > 0 => in_tz += 1,
@@ -571,7 +576,7 @@ pub fn write_object(events: &[OutEvent], timezones: &str, now: DateTime<Utc>) ->
     out
 }
 
-/// An iMIP message (`REQUEST` or `CANCEL`) with one event and its changed occurrences.
+/// An iMIP message (`REQUEST`, `CANCEL` or `REPLY`) with one event and its changed occurrences.
 pub fn write_itip(method: &str, events: &[OutEvent], now: DateTime<Utc>) -> String {
     let mut out = String::new();
     for l in [

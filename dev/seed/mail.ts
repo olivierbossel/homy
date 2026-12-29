@@ -6,6 +6,30 @@ import { invoicePdf, letterPdf, qrRef } from "./lib/docs.ts";
 import { type Mail, mime } from "./lib/mail.ts";
 import { USERS } from "./users.ts";
 
+/** An invitation by email, as calendar apps send it. */
+function invitation(to: string, title: string, place: string, offset: number) {
+  const at = (time: string) =>
+    `${atDate(offset, time).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "METHOD:REQUEST",
+    "BEGIN:VEVENT",
+    `UID:dev-${offset}-invitation@dev.homy`,
+    `DTSTAMP:${at("08:00")}`,
+    `DTSTART:${at("19:00")}`,
+    `DTEND:${at("22:00")}`,
+    `SUMMARY:${title}`,
+    `LOCATION:${place}`,
+    "ORGANIZER;CN=Marc Rochat:mailto:marc.rochat@bluewin.ch",
+    `ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${to}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  return { name: "invite.ics", type: "text/calendar", bytes: Buffer.from(ics) };
+}
+
 const pdfFile = (name: string, bytes: Buffer) => ({ name, type: "application/pdf", bytes });
 
 function olivier(): Mail[] {
@@ -158,6 +182,16 @@ function olivier(): Mail[] {
       subject: "L'essentiel du jour",
       date: atDate(-1, "06:30"),
       text: "Les titres du jour, nos analyses et le dessin de Chappatte.",
+    },
+    {
+      from: "Marc Rochat <marc.rochat@bluewin.ch>",
+      to,
+      subject: "Invitation: Souper d'équipe",
+      date: atDate(0, "07:30"),
+      text: "Salut Olivier,\n\nOn se retrouve pour le souper d'équipe. Tu viens?\n\nMarc",
+      attachments: [
+        invitation(USERS.olivier.email, "Souper d'équipe", "Café Romand\\, Lausanne", 9),
+      ],
     },
   ];
 }

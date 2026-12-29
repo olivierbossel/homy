@@ -109,7 +109,7 @@ async fn bills_from_a_monitored_sender_reach_the_inbox_once(db: PgPool) {
     assert_eq!(r.json["mailboxes"], json!([]));
     assert_eq!(
         r.json["kinds"],
-        json!(["bank_statements", "bills", "documents"])
+        json!(["invitations", "bank_statements", "bills", "documents"])
     );
 
     // Mail already there isn't read when there is nothing to look back on.

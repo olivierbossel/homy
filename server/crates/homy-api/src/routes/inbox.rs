@@ -8,9 +8,11 @@ use axum::{
 use homy_core::{
     Result,
     auth::AuthVia,
+    calendar::scheduling::Answer,
     inbox::{
         self, FileRequest, InboxItem, InboxPage, InboxQuery, InboxSettings, Incoming,
         feed::{self, InboxFeed},
+        invitations::{self, Answered, CancelledAnswer},
     },
 };
 use utoipa::ToSchema;
@@ -25,6 +27,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(upload)
         .routes(routes!(list_inbox))
         .routes(routes!(feed_inbox))
+        .routes(routes!(answer_mail_invitation))
+        .routes(routes!(answer_cancelled_invitation))
         .routes(routes!(get_inbox_settings, set_inbox_settings))
         .routes(routes!(get_item, edit_inbox_item, delete_item))
         .routes(routes!(item_file))
@@ -88,6 +92,42 @@ async fn list_inbox(
     responses((status = 200, body = InboxFeed)))]
 async fn feed_inbox(State(s): State<AppState>, a: Auth) -> Result<Json<InboxFeed>> {
     Ok(Json(feed::list(&s.db, &a).await?))
+}
+
+/// Answer an invitation that came by email: its event joins my calendar, unless I decline. The answer
+/// says whether the organizer was told.
+#[utoipa::path(post, path = "/inbox/invitations/{id}/answer", tag = "inbox", request_body = Answer,
+    responses((status = 200, body = Answered)))]
+async fn answer_mail_invitation(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<Answer>,
+) -> Result<Json<Answered>> {
+    Ok(Json(
+        invitations::answer(
+            &s.db,
+            &s.config.calendar_providers,
+            s.storage.key(),
+            &a,
+            id,
+            input,
+        )
+        .await?,
+    ))
+}
+
+/// An event I had added was cancelled by its organizer: take it out of my calendar, or keep it.
+#[utoipa::path(post, path = "/inbox/invitations/{id}/cancelled", tag = "inbox",
+    request_body = CancelledAnswer, responses((status = 204)))]
+async fn answer_cancelled_invitation(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<CancelledAnswer>,
+) -> Result<StatusCode> {
+    invitations::answer_cancelled(&s.db, &a, id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// My choices for my Inbox.

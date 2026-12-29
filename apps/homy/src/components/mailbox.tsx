@@ -37,19 +37,22 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
+/** What a new address picks up unless the member chooses. */
+const STARTS_WITH = ["invitations", "bills"];
 const LOOKBACK = [0, 7, 30, 90] as const;
 
 /**
- * The monitors of an address being connected: bills when offered, set once the member's kinds
+ * The monitors of an address being connected: bills and invitations when offered, set once the member's kinds
  * have loaded, unless the member already chose.
  */
 export function useNewMonitors(kinds: string[]) {
   const [monitors, setMonitors] = useState<MailMonitor[]>([]);
   const chose = useRef(false);
-  const hasBills = kinds.includes("bills");
+  const offered = STARTS_WITH.filter((k) => kinds.includes(k)).join();
   useEffect(() => {
-    if (!chose.current && hasBills) setMonitors([{ kind: "bills", from: "", subject: "" }]);
-  }, [hasBills]);
+    if (!chose.current && offered)
+      setMonitors(offered.split(",").map((kind) => ({ kind, from: "", subject: "" })));
+  }, [offered]);
   const choose = (v: MailMonitor[]) => {
     chose.current = true;
     setMonitors(v);
@@ -185,11 +188,13 @@ function Messages({ id, checkedAt }: { id: string; checkedAt: string | null }) {
           </div>
           <span className="truncate text-muted-foreground">{msg.sender}</span>
           <span className={msg.status === "failed" ? "text-destructive" : "text-muted-foreground"}>
-            {msg.status === "handled" && msg.statements.length === 0
-              ? t("mailboxes.status_handled", { count: msg.items.length })
-              : msg.status !== "handled"
-                ? t(`mailboxes.status_${msg.status}`)
-                : null}
+            {msg.status === "handled" && msg.kind === "invitations"
+              ? t("mailboxes.kind_invitations")
+              : msg.status === "handled" && msg.statements.length === 0
+                ? t("mailboxes.status_handled", { count: msg.items.length })
+                : msg.status !== "handled"
+                  ? t(`mailboxes.status_${msg.status}`)
+                  : null}
             {msg.error ? ` · ${msg.error}` : ""}
           </span>
           {msg.statements.map((s) => (
