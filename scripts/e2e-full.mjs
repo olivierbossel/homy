@@ -76,8 +76,8 @@ async function run() {
       child = spawn("pnpm", args, {
         cwd: checkout,
         stdio: ["ignore", log, log],
-        // Low priority already: it takes no place from the sessions at work (heavy.mjs).
-        env: { E2E_WORKERS: "2", ...process.env, HOMY_HEAVY: "0" },
+        // In the queue of builds and test runs, after every session at work (heavy.mjs).
+        env: { E2E_WORKERS: "2", ...process.env, HOMY_HEAVY_LAST: "1" },
       });
       child.on("error", () => resolve(1));
       child.on("exit", (code) => resolve(code ?? 1));
