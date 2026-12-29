@@ -37,7 +37,7 @@ import { useSendFiles } from "@/lib/send-files";
 import { EditDialog } from "./edit-dialog";
 import { type Act, GROUPS, groupOf, type InboxGroup, useDescribe } from "./kinds";
 import { InboxPanel } from "./panel";
-import { InboxRow, rowId } from "./row";
+import { InboxRow, rowId, Score } from "./row";
 import { InboxSettingsDialog } from "./settings-dialog";
 
 export function InboxPage() {
@@ -334,8 +334,8 @@ function Accepted({ items }: { items: InboxItem[] }) {
                   className="flex min-h-(--control) items-center gap-3 px-4 py-3 hover:bg-accent/50"
                 >
                   <span className="min-w-0 flex-1 truncate">{inboxTitle(item)}</span>
+                  <Score item={item} />
                   <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-                    {t("inbox.score", { value: item.score })} ·{" "}
                     {formatDate(item.updated_at, i18n.language)}
                   </span>
                 </Link>

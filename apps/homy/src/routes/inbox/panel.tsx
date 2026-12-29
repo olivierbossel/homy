@@ -45,7 +45,7 @@ import {
   type SpaceThing,
   type TaskThing,
 } from "./kinds";
-import { ActButtons, rowId } from "./row";
+import { ActButtons, rowId, Score } from "./row";
 
 interface Shown {
   entry: InboxEntry;
@@ -192,9 +192,9 @@ function DocumentPreview({ item }: { item: InboxItem }) {
       {x?.guessed && <p className="text-sm text-muted-foreground">{t("inbox.guessed")}</p>}
       {x?.summary && <p className="text-sm">{x.summary}</p>}
       <Facts>
-        {x && (
+        {(x || item.status === "review") && (
           <Fact label={t("inbox.confidence")}>
-            <span className="tabular-nums">{t("inbox.sure", { value: item.score })}</span>
+            <Score item={item} />
             {missing && (
               <span className="block text-muted-foreground">
                 {t("inbox.missing")}: {missing}

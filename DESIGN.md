@@ -273,7 +273,7 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 ### Named Rules
 **The One Ember Rule.** Ember appears only on what needs the user (due, overdue, to review, copy-this-now), on focus, and in the two identity marks (logo dot, Ask spark). If removing the ember from an element would not hide something the user must act on, it should not be ember.
 
-**The Red Means Gone Rule.** Every action that takes something away is Brick, wherever it stands: delete, remove, reject, decline, refuse, revoke, disconnect, leave, empty, stop. It is Brick at rest, not only under the pointer, and before the question that confirms it as well as inside. What only closes or puts off stays neutral: Cancel, Close, Not now, Dismiss, Sign out. Brick also means an error or the highest priority, never decoration.
+**The Red Means Gone Rule.** Every action that takes something away is Brick, wherever it stands: delete, remove, reject, decline, refuse, revoke, disconnect, leave, empty, stop. It is Brick at rest, not only under the pointer, and before the question that confirms it as well as inside. What only closes or puts off stays neutral: Cancel, Close, Not now, Dismiss, Sign out. Brick also means an error or the highest priority, never decoration. One scale uses red too: how sure Homy is of a document (`.confidence`), from red (30% and under) through amber to green (90% and over), always with its number.
 
 **The Content First Rule.** The accent belongs to the content, never to the navigation. The sidebar has no background, border, shadow or dividing line; its current page is a Nav Fill with Ink text. If the eye lands on the navigation before the page, the navigation is too loud.
 

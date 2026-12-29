@@ -140,6 +140,8 @@
   --brand-foreground: oklch(0.99 0 0);
   --brand-soft: oklch(0.64 0.2 35 / 12%);
   --success: oklch(0.6 0.12 155);
+  /* How light a confidence is written; its hue goes from red to green (.confidence). */
+  --confidence-lightness: 0.47;
   /* The words of a file in the code editor (components/editor). */
   --code-keyword: oklch(0.48 0.19 300);
   --code-string: oklch(0.47 0.12 150);
@@ -220,6 +222,7 @@
   --accent: oklch(1 0 0 / 7%);
   --accent-foreground: oklch(0.96 0.003 260);
   --destructive: oklch(0.68 0.19 25);
+  --confidence-lightness: 0.8;
   --warning-foreground: oklch(0.8 0.13 75);
   --event: oklch(0.36 0.07 295);
   --event-ink: oklch(0.76 0.11 295);
@@ -711,4 +714,12 @@ html.scanning body > :not(.scan-frame) {
 }
 html.scanning .scan-frame {
   display: flex;
+}
+
+/* How sure Homy is, from red (30 and under) through amber to green (90 and over). `--score` is 0 to 100. */
+.confidence {
+  color: oklch(
+    var(--confidence-lightness) 0.14 calc(27 + 123 * clamp(0, (var(--score) - 30) / 60, 1))
+  );
+  background: color-mix(in oklab, currentColor 12%, transparent);
 }

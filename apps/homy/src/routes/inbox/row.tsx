@@ -1,6 +1,6 @@
 import type { InboxEntry, InboxItem } from "@homy/core";
 import { CircleHelp, Loader2 } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -12,17 +12,17 @@ export const rowId = (id: string) => `inbox-${id}`;
 /** Under this, the confidence has a mark beside its number. */
 const UNSURE = 70;
 
-/** How sure Homy is of a document, in a few characters. */
+/** How sure Homy is of a document: green when it is, red when it isn't, 0 when it recognized nothing. */
 export function Score({ item, className }: { item: InboxItem; className?: string }) {
   const { t } = useTranslation();
-  if (item.status !== "review" || !item.extraction) return null;
   return (
     <span
       data-testid="confidence"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums",
+        "confidence inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-sm font-medium tabular-nums",
         className,
       )}
+      style={{ "--score": item.score } as CSSProperties}
     >
       {item.score < UNSURE && <CircleHelp className="size-3.5" aria-hidden />}
       <span aria-hidden>{t("inbox.score", { value: item.score })}</span>
@@ -126,7 +126,7 @@ export function InboxRow({
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{shown.title}</span>
               <span className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
-                {item && <Score item={item} />}
+                {item?.status === "review" && <Score item={item} />}
                 <span className="truncate tabular-nums">{shown.line.join(" · ")}</span>
                 {item && <SpaceMark still spaceId={item.space_id} />}
               </span>
