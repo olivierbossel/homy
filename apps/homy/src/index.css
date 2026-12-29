@@ -478,6 +478,56 @@
   }
 }
 
+/* The words of a PDF page over its drawing (`PdfPreview`), as pdf.js places them: unseen until they
+   are selected. From `.textLayer` in pdfjs-dist/web/pdf_viewer.css. */
+.pdf-words {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+}
+.pdf-words[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdf-words[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdf-words[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.pdf-words :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-words > :not(.markedContent),
+.pdf-words .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-words .markedContent {
+  display: contents;
+}
+.pdf-words ::selection {
+  color: transparent;
+  background: rgb(0 90 255 / 25%);
+}
+
 /* What appears, leaves or changes place moves there (DESIGN.md → Motion): quick to come, quicker to
    leave. `moves` is for what comes and goes (`data-leaving` with `useLeaving`), `moves-with-bar`
    for what makes room for the page bar, in step with it, `makes-room` for a drawer beside what it

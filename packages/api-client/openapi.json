@@ -5745,6 +5745,7 @@
           {
             "name": "tag",
             "in": "query",
+            "description": "A tag, or several separated by commas: only documents that have all of them.",
             "required": false,
             "schema": {
               "type": "string"

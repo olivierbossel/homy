@@ -1,4 +1,5 @@
 import {
+  cleanTag,
   type Document,
   type DocumentKind,
   documentKinds,
@@ -46,7 +47,6 @@ import {
   ImageIcon,
   Languages,
   Loader2,
-  MoreHorizontal,
   NotebookPen,
   Pencil,
   PencilLine,
@@ -72,6 +72,7 @@ import {
   useShareAction,
   useSpaceLabel,
 } from "@/components/spaces";
+import { TagsInput } from "@/components/tags-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,12 +85,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -114,6 +109,8 @@ import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
 import { cn } from "@/lib/utils";
 import { DocumentEntries } from "./entries";
+import { FilterPill, TagFilter } from "./filters";
+import { DocumentInfo, rowId, useDocumentInfo } from "./info";
 import { Scanner } from "./scanner";
 import { DocumentTranslation } from "./translation";
 
@@ -146,12 +143,13 @@ export function DocumentsPage() {
   const { t, i18n } = useTranslation();
   const [q, setQ] = useState("");
   const [folderId, setFolderId] = useState<string | undefined>();
-  const [tag, setTag] = useState<string | undefined>();
+  const [tags, setTags] = useState<string[]>([]);
   const [managingTags, setManagingTags] = useState(false);
   const defaultSpace = useDefaultSpace();
   const spaceLabel = useSpaceLabel();
   const [openId, setOpenId] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
+  const info = useDocumentInfo();
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
   const linked = useOpenParam(
     "/documents",
@@ -174,9 +172,14 @@ export function DocumentsPage() {
   const prefs = useDocumentPreferences().data;
   const showTree = prefs?.show_folders ?? true;
   const search = useDebounced(q.trim(), 250);
-  const docs = useDocuments({ q: search, folder_id: folderId, tag, sort: prefs?.sort });
+  const docs = useDocuments({
+    q: search,
+    folder_id: folderId,
+    tag: tags.join(","),
+    sort: prefs?.sort,
+  });
   const folders = useFolders().data ?? [];
-  const tags = useTags().data ?? [];
+  const allTags = useTags().data ?? [];
   const upload = useUploadDocument();
   const move = useMoveDocument();
   const deleteFolder = useDeleteFolder();
@@ -203,7 +206,7 @@ export function DocumentsPage() {
           file,
           filename: file.name,
           folder_id: folderId,
-          tags: tag ? [tag] : undefined,
+          tags,
           space: target,
         });
         ok++;
@@ -246,7 +249,7 @@ export function DocumentsPage() {
       size: 0,
       folderId,
       space: inside ?? defaultSpace,
-      tags: tag ? [tag] : [],
+      tags,
     });
 
   /** Put a document in a folder (or none), as the member's choice. */
@@ -288,7 +291,7 @@ export function DocumentsPage() {
   );
 
   const items = docs.data?.items ?? [];
-  const filtered = !!(search || folderId || tag);
+  const filtered = !!(search || folderId || tags.length);
 
   return (
     <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
@@ -301,7 +304,7 @@ export function DocumentsPage() {
             </p>
           )
         }
-        place={[currentFolder?.name ?? t("nav.documents"), tag && `#${tag}`]
+        place={[currentFolder?.name ?? t("nav.documents"), ...tags.map((x) => `#${x}`)]
           .filter(Boolean)
           .join(" · ")}
         main={{
@@ -327,7 +330,7 @@ export function DocumentsPage() {
             icon: FolderPlus,
             onSelect: () => setFolderDialog({ name: "", parentId: folderId }),
           },
-          tags.length > 0 && {
+          allTags.length > 0 && {
             label: t("docs.manageTags"),
             icon: Tags,
             onSelect: () => setManagingTags(true),
@@ -359,147 +362,111 @@ export function DocumentsPage() {
           </nav>
         )}
 
-        <div className="grid min-w-0 gap-4">
-          <div className="panel grid gap-4 p-(--panel-pad)">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative min-w-56 flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  ref={searchField}
-                  type="search"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={t("docs.search")}
-                  aria-label={t("docs.search")}
-                  className="h-11 rounded-full pl-10"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                className={cn("h-(--control-sm) rounded-full px-4", showTree && "lg:hidden")}
-                onClick={() => setFoldersOpen(true)}
-              >
-                <FolderOpen />
-                {t("docs.folders")}
-              </Button>
-              <Chip active={!folderId} onClick={() => setFolderId(undefined)}>
-                {t("docs.all")}
-              </Chip>
-              {breadcrumb.map((f) => (
-                <Chip key={f.id} active={f.id === folderId} onClick={() => setFolderId(f.id)}>
-                  {f.name}
-                </Chip>
-              ))}
-              {currentFolder && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-(--control-sm) rounded-full"
-                      aria-label={currentFolder.name}
-                    >
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setFolderDialog({ id: currentFolder.id, name: currentFolder.name })
-                      }
-                    >
-                      {t("docs.rename")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => removeFolder(currentFolder)}
-                    >
-                      {t("docs.deleteFolder")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {tags.slice(0, 12).map((tc) => (
-                  <button
-                    key={tc.tag}
-                    type="button"
-                    onClick={() => setTag(tag === tc.tag ? undefined : tc.tag)}
-                    aria-pressed={tag === tc.tag}
-                    className={cn(
-                      "h-(--control-sm) rounded-full px-4 text-xs transition-colors",
-                      tag === tc.tag
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-secondary text-secondary-foreground hover:bg-accent",
-                    )}
-                  >
-                    #{tc.tag}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <section className="panel overflow-hidden" aria-busy={docs.isFetching}>
-            {docs.isLoading ? (
-              <div className="grid gap-3 p-5">
-                {[0, 1, 2].map((i) => (
-                  <Skeleton key={i} className="h-14 rounded-2xl" />
-                ))}
-              </div>
-            ) : items.length === 0 ? (
-              filtered ? (
-                <p className="px-6 py-14 text-center text-muted-foreground">
-                  {t("docs.noResults")}
-                </p>
-              ) : (
-                <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-                  <span className="tile size-14" style={tileStyle("documents")}>
-                    <FileText className="size-6" strokeWidth={1.5} />
-                  </span>
-                  <div>
-                    <p className="text-lg font-medium">{t("docs.emptyTitle")}</p>
-                    <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
-                      {t("docs.emptyBody")}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="h-11 rounded-full px-5"
-                    onClick={adding.open}
-                  >
-                    <Upload />
-                    {t("docs.upload")}
-                  </Button>
-                </div>
-              )
-            ) : (
-              <ul className="divide-y divide-border/60" data-arrow-nav>
-                {items.map((d) => (
-                  <DocumentRow
-                    key={d.id}
-                    doc={d}
-                    folders={folders}
-                    query={search}
-                    locale={i18n.language}
-                    onOpen={() => setOpenId(d.id)}
-                    onTranslate={() => {
-                      setTranslating(true);
-                      setOpenId(d.id);
-                    }}
-                    onMove={(folder) => moveTo(d.id, folder)}
-                    onDelete={() => setDeleting(d)}
+        <div className="flex min-w-0 items-start">
+          <div className="grid min-w-0 flex-1 gap-4">
+            <div className="panel p-3">
+              {/* One row; on a phone, the search has a row of its own. */}
+              <div className="flex items-center gap-2 max-sm:flex-wrap">
+                <div className="relative min-w-0 flex-1 max-sm:basis-full">
+                  <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    ref={searchField}
+                    type="search"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={t("docs.search")}
+                    aria-label={t("docs.search")}
+                    className="h-11 rounded-full pl-10 text-ellipsis"
                   />
-                ))}
-              </ul>
-            )}
-          </section>
+                </div>
+                <FilterPill
+                  icon={<FolderOpen />}
+                  active={!!currentFolder}
+                  resetLabel={t("docs.resetFolder")}
+                  onReset={() => setFolderId(undefined)}
+                  className={cn(showTree && "lg:hidden")}
+                  aria-label={
+                    currentFolder
+                      ? `${t("docs.folders")}: ${folderPath(folders, currentFolder.id)}`
+                      : t("docs.folders")
+                  }
+                  onClick={() => setFoldersOpen(true)}
+                >
+                  {currentFolder?.name ?? t("docs.folders")}
+                </FilterPill>
+                {(allTags.length > 0 || tags.length > 0) && (
+                  <TagFilter tags={allTags} value={tags} onChange={setTags} />
+                )}
+              </div>
+            </div>
+
+            <section className="panel overflow-hidden" aria-busy={docs.isFetching}>
+              {docs.isLoading ? (
+                <div className="grid gap-3 p-5">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-14 rounded-2xl" />
+                  ))}
+                </div>
+              ) : items.length === 0 ? (
+                filtered ? (
+                  <p className="px-6 py-14 text-center text-muted-foreground">
+                    {t("docs.noResults")}
+                  </p>
+                ) : (
+                  <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+                    <span className="tile size-14" style={tileStyle("documents")}>
+                      <FileText className="size-6" strokeWidth={1.5} />
+                    </span>
+                    <div>
+                      <p className="text-lg font-medium">{t("docs.emptyTitle")}</p>
+                      <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
+                        {t("docs.emptyBody")}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      className="h-11 rounded-full px-5"
+                      onClick={adding.open}
+                    >
+                      <Upload />
+                      {t("docs.upload")}
+                    </Button>
+                  </div>
+                )
+              ) : (
+                <ul className="divide-y divide-border/60" data-arrow-nav>
+                  {items.map((d) => (
+                    <DocumentRow
+                      key={d.id}
+                      doc={d}
+                      folders={folders}
+                      query={search}
+                      locale={i18n.language}
+                      selected={info.id === d.id}
+                      onSelect={() => info.show(d.id)}
+                      onOpen={() => {
+                        info.cancel();
+                        setOpenId(d.id);
+                      }}
+                      onTranslate={() => {
+                        setTranslating(true);
+                        setOpenId(d.id);
+                      }}
+                      onMove={(folder) => moveTo(d.id, folder)}
+                      onDelete={() => setDeleting(d)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+          <DocumentInfo
+            doc={items.find((d) => d.id === info.id)}
+            folders={folders}
+            narrow={showTree}
+            onOpen={setOpenId}
+            onClose={info.close}
+          />
         </div>
       </div>
 
@@ -526,8 +493,10 @@ export function DocumentsPage() {
       <TagManager
         open={managingTags}
         onClose={() => setManagingTags(false)}
-        onRenamed={(from, to) => tag === from && setTag(to)}
-        onDeleted={(gone) => tag === gone && setTag(undefined)}
+        onRenamed={(from, to) =>
+          setTags((v) => [...new Set(v.map((x) => (x === from ? cleanTag(to) : x)))])
+        }
+        onDeleted={(gone) => setTags((v) => v.filter((x) => x !== gone))}
       />
       <FolderDialog
         state={folderDialog}
@@ -627,22 +596,21 @@ function FolderTree({
   const node = (f: Folder, depth: number): React.ReactNode => {
     const kids = children.get(f.id) ?? [];
     const expanded = open.has(f.id);
+    const actions: ItemActions = [
+      { label: t("itemMenu.open"), icon: FolderOpen, onSelect: () => onSelect(f.id) },
+      { label: t("docs.newSubfolder"), icon: FolderPlus, onSelect: () => onNew(f.id) },
+      { label: t("itemMenu.rename"), icon: Pencil, onSelect: () => onRename(f) },
+      {
+        label: t("docs.deleteFolder"),
+        icon: Trash2,
+        destructive: true,
+        separated: true,
+        onSelect: () => onDelete(f),
+      },
+    ];
     return (
       <li key={f.id}>
-        <ItemMenu
-          actions={[
-            { label: t("itemMenu.open"), icon: FolderOpen, onSelect: () => onSelect(f.id) },
-            { label: t("docs.newSubfolder"), icon: FolderPlus, onSelect: () => onNew(f.id) },
-            { label: t("itemMenu.rename"), icon: Pencil, onSelect: () => onRename(f) },
-            {
-              label: t("docs.deleteFolder"),
-              icon: Trash2,
-              destructive: true,
-              separated: true,
-              onSelect: () => onDelete(f),
-            },
-          ]}
-        >
+        <ItemMenu actions={actions}>
           <div>
             <TreeRow
               label={f.name}
@@ -654,6 +622,7 @@ function FolderTree({
               onToggle={() => toggle(f.id)}
               onSelect={() => onSelect(f.id)}
               onDropDocument={(id) => onDropDocument(id, f.id)}
+              actions={actions}
             />
           </div>
         </ItemMenu>
@@ -694,6 +663,7 @@ function TreeRow({
   onToggle,
   onSelect,
   onDropDocument,
+  actions,
 }: {
   label: string;
   spaceId?: string;
@@ -705,6 +675,8 @@ function TreeRow({
   onToggle?: () => void;
   onSelect: () => void;
   onDropDocument: (documentId: string) => void;
+  /** Behind a "…" on the folder being shown. */
+  actions?: ItemActions;
 }) {
   const { t } = useTranslation();
   const [over, setOver] = useState(false);
@@ -759,31 +731,14 @@ function TreeRow({
           <span className="ml-auto text-xs tabular-nums opacity-70">{count}</span>
         )}
       </button>
-    </div>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "inline-flex h-(--control-sm) items-center gap-2 rounded-full px-4 text-sm transition-colors",
-        active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
+      {active && actions && (
+        <ItemMenuButton
+          actions={actions}
+          label={t("docs.folderActions", { name: label })}
+          className="size-(--control-sm) rounded-full hover:bg-current/15 hover:text-current aria-expanded:bg-current/15 aria-expanded:text-current"
+        />
       )}
-    >
-      {children}
-    </button>
+    </div>
   );
 }
 
@@ -792,6 +747,8 @@ function DocumentRow({
   folders,
   query,
   locale,
+  selected,
+  onSelect,
   onOpen,
   onTranslate,
   onMove,
@@ -801,6 +758,9 @@ function DocumentRow({
   folders: Folder[];
   query?: string;
   locale: string;
+  /** Its information is shown. */
+  selected: boolean;
+  onSelect: () => void;
   onOpen: () => void;
   onTranslate: () => void;
   onMove: (folderId: string | null) => void;
@@ -864,7 +824,12 @@ function DocumentRow({
     <>
       {share.dialog}
       <ItemMenu actions={actions}>
-        <li className="flex items-center pr-2 sm:pr-3">
+        <li
+          className={cn(
+            "flex items-center pr-2 transition-colors hover:bg-accent/50 has-[[data-arrow-item]:focus-visible]:bg-accent/60 sm:pr-3",
+            selected && "bg-accent/60",
+          )}
+        >
           <button
             type="button"
             draggable
@@ -872,9 +837,18 @@ function DocumentRow({
               e.dataTransfer.setData(DOC_DRAG, doc.id);
               e.dataTransfer.effectAllowed = "move";
             }}
-            onClick={onOpen}
+            id={rowId(doc.id)}
+            // A click (or Space) shows its information; a double click (or Enter) opens it.
+            onClick={onSelect}
+            onDoubleClick={onOpen}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              if (!e.repeat) onOpen();
+            }}
+            aria-current={selected || undefined}
             data-arrow-item
-            className="focus-inset flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 sm:pl-5"
+            className="focus-inset touch-manipulation select-none flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left sm:pl-5"
           >
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
               <Icon className="size-5" strokeWidth={1.5} />
@@ -894,7 +868,7 @@ function DocumentRow({
                   </span>
                 )}
               </span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              <span className="mt-0.5 flex items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
                 <span>{t(`kinds.${doc.kind}`)}</span>
                 <span aria-hidden>·</span>
                 <span className="tabular-nums">{formatDate(date, locale)}</span>
@@ -1169,7 +1143,7 @@ function DocumentDialog({
     kind: "other" as DocumentKind,
     doc_date: "",
     folder_id: "",
-    tags: "",
+    tags: [] as string[],
     notes: "",
     space: "mine" as Space,
   });
@@ -1182,7 +1156,7 @@ function DocumentDialog({
       kind: d.kind as DocumentKind,
       doc_date: d.doc_date ?? "",
       folder_id: d.folder_id ?? "",
-      tags: d.tags.join(", "),
+      tags: d.tags,
       notes: d.notes,
       space: d.awaiting_approval ? "family" : spaceWord(d.space_id),
     });
@@ -1256,7 +1230,7 @@ function DocumentDialog({
                       kind: form.kind,
                       doc_date: form.doc_date || null,
                       folder_id: form.folder_id || null,
-                      tags: form.tags.split(","),
+                      tags: form.tags,
                       notes: form.notes,
                       ...(form.space !==
                         (d.awaiting_approval ? "family" : spaceWord(d.space_id)) && {
@@ -1317,7 +1291,7 @@ function DocumentDialog({
                     className="h-11 rounded-xl"
                   />
                 </div>
-                <div className="grid gap-2">
+                <div className="grid content-start gap-2">
                   <Label htmlFor={`${ids}-folder`}>{t("docs.folder")}</Label>
                   <Select
                     value={form.folder_id || "none"}
@@ -1341,14 +1315,12 @@ function DocumentDialog({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-2">
+                <div className="grid content-start gap-2">
                   <Label htmlFor={`${ids}-tags`}>{t("docs.tags")}</Label>
-                  <Input
+                  <TagsInput
                     id={`${ids}-tags`}
                     value={form.tags}
-                    placeholder={t("docs.tagsHint")}
-                    onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                    className="h-11 rounded-xl"
+                    onChange={(tags) => setForm((f) => ({ ...f, tags }))}
                   />
                 </div>
                 <div className="grid gap-2 sm:col-span-2">

@@ -22,5 +22,8 @@ export const readPdf = (bytes: Uint8Array) =>
 /** Stands for the moment a drawing was stopped, because its page is gone or changed size. */
 export const isCancelled = (e: unknown) => e instanceof pdfjs.RenderingCancelledException;
 
+/** The words of a page, placed over its drawing (`.pdf-words` in index.css). */
+export const TextLayer = pdfjs.TextLayer;
+
 /** Draw fields as a form does, without their boxes: the editor puts its own over them. */
 export const FORMS = pdfjs.AnnotationMode.ENABLE_FORMS;

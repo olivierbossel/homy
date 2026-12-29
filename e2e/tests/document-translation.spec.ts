@@ -71,7 +71,7 @@ test("translate a letter with the keyboard, and another member reads it", async 
     // It stays beside the document, for whoever sees it.
     const ana = await signedIn(browser, members[0]);
     await ana.goto("/documents");
-    await ana.getByRole("button", { name: /^schule/ }).click();
+    await ana.getByRole("button", { name: /^schule/ }).dblclick();
     await expect(text(ana, "French")).toHaveText(FRENCH);
     await section(ana).getByRole("button", { name: "Delete the translation" }).click();
     await expect(text(ana, "French")).toHaveCount(0);
@@ -105,7 +105,7 @@ test("translation that isn't set up says who can do it", async ({ browser }) => 
 
   const ana = await signedIn(browser, members[0]);
   await ana.goto("/documents");
-  await ana.getByRole("button", { name: /^schule/ }).click();
+  await ana.getByRole("button", { name: /^schule/ }).dblclick();
   const button = section(ana).getByRole("button", { name: "Translate", exact: true });
   // Nothing about it until someone asks.
   await expect(button).toBeVisible();
@@ -116,7 +116,7 @@ test("translation that isn't set up says who can do it", async ({ browser }) => 
 
   const page = await signedIn(browser, owner);
   await page.goto("/documents");
-  await page.getByRole("button", { name: /^schule/ }).click();
+  await page.getByRole("button", { name: /^schule/ }).dblclick();
   await section(page).getByRole("button", { name: "Translate", exact: true }).click();
   await section(page).getByRole("link", { name: "Choose what translates" }).click();
   await expect(aiUse(page, "Translation").place("Off")).toBeChecked();

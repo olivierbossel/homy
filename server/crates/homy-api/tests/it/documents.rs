@@ -546,6 +546,26 @@ async fn tags_are_renamed_merged_and_removed(db: PgPool) {
     let r = send(&app, "GET", "/api/documents?tag=2026", Some(&t), None).await;
     assert_eq!(r.json["items"][0]["tags"], json!(["impôts", "2026"]));
 
+    // Several tags: the documents that have all of them, with and without search words.
+    for (query, total) in [
+        ("tag=imp%C3%B4ts", 3),
+        ("tag=2026,%20Imp%C3%B4ts", 1),
+        ("tag=2026,imp%C3%B4ts,", 1),
+        ("tag=2026,nothing", 0),
+        ("tag=2026,imp%C3%B4ts&q=a", 1),
+        ("tag=2026,imp%C3%B4ts&q=b", 0),
+    ] {
+        let r = send(
+            &app,
+            "GET",
+            &format!("/api/documents?{query}"),
+            Some(&t),
+            None,
+        )
+        .await;
+        assert_eq!(r.json["total"], total, "{query}: {:?}", r.json);
+    }
+
     let r = send(
         &app,
         "PATCH",

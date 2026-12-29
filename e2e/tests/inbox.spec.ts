@@ -30,6 +30,12 @@ const inboxPicker = 'input[type=file][accept="image/*,application/pdf,text/plain
 
 test("an uploaded PDF waits for review and is filed as a document", async ({ browser }) => {
   const { owner } = await household();
+  await upload(
+    "/api/documents",
+    owner.token,
+    { name: "flat.txt", type: "text/plain", bytes: "The flat." },
+    { tags: "logement" },
+  );
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
   await expect(page.getByText("Inbox zero")).toBeVisible();
@@ -51,6 +57,9 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   await page.getByLabel("Type").click();
   await page.getByRole("option", { name: "Contract" }).click();
   await expect(page.getByLabel("Type")).toHaveText("Contract");
+  // The tags of the other documents are proposed.
+  await page.getByRole("combobox", { name: "Tags" }).fill("log");
+  await page.getByRole("option", { name: /^#logement/ }).click();
   await page.getByRole("button", { name: "File as document" }).click();
   await expect(page.getByText("Filed in Documents")).toBeVisible();
   await expect(page.getByText("Inbox zero")).toBeVisible();
@@ -61,6 +70,7 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   await expect(doc).toContainText("Contract");
   const docs = await api("GET", "/api/documents?q=Flat%20lease", owner.token);
   expect(JSON.stringify(docs.json)).toContain('"kind":"contract"');
+  expect(JSON.stringify(docs.json)).toContain('"tags":["logement"]');
 });
 
 test("a dismissed item leaves the inbox and nothing is filed", async ({ browser }) => {

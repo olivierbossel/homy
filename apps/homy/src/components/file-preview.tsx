@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { SealedPage } from "./sealed-page";
 
 const Markdown = lazy(() => import("./markdown"));
+const PdfPreview = lazy(() => import("./pdf-preview"));
 
 /**
  * A URL for a blob, valid while the component is mounted. Made in the effect, so every mount
@@ -69,15 +70,23 @@ export function FilePreview({
   }
   if (kind === "text")
     return <TextPreview blob={blob} mime={mime} name={name ?? ""} className={className} />;
-  if (!url) return <Skeleton className={cn("h-80 rounded-2xl", className)} />;
+  if (!url || !blob) return <Skeleton className={cn("h-80 rounded-2xl", className)} />;
   switch (kind) {
     case "pdf":
       return (
-        <iframe
-          src={url}
-          title={t("docs.title")}
-          className={cn("h-[28rem] w-full rounded-2xl bg-secondary", className)}
-        />
+        <Suspense fallback={<Skeleton className={cn("h-[28rem] rounded-2xl", className)} />}>
+          <PdfPreview
+            blob={blob}
+            className={className}
+            fallback={
+              <iframe
+                src={url}
+                title={t("editor.preview")}
+                className={cn("h-[28rem] w-full rounded-2xl bg-secondary", className)}
+              />
+            }
+          />
+        </Suspense>
       );
     case "video":
       return (

@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
 import type { Space, SpaceFilter } from "../spaces";
+import { searchWords } from "../tokens";
 import { useAppEnabled } from "./index";
 
 export type Document = Schemas["Document"];
@@ -293,11 +294,26 @@ export function useDeleteFolder() {
   });
 }
 
+export type TagCount = Schemas["TagCount"];
+
+/** A tag as the server keeps it: without `#`, in lower case, at most 40 characters. */
+export const cleanTag = (s: string) =>
+  [...s.trim().replace(/^#+/, "").trim().toLowerCase()].slice(0, 40).join("");
+
+/** The tags with the query at the start of one of their words, whatever its case and accents. */
+export function findTags(tags: TagCount[], query: string): TagCount[] {
+  const q = searchWords(query).trimEnd();
+  return tags.filter((x) => searchWords(x.tag).includes(q));
+}
+
+/** The household's tags, the most used first; none while Documents is off. */
 export function useTags() {
+  const on = useAppEnabled("documents");
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
     queryKey: docKeys.tags(hid),
+    enabled: on,
     queryFn: async () => unwrap(await api.GET("/api/tags")),
   });
 }

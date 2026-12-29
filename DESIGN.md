@@ -185,7 +185,9 @@ on every surface: pages, menus, windows, sheets, settings, sign-in and shared li
 3. **Words, not riddles.** A main action has a visible word. An icon alone is only for signs everyone
    knows: close, back, next, search, "…".
 4. **Power one step away.** Rarer actions stay in "…", in context menus and on the keyboard. Nothing
-   is reachable only by right click, long press, double click or a shortcut. One click opens.
+   is reachable only by right click, long press, double click or a shortcut. One click opens. In
+   Documents, one click shows a file's information, with an Open file button; a double click or Enter
+   opens it.
 
 In a menu, everyday actions come first, then settings, and deleting last. `e2e/tests/comfort.ts`
 measures the sizes on every page; a new page joins the list in `comfortable-ui.spec.ts`.

@@ -120,6 +120,7 @@ pub struct DocumentQuery {
     /// Search words (full-text, title similarity and, with embeddings, meaning).
     pub q: Option<String>,
     pub folder_id: Option<Uuid>,
+    /// A tag, or several separated by commas: only documents that have all of them.
     pub tag: Option<String>,
     pub kind: Option<String>,
     /// `all` (default), `mine` or `family`.
@@ -465,12 +466,14 @@ fn prefix_tsquery(q: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" & "))
 }
 
-/// Household, folder, tag and kind ($1–$4), and the scope at `$n` and `$n+1`.
+/// Household, folder, tags and kind ($1–$4), and the scope at `$n` and `$n+1`. `$3` is one tag (which
+/// may hold a comma itself) or several separated by commas.
 fn filters(n: usize) -> String {
     format!(
         "d.household_id = $1
          AND ($2::uuid IS NULL OR d.folder_id = $2)
-         AND ($3::text IS NULL OR $3 = ANY(d.tags))
+         AND ($3::text IS NULL OR $3 = ANY(d.tags)
+              OR d.tags @> array_remove(regexp_split_to_array($3, '\\s*,\\s*'), ''))
          AND ($4::text IS NULL OR d.kind = $4)
          AND {}",
         Scope::sql("d.space_id", n)
@@ -644,7 +647,7 @@ pub async fn list(
 pub async fn tags(db: &PgPool, v: &Viewer) -> Result<Vec<TagCount>> {
     Ok(sqlx::query_as(&format!(
         "SELECT t AS tag, count(*) AS count FROM documents d, unnest(d.tags) t
-         WHERE d.household_id = $1 AND {} GROUP BY t ORDER BY count(*) DESC, t LIMIT 200",
+         WHERE d.household_id = $1 AND {} GROUP BY t ORDER BY count(*) DESC, t",
         Viewer::sql("d.space_id", 2)
     ))
     .bind(v.household_id)

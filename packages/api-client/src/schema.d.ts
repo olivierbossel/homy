@@ -17121,6 +17121,7 @@ export interface operations {
                 /** @description Search words (full-text, title similarity and, with embeddings, meaning). */
                 q?: string;
                 folder_id?: string;
+                /** @description A tag, or several separated by commas: only documents that have all of them. */
                 tag?: string;
                 kind?: string;
                 /** @description `all` (default), `mine` or `family`. */

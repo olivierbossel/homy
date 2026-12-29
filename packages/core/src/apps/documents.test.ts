@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { type Folder, folderPath, highlightSnippet, scanCornersValid } from "./documents";
+import {
+  cleanTag,
+  type Folder,
+  findTags,
+  folderPath,
+  highlightSnippet,
+  scanCornersValid,
+} from "./documents";
+
+describe("tags", () => {
+  it("are written as the server keeps them", () => {
+    expect(cleanTag("  # Impôts ")).toBe("impôts");
+    expect(cleanTag("é".repeat(50))).toBe("é".repeat(40));
+    expect(cleanTag(" # ")).toBe("");
+  });
+
+  it("are found by the start of a word, whatever the accents, in their order", () => {
+    const tags = ["vaccination", "impôts", "carte d'impot", "santé"].map((tag) => ({
+      tag,
+      count: 1,
+    }));
+    const found = (q: string) => findTags(tags, q).map((x) => x.tag);
+    expect(found("#IMPO")).toEqual(["impôts", "carte d'impot"]);
+    expect(found("ccin")).toEqual([]);
+    expect(found(" ")).toHaveLength(4);
+  });
+});
 
 describe("highlightSnippet", () => {
   it("marks words that start with a query word", () => {

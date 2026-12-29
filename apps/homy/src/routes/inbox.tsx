@@ -41,6 +41,7 @@ import { FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { AddingTo, SpaceMark, SpacePicker, useSpaceCard } from "@/components/spaces";
+import { TagsInput } from "@/components/tags-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -340,7 +341,7 @@ function Review({
     title: "",
     kind: "other" as DocumentKind,
     date: "",
-    tags: "",
+    tags: [] as string[],
   });
   useEffect(() => {
     setForm({
@@ -349,7 +350,7 @@ function Review({
         ? (x?.kind as DocumentKind)
         : "other",
       date: x?.date || "",
-      tags: (x?.tags ?? []).join(", "),
+      tags: x?.tags ?? [],
     });
   }, [x]);
 
@@ -368,7 +369,7 @@ function Review({
         title: form.title || null,
         kind: target === "invoice" ? "invoice" : form.kind,
         doc_date: form.date || null,
-        tags: form.tags.split(","),
+        tags: form.tags,
         ...(target !== "invoice" && { space }),
         ...(target === "invoice" && {
           payee: m.payee,
@@ -510,12 +511,10 @@ function Review({
             </div>
             <div className="grid gap-2">
               <Label htmlFor={`${ids}-tags`}>{t("docs.tags")}</Label>
-              <Input
+              <TagsInput
                 id={`${ids}-tags`}
                 value={form.tags}
-                placeholder={t("docs.tagsHint")}
-                onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                className="h-11 rounded-xl"
+                onChange={(tags) => setForm((f) => ({ ...f, tags }))}
               />
             </div>
             <SpacePicker value={space} onChange={setSpace} />

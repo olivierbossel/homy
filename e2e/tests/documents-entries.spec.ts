@@ -147,7 +147,7 @@ async function read(token: string, name: string) {
 
 async function openDocument(page: Page, title: RegExp) {
   await page.goto("/documents");
-  await page.getByRole("button", { name: title }).first().click();
+  await page.getByRole("button", { name: title }).first().dblclick();
   return page.getByRole("dialog");
 }
 

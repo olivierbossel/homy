@@ -45,7 +45,7 @@ test("documents file themselves by type, and a member undoes or moves them", asy
   await expect(page.getByRole("button", { name: /^facture/ })).toHaveCount(0);
 
   // The sheet says where it went, and Undo takes it out for good.
-  await page.getByRole("button", { name: /^impots/ }).click();
+  await page.getByRole("button", { name: /^impots/ }).dblclick();
   const sheet = page.getByRole("dialog", { name: "impots" });
   await expect(sheet.getByText("Filed in Finance/Taxes/2026")).toBeVisible();
   await sheet.getByRole("button", { name: "Undo" }).click();
@@ -221,5 +221,17 @@ test("on a phone the folders open in a sheet @mobile", async ({ browser }) => {
   await sheet.getByRole("button", { name: "Show folders in Finance" }).click();
   await sheet.getByRole("button", { name: /^Taxes/ }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("button", { name: "Taxes", pressed: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Folders: .*Taxes$/ })).toHaveText("Taxes");
+
+  // The folder's actions are behind its "…", and the cross goes back to every document.
+  await page.getByRole("button", { name: /^Folders: / }).click();
+  await sheet.getByRole("button", { name: "Actions for Taxes" }).click();
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Show all documents" }).click();
+  await expect(page.getByRole("button", { name: "Folders", exact: true })).toBeFocused();
 });
