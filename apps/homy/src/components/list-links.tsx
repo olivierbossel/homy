@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, Legend } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -173,7 +173,7 @@ export function ShareListsDialog<
         </DialogHeader>
         <DialogBody>
           <fieldset className="grid gap-3">
-            <legend className="mb-2 text-sm font-medium">{t(`${kind.words}.lists`)}</legend>
+            <Legend>{t(`${kind.words}.lists`)}</Legend>
             <BySpace items={items}>
               {(i) => (
                 <li key={i.id} className="rounded-row transition hover:bg-accent">
