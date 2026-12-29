@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { staleIncremental, staleUnits } from "./stale-builds.mjs";
+import { staleIncremental, staleUnits, worksIn } from "./stale-builds.mjs";
 
 const write = (root, path, text) => {
   mkdirSync(join(root, path, ".."), { recursive: true });
@@ -51,4 +51,12 @@ test("the newest incremental caches of each crate are kept", (t) => {
   }
   assert.deepEqual(staleIncremental(dir, 2), [join(dir, "homy_core-a")]);
   assert.deepEqual(staleIncremental(join(dir, "none")), []);
+});
+
+test("a program counts in the folder that it works in, and only there", () => {
+  const lsof = "p12\nfcwd\nn/homy/landing/e2e\np13\nfcwd\nn/homy\n";
+  assert.equal(worksIn(lsof, "/homy/landing/e2e"), true);
+  assert.equal(worksIn(lsof, "/homy/landing"), true);
+  assert.equal(worksIn(lsof, "/homy/lane-1/e2e"), false);
+  assert.equal(worksIn(lsof, "/homy/land"), false);
 });

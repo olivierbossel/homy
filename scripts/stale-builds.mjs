@@ -57,3 +57,8 @@ export function staleIncremental(dir, keep = 4) {
       .map((c) => c.path),
   );
 }
+
+/** Whether a program of `lsof -d cwd -Fn` works in this folder or below it. */
+export function worksIn(lsof, folder) {
+  return lsof.split("\n").some((l) => l === `n${folder}` || l.startsWith(`n${folder}/`));
+}

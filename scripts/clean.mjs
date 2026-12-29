@@ -4,14 +4,15 @@
 //   node scripts/clean.mjs --all     the above, then `cargo clean` and the app builds
 //   node scripts/clean.mjs --auto    before builds: when less than 20 GB is free, the default
 //                                    clean in this checkout and every other one (main and
-//                                    .claude/worktrees/*), skipping a target cargo is building,
-//                                    and all the incremental caches with it
+//                                    .claude/worktrees/*), skipping a target cargo is building
+//                                    and the output of browser tests that run, and all the
+//                                    incremental caches with it
 // Only rebuildable outputs are touched: never .env, uploaded data, the database or TODO.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { staleIncremental, staleUnits } from "./stale-builds.mjs";
+import { staleIncremental, staleUnits, worksIn } from "./stale-builds.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.argv.includes("--all")
@@ -136,6 +137,18 @@ function building(target) {
   return false;
 }
 
+/** Whether browser tests run in this checkout now: Playwright writes in their output until the end. */
+function testing(dir) {
+  try {
+    const out = execFileSync("lsof", ["-a", "-d", "cwd", "-c", "node", "-Fn"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return worksIn(out.toString(), join(dir, "e2e"));
+  } catch {
+    return false; // lsof exits 1 when it finds no process.
+  }
+}
+
 /** The default clean of one checkout. */
 function cleanCheckout(dir) {
   const target = join(dir, "server/target");
@@ -149,6 +162,7 @@ function cleanCheckout(dir) {
       for (const unit of staleUnits(join(target, profile, "build"))) remove(unit);
     }
   }
+  if (testing(dir)) return;
   for (const p of ["e2e/test-results", "e2e/playwright-report", "node_modules/.vite"]) {
     remove(join(dir, p));
   }
