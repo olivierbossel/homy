@@ -2,6 +2,7 @@ import {
   type FilesFile,
   type FilesItem,
   filesType,
+  type SelectHow,
   useFilesThumb,
   useIsMarked,
   useSpaceOf,
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
 import { SpaceIcon } from "@/components/space-look";
 import { useSeen } from "@/lib/seen";
+import { pickMode } from "@/lib/selecting";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON: Record<ReturnType<typeof filesType>, LucideIcon> = {
@@ -94,17 +96,20 @@ export function ItemVisual({
 
 /**
  * Click handling shared by the views: a click or a tap opens a folder and shows a file's
- * information, a double click opens the file. In Select mode a click ticks the item; Shift + click
- * selects a range and Cmd/Ctrl + click adds to the selection.
+ * information, a double click opens the file. Cmd/Ctrl + click starts Select mode, where a click ticks
+ * the item and Shift + click adds a range; outside it, Shift + click selects a range.
  */
 export function useItemPointer({
   selecting,
+  onSelecting,
   onSelect,
   onShow,
   onOpen,
 }: {
   selecting: boolean;
-  onSelect: (path: string, mode: "only" | "toggle" | "range") => void;
+  /** Start Select mode. */
+  onSelecting: () => void;
+  onSelect: (path: string, how: SelectHow) => void;
   /** Show a file's information. */
   onShow: (item: FilesFile) => void;
   onOpen: (item: FilesItem) => void;
@@ -113,9 +118,12 @@ export function useItemPointer({
     onClick: (e: MouseEvent) => {
       // The keys go on from what was clicked.
       e.currentTarget.closest<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
-      if (selecting) return onSelect(item.path, "toggle");
+      const how = pickMode(e, selecting);
+      if (how) {
+        if (!selecting) onSelecting();
+        return onSelect(item.path, how);
+      }
       if (e.shiftKey) return onSelect(item.path, "range");
-      if (e.metaKey || e.ctrlKey) return onSelect(item.path, "toggle");
       onSelect(item.path, "only");
       if (item.type === "file") onShow(item);
       else onOpen(item);

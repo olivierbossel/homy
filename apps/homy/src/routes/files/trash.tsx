@@ -1,6 +1,6 @@
-import { type FilesTrashItem, useFilesOps, useFilesTrash } from "@homy/core";
+import { type FilesTrashItem, selectItems, useFilesOps, useFilesTrash } from "@homy/core";
 import { Folder, RotateCcw, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
@@ -18,9 +18,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { pickMode, useEscapeSelecting } from "@/lib/selecting";
 import { cn } from "@/lib/utils";
 import { ItemVisual } from "./items";
 import { useFilesNames } from "./names";
+
+const NONE = { selected: [], anchor: null };
 
 /**
  * The Trash: what was deleted from Files, and the photos and documents deleted from a mounted
@@ -39,14 +42,19 @@ export function TrashView({
   const names = useFilesNames();
   const trash = useFilesTrash();
   const ops = useFilesOps();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [{ selected }, setSelection] = useState<{
+    selected: string[];
+    anchor: string | null;
+  }>(NONE);
   const [confirm, setConfirm] = useState<{ ids: string[] | null } | null>(null);
   const items = trash.data ?? [];
+  const clear = () => setSelection(NONE);
+  useEscapeSelecting(selected.length > 0, clear);
 
   const restore = async (ids: string[]) => {
     try {
       const out = await ops.restore(ids);
-      setSelected([]);
+      clear();
       toast.success(t("files.restored", { count: ids.length }), {
         description: out.done
           .map((d) => names.label(d.to ?? ""))
@@ -61,14 +69,29 @@ export function TrashView({
     try {
       if (ids) await ops.purge(ids);
       else await ops.emptyTrash();
-      setSelected([]);
+      clear();
       toast.success(t("files.purged"));
     } catch (e) {
       toast.error(errorMessage(e, t));
     }
   };
-  const toggle = (id: string) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const pick = (id: string, how: "toggle" | "extend") =>
+    setSelection((s) =>
+      selectItems(
+        items.map((i) => i.id),
+        s.selected,
+        s.anchor,
+        id,
+        how,
+      ),
+    );
+  /** A click on a row, apart from its own buttons and what their menus send here. */
+  const onRow = (e: MouseEvent<HTMLElement>, id: string) => {
+    const target = e.target as HTMLElement;
+    if (!e.currentTarget.contains(target) || target.closest("button")) return;
+    const how = pickMode(e, selected.length > 0);
+    if (how) pick(id, how);
+  };
   const actions = (i: FilesTrashItem): ItemActions => {
     const ids = selected.includes(i.id) && selected.length > 1 ? selected : [i.id];
     return [
@@ -134,15 +157,19 @@ export function TrashView({
               return (
                 <li key={i.id}>
                   <ItemMenu actions={actions(i)}>
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut to its checkbox */}
+                    {/* biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox takes the keys */}
                     <div
+                      onClick={(e) => onRow(e, i.id)}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm",
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm select-none",
                         on ? "bg-primary/12" : "hover:bg-accent/70",
+                        selected.length > 0 && "cursor-pointer",
                       )}
                     >
                       <Checkbox
                         checked={on}
-                        onCheckedChange={() => toggle(i.id)}
+                        onClick={(e) => pick(i.id, pickMode(e, true) ?? "toggle")}
                         aria-label={t("files.selectItem", { name: i.name })}
                       />
                       {i.kind === "folder" ? (

@@ -292,29 +292,6 @@ export function filesItems(tree: FilesTree | undefined, sort: FilesSort): FilesI
   return [...ordered(folders, true), ...ordered(files, false)];
 }
 
-/**
- * The selection after a click on `path`: alone, toggled (Cmd/Ctrl), or the range from the
- * anchor (Shift), in the order of `order`.
- */
-export function filesSelect(
-  order: string[],
-  selected: string[],
-  anchor: string | null,
-  path: string,
-  mode: "only" | "toggle" | "range",
-): { selected: string[]; anchor: string | null } {
-  if (mode === "toggle") {
-    const next = selected.includes(path) ? selected.filter((p) => p !== path) : [...selected, path];
-    return { selected: next, anchor: path };
-  }
-  if (mode === "range" && anchor && order.includes(anchor)) {
-    const i = order.indexOf(anchor);
-    const j = order.indexOf(path);
-    return { selected: order.slice(Math.min(i, j), Math.max(i, j) + 1), anchor };
-  }
-  return { selected: [path], anchor: path };
-}
-
 export type FilesConflict = Schemas["Conflict"];
 export type FilesOutcome = Schemas["Outcome"];
 export type FilesDone = Schemas["Done"];

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  loadedPhotos,
+  photosBetween,
   sectionsOf,
   timelineDates,
   timelineLayout,
@@ -14,6 +16,44 @@ const sections = [
   { key: "2024-05", count: 4 },
   { key: "2019-12", count: 1 },
 ];
+
+describe("photos between two", () => {
+  const all = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}` }));
+  const at = (index: number) => ({ id: `p${index}`, index });
+  const paged = (photos: { id: string }[]) => async (n: number) =>
+    photos.slice(n * 100, (n + 1) * 100);
+  const never = async () => {
+    throw new Error("not needed");
+  };
+
+  it("reads every page between them, in both directions", async () => {
+    const ids = all.slice(95, 906).map((p) => p.id);
+    expect(await photosBetween(at(95), at(905), paged(all), never)).toEqual(ids);
+    expect(await photosBetween(at(905), at(95), paged(all), never)).toEqual(ids);
+    expect(await photosBetween(at(7), at(7), paged(all), never)).toEqual(["p7"]);
+  });
+
+  it("finds the ends again when photos were added", async () => {
+    const now = [{ id: "new" }, ...all];
+    const locate = async (id: string) => now.findIndex((p) => p.id === id);
+    const ids = await photosBetween(at(99), at(201), paged(now), locate);
+    expect(ids).toEqual(all.slice(99, 202).map((p) => p.id));
+  });
+
+  it("keeps to the photo itself when the other end is gone, and never gives a part", async () => {
+    const now = all.filter((p) => p.id !== "p3");
+    expect(await photosBetween(at(3), at(9), paged(now), async () => null)).toEqual(["p9"]);
+    await expect(photosBetween(at(3), at(9), paged(now), async () => 5)).rejects.toThrow();
+  });
+
+  it("slices photos that are all there", async () => {
+    const list = loadedPhotos(
+      all.slice(0, 9).map((p) => ({ ...p, kind: "photo" })),
+      [],
+    );
+    expect(await list.idsBetween(at(6), at(4))).toEqual(["p4", "p5", "p6"]);
+  });
+});
 
 describe("timelineLayout", () => {
   it("gives every section its height from its number of photos", () => {

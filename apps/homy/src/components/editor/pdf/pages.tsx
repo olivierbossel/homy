@@ -1,7 +1,9 @@
+import { selectItems } from "@homy/core";
 import { ArrowLeft, ArrowRight, FileOutput, RotateCwSquare, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { pickKeys, pickMode } from "@/lib/selecting";
 import { cn } from "@/lib/utils";
 import { type EditPage, movePage } from "./model";
 import { MarkLook, PageCanvas, placeOf, viewOf } from "./page";
@@ -34,6 +36,19 @@ export function PagesGrid({
   const [dragged, setDragged] = useState<number | null>(null);
   /** The page would go before this one. */
   const [over, setOver] = useState<number | null>(null);
+  /** Where a range starts: the last page picked. */
+  const anchor = useRef<string | null>(null);
+  const pick = (e: MouseEvent | KeyboardEvent, id: string) => {
+    const next = selectItems(
+      pages.map((p) => p.id),
+      [...picked],
+      anchor.current,
+      id,
+      pickMode(e, true) ?? "toggle",
+    );
+    anchor.current = next.anchor;
+    onPick(new Set(next.selected));
+  };
   const move = (from: number, to: number) => {
     const id = pages[from]?.id;
     onMove(movePage(pages, from, to));
@@ -79,6 +94,7 @@ export function PagesGrid({
             onSelect: () => onDelete(alone),
           },
         ];
+        const keys = pickKeys((e) => pick(e, p.id));
         const name = t("pdf.page", { n: i + 1 });
         const before = over === i && dragged !== null && dragged !== i && dragged !== i - 1;
         return (
@@ -101,12 +117,10 @@ export function PagesGrid({
                   picked.has(p.id) && "bg-secondary ring-2 ring-primary",
                   dragged === i && "opacity-40",
                 )}
-                onClick={() => {
-                  const next = new Set(picked);
-                  if (!next.delete(p.id)) next.add(p.id);
-                  onPick(next);
-                }}
+                onClick={(e) => pick(e, p.id)}
+                onKeyUp={keys.onKeyUp}
                 onKeyDown={(e) => {
+                  keys.onKeyDown(e);
                   if (!e.altKey) return;
                   if (e.key === "ArrowLeft" && i > 0) move(i, i - 1);
                   else if (e.key === "ArrowRight" && i < pages.length - 1) move(i, i + 2);

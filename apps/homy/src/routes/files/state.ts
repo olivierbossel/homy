@@ -2,8 +2,9 @@ import {
   type FilesItem,
   type FilesSort,
   filesItems,
-  filesSelect,
   parentFilesPath,
+  type SelectHow,
+  selectItems,
   useFilesTree,
 } from "@homy/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -67,7 +68,7 @@ export interface Pane {
   selected: string[];
   /** The item the keyboard is on. */
   cursor: string | null;
-  select: (path: string, mode: "only" | "toggle" | "range") => void;
+  select: (path: string, how: SelectHow) => void;
   setSelected: (paths: string[]) => void;
   selectAll: () => void;
   clear: () => void;
@@ -181,8 +182,8 @@ export function usePane(
     items,
     selected: sel.selected,
     cursor: sel.cursor,
-    select: (p, mode) =>
-      setSel({ ...filesSelect(order, sel.selected, sel.anchor, p, mode), cursor: p }),
+    select: (p, how) =>
+      setSel({ ...selectItems(order, sel.selected, sel.anchor, p, how), cursor: p }),
     setSelected: (paths) => {
       const last = paths.at(-1) ?? null;
       setSel({ selected: paths, anchor: last, cursor: last });

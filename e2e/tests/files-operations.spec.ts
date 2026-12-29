@@ -15,7 +15,7 @@ async function put(token: string, folder: string, name: string, bytes = "hello")
 const option = (page: Page, pane: "1" | "2", name: string) =>
   page.getByTestId(`files-pane-${pane}`).getByRole("option", { name: new RegExp(`^${name}`) });
 
-/** Select an item without opening it: a plain click opens. */
+/** Select an item without opening it: a plain click opens. Starts Select mode. */
 const select = async (item: Locator) => {
   if ((await item.getAttribute("aria-selected")) !== "true")
     await item.click({ modifiers: ["ControlOrMeta"] });
@@ -79,6 +79,10 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+
+  // Esc stops selecting: a click opens again.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
 
   // Cut from the context menu, pasted in Mine: it leaves Family.
   await option(page, "1", "draft\\.txt").click({ button: "right" });
@@ -218,4 +222,95 @@ test("on a phone, a long press offers a file's actions @mobile", async ({ browse
   await expect(file).toHaveCount(0);
   await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
   await expect(file).toBeVisible();
+});
+
+test("Cmd+click starts selecting, Shift+click takes everything in between", async ({ browser }) => {
+  const { owner } = await household([]);
+  const r = await api("POST", "/api/files/folders", owner.token, {
+    parent: "shared/Files",
+    name: "Plans",
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  const names = ["a", "b", "c", "d", "e", "f"];
+  for (const n of names) await put(owner.token, "shared/Files", `${n}.txt`);
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?path=shared/Files");
+  const at = (n: string) => option(page, "1", `${n}\\.txt`);
+  const picked = page.getByTestId("files-pane-1").locator("[role=option][aria-selected=true]");
+  const done = page.getByRole("button", { name: "Done" });
+
+  // Shift + click adds the range, forwards then backwards, and keeps what was picked.
+  await at("a").click({ modifiers: ["ControlOrMeta"] });
+  await expect(done).toBeVisible();
+  await at("c").click();
+  await at("d").click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveText([/^a\.txt/, /^c\.txt/, /^d\.txt/]);
+  await at("f").click();
+  await at("e").click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveCount(5);
+  // A click drops one, and a folder is picked, not opened.
+  await at("a").click();
+  await option(page, "1", "Plans").click();
+  await expect(picked).toHaveText([/^Plans/, /^c\.txt/, /^d\.txt/, /^e\.txt/, /^f\.txt/]);
+  await option(page, "1", "Plans").click();
+
+  // Dragged together while selecting; the one left out stays.
+  await at("c").dragTo(option(page, "1", "Plans"));
+  await expect(at("c")).toHaveCount(0);
+  await expect(at("f")).toHaveCount(0);
+  await expect(at("a")).toBeVisible();
+  await page.getByTestId("files-pane-1").focus();
+  await page.keyboard.press("Escape");
+  await expect(done).toHaveCount(0);
+  await option(page, "1", "Plans").click();
+  for (const n of ["c", "d", "e", "f"]) await expect(at(n)).toBeVisible();
+});
+
+test("several items are picked in the Trash with Cmd and Shift", async ({ browser }) => {
+  const { owner } = await household([]);
+  const names = ["a", "b", "c", "d"];
+  for (const n of names) await put(owner.token, "shared/Files", `${n}.txt`);
+  const r = await api("POST", "/api/files/delete", owner.token, {
+    paths: names.map((n) => `shared/Files/${n}.txt`),
+  });
+  expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?trash=true");
+  const trash = page.getByTestId("files-trash");
+  const rows = trash.getByRole("listitem");
+  const ticked = trash.getByRole("checkbox", { checked: true });
+  await expect(rows).toHaveCount(4);
+
+  // A plain click on a row does nothing until something is picked.
+  await rows
+    .nth(0)
+    .getByText(/\.txt$/)
+    .click();
+  await expect(ticked).toHaveCount(0);
+  await rows
+    .nth(0)
+    .getByText(/\.txt$/)
+    .click({ modifiers: ["ControlOrMeta"] });
+  await rows
+    .nth(2)
+    .getByText(/\.txt$/)
+    .click({ modifiers: ["Shift"] });
+  await expect(ticked).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(ticked).toHaveCount(0);
+
+  // The boxes do the same.
+  await rows.nth(3).getByRole("checkbox").click();
+  await rows
+    .nth(1)
+    .getByRole("checkbox")
+    .click({ modifiers: ["Shift"] });
+  await expect(ticked).toHaveCount(3);
+  await rows
+    .nth(2)
+    .getByText(/\.txt$/)
+    .click();
+  await expect(ticked).toHaveCount(2);
+  await page.getByRole("button", { name: "Restore 2" }).click();
+  await expect(rows).toHaveCount(2);
 });

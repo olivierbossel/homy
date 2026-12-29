@@ -118,6 +118,11 @@ test("browse the household's files in every view, preview them and download a se
   await expect(pane.getByRole("button", { name: /^House/ })).toBeVisible();
   await view(page, "List");
 
+  // Esc stops the selecting that Ctrl or Cmd + click started: a click opens again.
+  await pane.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+
   // Backspace goes up; the breadcrumb goes further up; the folder downloads as a ZIP.
   await pane.focus();
   await page.keyboard.press("Backspace");

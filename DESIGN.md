@@ -205,7 +205,10 @@ measures the sizes on every page; a new page joins the list in `comfortable-ui.s
    the place and the active filters. When a page has sections or lists, the place opens a menu of
    them (`PlaceMenu`), or the page's own picker (albums in Photos).
 3. **Selection stays in reach.** While items are picked, the bar shows how to stop; what to do with
-   them stays in the floating bar at the bottom.
+   them stays in the floating bar at the bottom. Wherever several items can be picked, the gestures are the
+   same (`lib/selecting.ts`, `selectItems` in `packages/core`): Cmd/Ctrl + click on an item starts selecting
+   with it, a click then picks or drops one, Shift + click adds everything from the last one picked, and
+   Esc stops. Enter and Space take the same keys.
 4. **No end you can't reach.** A long collection loads as it scrolls, without a silent limit. When it
    can pass a few hundred items, it also offers a jump (to a date, a letter…).
 5. The bar never covers what has keyboard focus: `--page-top` is the free top of the window, which

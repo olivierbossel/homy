@@ -159,6 +159,21 @@ test("pages are put in order, turned and deleted", async ({ browser }) => {
   expect(now.getPage(0).getRotation().angle).toBe(90);
 });
 
+test("Shift picks the pages in between, with the keyboard too", async ({ browser }) => {
+  const { owner } = await household();
+  await put(owner, "scan.pdf", await pdf(["one", "two", "three", "four", "five"]));
+  const page = await edit(browser, owner, "scan.pdf");
+  await editor(page).getByRole("tab", { name: "Pages" }).click();
+  await thumb(page, 2).click();
+  await thumb(page, 4).click({ modifiers: ["Shift"] });
+  await expect(editor(page).getByText("3 pages selected")).toBeVisible();
+  await expect(thumb(page, 3)).toHaveAttribute("aria-pressed", "true");
+  await thumb(page, 1).focus();
+  await page.keyboard.press("Shift+Space");
+  await expect(editor(page).getByText("4 pages selected")).toBeVisible();
+  await expect(thumb(page, 5)).toHaveAttribute("aria-pressed", "false");
+});
+
 test("pages come from another PDF, and go to a new one", async ({ browser }) => {
   const { owner } = await household();
   await put(owner, "a.pdf", await pdf(["one"]));

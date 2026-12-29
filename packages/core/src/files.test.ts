@@ -6,7 +6,6 @@ import {
   filesItems,
   filesPathChain,
   filesPlace,
-  filesSelect,
   filesSpaceFolder,
   filesType,
   inFilesArea,
@@ -103,20 +102,6 @@ describe("files order", () => {
       "b9.jpg",
       "b10.jpg",
     ]);
-  });
-});
-
-describe("files selection", () => {
-  const order = ["a", "b", "c", "d"];
-  it("selects one, toggles and ranges", () => {
-    let s = filesSelect(order, [], null, "b", "only");
-    expect(s).toEqual({ selected: ["b"], anchor: "b" });
-    s = filesSelect(order, s.selected, s.anchor, "d", "range");
-    expect(s.selected).toEqual(["b", "c", "d"]);
-    s = filesSelect(order, s.selected, s.anchor, "c", "toggle");
-    expect(s.selected).toEqual(["b", "d"]);
-    s = filesSelect(order, s.selected, "d", "a", "range");
-    expect(s.selected).toEqual(["a", "b", "c", "d"]);
   });
 });
 

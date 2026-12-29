@@ -13,6 +13,9 @@ import { MOD } from "@/lib/keys";
 
 export { MOD };
 
+/** Named in the member's language. */
+const CLICK = "files.sc_click";
+
 const SHORTCUTS: [string[][], string][] = [
   [[["↑"], ["↓"], ["←"], ["→"]], "files.sc_move"],
   [
@@ -22,6 +25,8 @@ const SHORTCUTS: [string[][], string][] = [
     ],
     "files.sc_extend",
   ],
+  [[[MOD, CLICK]], "files.sc_select"],
+  [[["⇧", CLICK]], "files.sc_range"],
   [[["Enter"], [MOD, "↓"]], "files.sc_open"],
   [[["Backspace"], [MOD, "↑"]], "files.sc_up"],
   [[["Space"]], "files.sc_quickLook"],
@@ -63,7 +68,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
                   {keys.map((combo) => (
                     <KbdGroup key={combo.join("+")}>
                       {combo.map((k) => (
-                        <Kbd key={k}>{k}</Kbd>
+                        <Kbd key={k}>{k === CLICK ? t(k) : k}</Kbd>
                       ))}
                     </KbdGroup>
                   ))}

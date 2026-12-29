@@ -447,3 +447,47 @@ test("add a video and a Live Photo", async ({ browser }) => {
   const r = await api("GET", "/api/photos", owner.token);
   expect(r.json.items.map((p: { kind: string }) => p.kind).sort()).toEqual(["live", "video"]);
 });
+
+test("Cmd+click starts selecting, Shift+click takes the photos in between", async ({ browser }) => {
+  const { owner } = await household();
+  for (let i = 0; i < 6; i++)
+    await upload(
+      "/api/photos",
+      owner.token,
+      { name: `p${i}.png`, type: "image/png", bytes: png(200, 150, [40 * i, 90, 200 - 30 * i]) },
+      { space: "mine" },
+    );
+  const page = await signedIn(browser, owner);
+  await page.goto("/photos");
+  const photos = page.locator("main li button[data-arrow-item]");
+  const pressed = page.locator("main li button[data-arrow-item][aria-pressed=true]");
+  await expect(photos).toHaveCount(6);
+
+  await photos.nth(4).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByText("1 selected")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Backwards, then another one apart: what was picked stays.
+  await photos.nth(2).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("3 selected")).toBeVisible();
+  await photos.nth(0).click();
+  await expect(page.getByText("4 selected")).toBeVisible();
+  await expect(photos.nth(1)).toHaveAttribute("aria-pressed", "false");
+  await photos.nth(1).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("5 selected")).toBeVisible();
+
+  // Esc leaves, and a click opens again.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toBeVisible();
+  await expect(pressed).toHaveCount(0);
+
+  // The same with the keyboard alone.
+  await photos.nth(1).focus();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByText("1 selected")).toBeVisible();
+  await photos.nth(3).focus();
+  await page.keyboard.press("Shift+Space");
+  await expect(page.getByText("3 selected")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await photos.nth(0).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});

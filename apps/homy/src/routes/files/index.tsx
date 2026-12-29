@@ -75,6 +75,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useMedia } from "@/lib/media";
+import { useEscapeSelecting } from "@/lib/selecting";
 import { cn } from "@/lib/utils";
 import { FoundView } from "./found";
 import { InfoBeside, InfoPanel, useInfoTitle } from "./info";
@@ -368,6 +369,7 @@ export function FilesPage() {
     if (selecting) focusedPane.clear();
     setSelecting(!selecting);
   };
+  useEscapeSelecting(selecting && !mode, toggleSelecting);
   const showInfo = () => {
     if (desktop) setInfoPref("on");
     else setInfoSheet(true);
@@ -856,6 +858,7 @@ export function FilesPage() {
       iconSize,
       setIconSize,
       selecting,
+      onSelecting: () => setSelecting(true),
       onShow: show(id),
       onOpen: open(id),
       onQuickLook: (item: FilesItem) => quickLook(id, item),

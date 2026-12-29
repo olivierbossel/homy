@@ -196,6 +196,24 @@ test("photos picked far apart are deleted together", async ({ browser }) => {
   await expect(page.getByText(`${TOTAL - 2} photos`)).toBeVisible();
 });
 
+test("Shift+click picks years of photos that were never shown", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { owner } = await household();
+  await manyPhotos(owner);
+  const page = await signedIn(browser, owner);
+  await openPhotos(page);
+  await photos(page)
+    .nth(2)
+    .click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByText("1 selected")).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const oldest = month(page, "January 2019").locator("button[data-arrow-item]");
+  await oldest.nth(8).click({ modifiers: ["Shift"] });
+  // All but two at the start and one at the end.
+  await expect(page.getByText(`${TOTAL - 3} selected`)).toBeVisible();
+  await expect(oldest.last()).toHaveAttribute("aria-pressed", "false");
+});
+
 test("a link opens a photo of any age, among its neighbours", async ({ browser }) => {
   test.setTimeout(60_000);
   const { owner } = await household();

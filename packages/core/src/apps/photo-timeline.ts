@@ -2,12 +2,19 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useApi, useSession } from "../provider";
+import { selectItems } from "../selection";
 import { useAppEnabled } from "./index";
 import { type Photo, type PhotoFilters, photoKeys, photoSection } from "./photos";
 
 export type PhotoGrouping = "day" | "month" | "year";
 /** A part of the timeline: its key (see `sectionLabel`) and how many photos it has. */
 export type TimelineSection = Pick<Schemas["PhotoSection"], "key" | "count">;
+
+/** A photo and its position when it was seen there. */
+export interface TimelinePlace {
+  id: string;
+  index: number;
+}
 
 /** Photos in order, of which only some are loaded. */
 export interface PhotoList<T = Photo> {
@@ -18,13 +25,16 @@ export interface PhotoList<T = Photo> {
   photoAt: (index: number) => T | undefined;
   /** Load the photos from one position to another, for one of the places that show them. */
   ensure: (from: number, to: number, who?: "grid" | "viewer") => void;
+  /** The photos from one to another, both included, those that aren't loaded too. */
+  idsBetween: (from: TimelinePlace, to: TimelinePlace) => Promise<string[]>;
 }
 
 /** How many photos are loaded at a time. */
 export const TIMELINE_PAGE = 100;
+const PAGES_AT_ONCE = 4;
 
 /** Photos that are all there already (search results, a shared album). */
-export function loadedPhotos<T extends { kind: string }>(
+export function loadedPhotos<T extends { id: string; kind: string }>(
   photos: T[],
   sections: TimelineSection[],
 ): PhotoList<T> {
@@ -34,7 +44,45 @@ export function loadedPhotos<T extends { kind: string }>(
     sections,
     photoAt: (i) => photos[i],
     ensure: () => {},
+    idsBetween: async (from, to) => {
+      const ids = photos.map((p) => p.id);
+      return selectItems(ids, [], from.id, to.id, "range").selected;
+    },
   };
+}
+
+/**
+ * The photos between two, read page by page. Photos added or removed since move the others:
+ * when the ends aren't where they were, `locate` says where they are now (null: gone).
+ */
+export async function photosBetween(
+  from: TimelinePlace,
+  to: TimelinePlace,
+  page: (n: number) => Promise<{ id: string }[]>,
+  locate: (id: string) => Promise<number | null>,
+): Promise<string[]> {
+  const read = async (a: number, b: number) => {
+    const [low, high] = [Math.min(a, b), Math.max(a, b)];
+    const first = Math.floor(low / TIMELINE_PAGE);
+    const last = Math.floor(high / TIMELINE_PAGE);
+    const ids: string[] = [];
+    // A few at a time: a range can hold years of photos.
+    for (let n = first; n <= last; n += PAGES_AT_ONCE) {
+      const some = Array.from({ length: Math.min(PAGES_AT_ONCE, last - n + 1) }, (_, i) => n + i);
+      for (const items of await Promise.all(some.map(page))) ids.push(...items.map((p) => p.id));
+    }
+    const start = first * TIMELINE_PAGE;
+    const found = ids.slice(low - start, high - start + 1);
+    const ends = a <= b ? [from.id, to.id] : [to.id, from.id];
+    return found[0] === ends[0] && found.at(-1) === ends[1] ? found : null;
+  };
+  const there = await read(from.index, to.index);
+  if (there) return there;
+  const [a, b] = await Promise.all([locate(from.id), locate(to.id)]);
+  if (a === null || b === null) return [to.id];
+  const moved = await read(a, b);
+  if (!moved) throw new Error("the photos changed while they were being selected");
+  return moved;
 }
 
 /** The sections of photos that are in order of their dates. */
@@ -156,6 +204,13 @@ export function usePhotoTimeline(filters: Omit<PhotoFilters, "limit">, grouping:
     sections: list as TimelineSection[],
     photoAt: (i: number) => loaded.get(Math.floor(i / TIMELINE_PAGE))?.[i % TIMELINE_PAGE],
     ensure,
+    idsBetween: (from: TimelinePlace, to: TimelinePlace) =>
+      photosBetween(
+        from,
+        to,
+        async (n) => (await qc.fetchQuery({ ...page(n), staleTime: 30_000 })).items,
+        async (id) => (await find(id)).index,
+      ),
   };
 }
 

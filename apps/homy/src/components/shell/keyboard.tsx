@@ -32,7 +32,7 @@ const SETTINGS: { key: string; to: string; label: string }[] = [
 ];
 
 /** True when a key press belongs to what the member is typing or to an open dialog or menu. */
-function busy(e: KeyboardEvent): boolean {
+export function busy(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return true;
   const el = e.target as HTMLElement | null;
   if (el?.closest("input, textarea, select, [contenteditable=true], [role=textbox]")) return true;

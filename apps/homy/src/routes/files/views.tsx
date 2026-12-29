@@ -33,8 +33,9 @@ export interface ViewProps {
   cutPaths: string[];
   paneId: "1" | "2";
   iconSize: IconSize;
-  /** Select mode (touch screens): a tap ticks an item. */
+  /** Select mode: a click or a tap ticks an item. */
   selecting: boolean;
+  onSelecting: () => void;
   /** Show a file's information (a click); opening it takes a double click or Enter. */
   onShow: (item: FilesFile) => void;
   onOpen: (item: FilesItem) => void;
@@ -63,16 +64,24 @@ function Option({
   children: React.ReactNode;
   extra?: Record<string, unknown>;
 }) {
-  const { pane, paneId, selecting, onShow, onOpen, actionsFor, dropInto, cutPaths } = props;
-  const pointer = useItemPointer({ selecting, onSelect: pane.select, onShow, onOpen });
+  const { pane, paneId, selecting, onSelecting, onShow, onOpen } = props;
+  const { actionsFor, dropInto, cutPaths } = props;
+  const pointer = useItemPointer({
+    selecting,
+    onSelecting,
+    onSelect: pane.select,
+    onShow,
+    onOpen,
+  });
   const selected = pane.selected.includes(item.path);
   const [over, setOver] = useState(false);
   const target = item.type === "folder" && item.can_edit;
   const drag = {
-    draggable: !selecting && finePointer,
+    draggable: finePointer,
     onDragStart: (e: DragEvent) => {
       const paths = selected ? pane.selected : [item.path];
-      if (!selected) pane.select(item.path, "only");
+      // While selecting, what is ticked stays ticked.
+      if (!selected && !selecting) pane.select(item.path, "only");
       e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(paths));
       e.dataTransfer.setData("text/plain", paths.join("\n"));
       e.dataTransfer.effectAllowed = "copyMove";

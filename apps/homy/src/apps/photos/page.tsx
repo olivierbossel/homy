@@ -21,6 +21,7 @@ import {
   type Space,
   sectionLabel,
   subAlbums,
+  type TimelinePlace,
   useAddToAlbum,
   useAiSettings,
   useAlbumFromSearch,
@@ -78,7 +79,15 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
@@ -111,6 +120,7 @@ import { useMedia } from "@/lib/media";
 import { tileStyle } from "@/lib/modules";
 import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
+import { pickKeys, pickMode, useEscapeSelecting } from "@/lib/selecting";
 import { useUserSettings } from "@/lib/user-settings";
 import { useAlbumAddress } from "./album-address";
 import { AlbumPicker } from "./album-picker";
@@ -335,9 +345,22 @@ export function PhotosPage() {
 
   const grid = useGrid(prefs?.grid);
 
+  // Where a range starts: the last photo picked.
+  const anchor = useRef<TimelinePlace | null>(null);
+  // Another object once cleared, for a range that is still being read.
+  const round = useRef({});
+  const clearSelection = useCallback(() => {
+    anchor.current = null;
+    round.current = {};
+    setSelected(new Set());
+  }, []);
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
-  useEffect(() => setSelected(new Set()), [selecting, albumId, q, person, place, event]);
+  useEffect(clearSelection, [clearSelection, albumId, q, person, place, event]);
+  useEffect(() => {
+    if (!selecting) clearSelection();
+  }, [selecting, clearSelection]);
+  useEscapeSelecting(selecting, () => setSelecting(false));
   const picked = useLeaving(selecting && selected.size > 0 ? selected : null);
 
   const searchField = useRef<HTMLInputElement>(null);
@@ -452,13 +475,26 @@ export function PhotosPage() {
     onAdd: (list, space) => void uploadFiles(list, space),
   });
 
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const pick = async (id: string, index: number, how: "toggle" | "extend") => {
+    const from = anchor.current;
+    if (how === "toggle" || !from || !selected.size) {
+      setSelecting(true);
+      anchor.current = { id, index };
+      setSelected((s) => {
+        const next = new Set(s);
+        if (how === "extend" || !next.delete(id)) next.add(id);
+        return next;
+      });
+      return;
+    }
+    const mine = round.current;
+    try {
+      const ids = await shown.idsBetween(from, { id, index });
+      if (round.current === mine) setSelected((s) => new Set([...s, ...ids]));
+    } catch (e) {
+      if (round.current === mine) toast.error(errorMessage(e, t));
+    }
+  };
 
   // The viewer's button, which has the focus again when the member keeps the photo.
   const deleteButton = useRef<Element | null>(null);
@@ -990,7 +1026,11 @@ export function PhotosPage() {
                       photo={p}
                       selecting={selecting}
                       selected={selected.has(p.id)}
-                      onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
+                      onClick={(e) => {
+                        const how = pickMode(e, selecting);
+                        if (how) void pick(p.id, i, how);
+                        else setOpenIndex(i);
+                      }}
                     />
                   </li>
                 </ItemMenu>
@@ -1166,7 +1206,7 @@ function Thumb({
   photo: Photo;
   selecting: boolean;
   selected: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent | KeyboardEvent) => void;
 }) {
   const { t, i18n } = useTranslation();
   const img = usePhotoImage(photo.id, true, photoVersion(photo));
@@ -1205,6 +1245,7 @@ function Thumb({
     <button
       type="button"
       onClick={onClick}
+      {...pickKeys(onClick)}
       aria-pressed={selecting ? selected : undefined}
       aria-label={label}
       data-arrow-item

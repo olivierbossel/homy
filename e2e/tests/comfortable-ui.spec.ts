@@ -287,14 +287,14 @@ test("one click opens a folder, two a file; Ctrl or Cmd selects @mobile", async 
     await expect(page.getByRole("button", { name: "Download 2 items" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } else {
-    // A finger selects in Select mode; Done leaves it.
+    // A finger selects in Select mode, which Cmd or Ctrl + click starts too; Done leaves it.
     await options(page).click();
     await page.getByRole("menuitem", { name: "Select" }).click();
     await file(page, "plan").click();
     await file(page, "Garden").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "Done" }).click();
   }
+  await page.getByRole("button", { name: "Done" }).click();
 
   await file(page, "Garden").click();
   await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
