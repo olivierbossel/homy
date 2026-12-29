@@ -1,7 +1,7 @@
 // `pnpm e2e:full`: every end-to-end test and every server test on `main` as it is now, in a checkout of its own and at low
 // priority, so that work goes on meanwhile. Start it in the background after a merge.
 // It runs on this computer, and does nothing when the code is the one of the last full run.
-//   pnpm e2e:full --due     also nothing when the last full run is less than a day old
+//   pnpm e2e:full --due     also nothing when the last full run passed less than a day ago
 //   pnpm e2e:full --force   whatever the last run was
 //   pnpm e2e:full --status  the last run, and what failed
 import { execFileSync, spawn } from "node:child_process";
@@ -17,9 +17,9 @@ import {
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { codeKey } from "./e2e-related.mjs";
+import { fullRunDue } from "./runs.mjs";
 import { mainCheckout } from "./server-binary.mjs";
 
-const DAY = 24 * 3600_000;
 const main = mainCheckout();
 const dir = join(main, "node_modules", ".cache", "homy-e2e");
 const [LAST, LOCK, LOG] = ["last.json", "running.pid", "full.log"].map((f) => join(dir, f));
@@ -56,10 +56,8 @@ async function run() {
   const force = process.argv.includes("--force");
   if (!force && last?.commit === commit)
     return console.log(`Nothing new on main.\n${describe(last)}`);
-  if (!force && last && process.argv.includes("--due")) {
-    if (Date.now() - Date.parse(last.at) < DAY)
-      return console.log(`Not due yet.\n${describe(last)}`);
-  }
+  if (!force && process.argv.includes("--due") && !fullRunDue(last, commit))
+    return console.log(`Not due yet: nothing was run.\n${describe(last)}`);
   mkdirSync(dir, { recursive: true });
   if (running()) return console.log("A full run is under way already.");
   rmSync(LOCK, { force: true });

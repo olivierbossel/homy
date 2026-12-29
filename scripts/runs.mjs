@@ -54,10 +54,21 @@ export function timing(kind, size, { file = cache("homy-runs.json"), now = Date.
   };
 }
 
+const DAY = 86_400_000;
+/**
+ * Whether the daily full run is due for `commit`: the last one is a day old, or it failed and `main`
+ * has moved since, as the fix may be there.
+ */
+export function fullRunDue(last, commit, now = Date.now()) {
+  if (!last) return true;
+  if (last.commit === commit) return false;
+  return !last.passed || now - Date.parse(last.at) >= DAY;
+}
+
 /** A line when the last full run (`pnpm e2e:full`) failed, is missing or is over two days old. */
 export function fullRunWarning(last = read(cache("homy-e2e", "last.json")), now = Date.now()) {
   if (process.env.CI) return null;
-  const days = last ? Math.floor((now - Date.parse(last.at)) / 86_400_000) : 0;
+  const days = last ? Math.floor((now - Date.parse(last.at)) / DAY) : 0;
   const state = !last
     ? "has never run"
     : !last.passed

@@ -65,6 +65,11 @@ test("what every page uses asks for the tests that walk every page", () => {
   has(pick(["apps/homy/src/router.tsx"]), "auth", "households");
 });
 
+test("a script asks for one test that starts everything; the fake services for more", () => {
+  assert.deepEqual(pick(["scripts/heavy.mjs", "scripts/clean.mjs"]), ["auth"]);
+  has(pick(["scripts/fakes/imap.mjs"]), "auth", ...GUARDS);
+});
+
 test("the website and the demo data ask for nothing: the app has none of them", () =>
   assert.deepEqual(pick(["apps/site/src/pages/index.astro", "dev/demo/index.ts"]), []));
 

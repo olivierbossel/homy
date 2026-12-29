@@ -121,6 +121,8 @@ export function related(
       /\.(md|test\.\w+)$|^(openspec|dev|docs|\.github|apps\/site)\/|\/tests\/|\/i18n\//.test(file)
     )
       return;
+    // What starts these tests, not what the pages are made of: one that signs in shows that it works.
+    if (/^scripts\/(?!fakes\/)/.test(file)) return add(["auth"], why);
     if (/^(package\.json|pnpm-lock\.yaml|scripts\/|e2e\/)|Cargo\.(toml|lock)$/.test(file))
       return add([...GUARDS, "auth"], why);
     if (/^apps\/server\/(src|public)\/|^apps\/server\/[^/]+$/.test(file))
