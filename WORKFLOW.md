@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (agents report the progress and time left of long tasks)\
+> **Last updated:** 2026-12-29 (narrower choice of tests, one compilation per run, short jobs first, updating a setup)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -11,7 +11,8 @@
 For projects where several people or AI agents work at the same time on one machine, each in its own
 git worktree. It applies to any stack. To adopt it, follow [Adopting it](#adopting-it), build the
 commands with [How to build it](#how-to-build-it), and paste
-[Rules for agents](#rules-for-agents) into the project's `CLAUDE.md` or `AGENTS.md`.
+[Rules for agents](#rules-for-agents) into the project's `CLAUDE.md` or `AGENTS.md`. If the project
+already follows an older version, go to [Updating an existing setup](#updating-an-existing-setup).
 
 ## The idea
 
@@ -35,7 +36,9 @@ second.
 | After a merge | The full suite, at most once a day, at low priority | No |
 | Before a release | The full suite, on the exact release commit | Yes |
 
-If the full suite fails on the main branch, fixing it comes before the next feature.
+If the full suite fails on the main branch, fixing it comes before the next feature. The choice of tests
+is only safe while the full suite runs and passes: when it is failing or overdue, `test:related` says so
+at the top of its output.
 
 Don't select what is already fast. If all the unit tests take a few seconds, run them all.
 
@@ -73,8 +76,11 @@ files. Then map each changed file to tests:
 | Code of one feature | The tests of that feature |
 | A component used by a few pages | The tests of those pages |
 | A component, style or hook used everywhere | A few "guard" tests that visit every page |
-| Lockfile, build settings, shared core code | Everything, or the guards for slow browser tests |
+| A shared module | The tests of the features that use it; everything when most of them do |
+| Lockfile, build settings, code that everything stands on | Everything, or the guards for slow browser tests |
 | Documents, translations | Nothing |
+| A generated file (API client, schema, types) | Nothing: what it is generated from chooses the tests |
+| Only lines that declare a module (`mod x;`, a line of an index file) | Nothing: the module's own file chooses |
 | Only the value of corners or colors | Only the tests that measure them |
 | A file with no known mapping | Everything, and say so |
 
@@ -83,6 +89,9 @@ files. Then map each changed file to tests:
   covers, matching folder and file names works well when tests are named after features.
 - Provide a `--list` option that shows what would run **and which file asked for it**, and a way to
   name tests by hand.
+- **Look for the files that change in most branches** (module lists, generated clients, registries,
+  lockfiles). One of them placed under "everything" cancels the whole system without anyone noticing.
+- Skipping generated files needs a check, in the lint or in CI, that they match their source.
 - Test the picker itself. Replay it on the last 50 to 100 commits: if most of them run everything,
   look at which files cause it and place them better.
 
@@ -98,6 +107,8 @@ What keeps this correct:
   pass, or small changes add up unnoticed.
 - Record passes per test file, even when another file failed. After a fix, only the failed ones run.
 - Record nothing if the code was edited during the run, or if the run was interrupted.
+- A file that the picker can't place cancels every skip, which is right for a truly unknown file and
+  very costly for one that changes all the time. Place generated files and module lists first.
 - A test that passed on a retry, or that was never reached, is not a pass.
 - The full suite only skips what passed on **exactly** the same code. It is the check on the picker,
   so it can't rely on the picker.
@@ -114,6 +125,12 @@ From the simplest to the most effective:
 3. **Build folders:** start a new worktree's build folder as a copy of the closest worktree's.
    Copy-on-write makes it take seconds and almost no disk space (`cp -cR` on APFS,
    `cp -R --reflink=auto` on btrfs and XFS).
+
+**Compile once per run.** Several build commands in a row, each for other packages or targets, may
+compile the same code again with other options or features. Build everything that the run needs with one
+command and one set of options, then run the test programs. To check it, count how many times each
+package is compiled in the output of one run: a library should appear once, or twice if its own unit
+tests need another build.
 
 Don't point every worktree at one build folder: builds wait for each other's lock, and one branch's
 output can replace another's.
@@ -142,6 +159,11 @@ above the number of cores means that everything is slow because too much runs at
 - Put heavy work (compilation, browser tests) of **all worktrees** behind one small queue, for example
   two places. A place is a lock file holding a process number. If that process is gone, the place is
   free. What a job starts uses the job's own place, otherwise it waits for itself.
+- **Short jobs go first.** Otherwise a test of 30 seconds waits behind a run of 25 minutes. Order those
+  that wait by expected time, taken from earlier runs, and let a job that has waited long enough
+  (10 minutes, for example) go before any other, so that long ones get their turn.
+- Hold a place only while working: choose the tests and check what already passed before taking it.
+- Count memory as well as processors. When swap is nearly full, one place is faster than two.
 - Run the background suite at low priority (`nice`), with few workers, and allow only one at a time.
 - Don't raise timeouts to hide a saturated machine. Reduce what runs at once.
 
@@ -163,7 +185,9 @@ Each worktree can hold gigabytes of build output, and a full disk stops everyone
 - When each test gets a database, create it from a prepared template instead of replaying every
   migration.
 - Treat an unstable test as a bug: fix it, don't rerun it until it passes.
-- When a check is slow, measure where the time goes before changing anything.
+- When a check is slow, measure where the time goes before changing anything. Every run ends with one
+  line that splits its time: `waited 9 min, compiled 7 min, tested 1 min`. Each part has its own cure:
+  the queue, the builds, the choice of tests.
 
 ## How to build it
 
@@ -199,14 +223,16 @@ git ls-files --others --exclude-standard      # new files
 
 1. A test file: itself.
 2. A test helper or fixture: the tests whose source mentions it. If every test uses it, the guards.
-3. A document, a translation, a unit test: nothing.
-4. A file where only corner or color values changed: only the tests that measure those (see below).
+3. A document, a translation, a unit test, a generated file: nothing. List the generated files by name.
+4. A file where only corner or color values changed: only the tests that measure those (see below). A
+   file where only module declarations were added or removed: nothing (see below).
 5. A lockfile, build setting or test setting: the guards and the sign-in test, or everything if that
    is affordable.
 6. A file in a feature's folder: the tests named after the feature. For a page, also the guards that
    measure pages.
-7. A shared component: follow the imports up to the pages that use it. Up to about 4 pages, apply rule
-   6 to each. More, or none found: the guards.
+7. A shared component or module: follow the imports up to the pages or features that use it. Up to about
+   4, apply rule 6 to each. More, or none found: the guards for browser tests, everything for the others.
+   Do it on the server too: a new shared file, whose name no test has, is otherwise unknown.
 8. Anything else: everything (or the guards and the sign-in test for slow browser tests), and add the
    file to `unknown` so that the command prints it.
 
@@ -219,12 +245,23 @@ share a word. Two additions make this work in practice:
 
 - a small table of aliases, for areas whose tests have other names (`money` → `budget`, `invoice`);
 - in a feature with more than about 4 tests, keep only those that match the file's own subject, plus
-  the feature's main test (`photos/album-picker` → `photo-albums` and `photos`, not all of `photo-*`).
+  the feature's main test (`photos/album-picker` → `photo-albums` and `photos`, not all of `photo-*`);
+- for the feature's main page, which has no subject of its own, take the subjects from the names of the
+  functions and components around the changed lines. Keep the tests that match them, the main test and
+  the page guards. If nothing matches, run all of the feature's tests.
+
+An alias must not be wider than the thing: `share-link` is about the tests of sharing, not about every
+test of files.
 
 **Recognize changes of looks.** Read the file at `$base` and now. In both, replace every corner value
 with a placeholder, then every color value. If the two texts are then equal, nothing else changed.
 Replace values only, so that adding or removing a class still counts as a change. Don't treat as looks
 what can hide something or has a meaning: transparency, the color of errors, sizes, spacing.
+
+**Recognize module declarations** in the same way: remove the lines that only declare a module from both
+versions. If the texts are then equal, the file asks for nothing. The compiler finds a wrong declaration,
+and the declared file is in the list of changes with its own tests. A line with a condition or an
+attribute, or a re-export under another name, is a real change.
 
 **The command**, `test:related`:
 
@@ -240,7 +277,9 @@ It exits with an error when a test fails **or when the tests could not start**.
 
 **Test the picker** with at least one case per rule above, one that checks that every guard exists, and
 one that checks that a page does *not* ask for another feature's tests. Then replay it on the last 50
-to 100 commits and read which files ask for the most.
+to 100 commits, and on the branches under way. Read which files ask for the most and how often everything
+runs. If that is more than about one commit in ten, place the files that cause it. Do it again every few
+weeks: projects grow new shared files.
 
 ### Part 2: a run that meets no other
 
@@ -279,11 +318,13 @@ for each stored version where the test passed:
         skip the test
 ```
 
+- Leave generated files out of `changed`, as rule 3 of the picker does: they must be neither unknown nor
+  a reason to run a test again.
 - With `--all` or names given by hand, skip only what passed on exactly the same version.
 - Write to a temporary file, then rename it, since several runs may write at once. Keep the newest 50.
 
-**Test it:** a relevant change runs the test again, an unrelated one doesn't, and two small changes in
-a row are compared with the version that really ran.
+**Test it:** a relevant change runs the test again, an unrelated one doesn't, a generated file
+that changed alone doesn't, and two small changes in a row are compared with the version that really ran.
 
 ### Part 4: the queue
 
@@ -293,12 +334,22 @@ alive: if it isn't, the place is free. Otherwise wait half a second and try agai
 are waiting. Set an environment variable for the processes you start, so that a test run which starts a
 build doesn't wait for its own place. Put builds and slow tests of all worktrees behind it.
 
+To let short jobs go first, each waiting job also writes a file with its process number, the time it
+arrived and its expected time (from the last runs of the same tests, or their number when there are none).
+When a place is free, only the first in line takes it: a job that has waited more than 10 minutes, then the
+shortest one. Ignore the files of processes that are gone. When a job waits, print what holds the places
+and since when.
+
+**Test it:** a short job passes a long one that arrived before it, a long one gets its turn after the
+limit, and a job killed while it waits blocks nobody.
+
 ### Part 5: the full suite
 
 `test:full` runs `test:related --all` on the main branch's latest commit, in a temporary worktree, at low
 priority and with few workers. It uses no place in the queue, and a lock file allows one at a time. It
 writes the commit, date, result and failed tests to a file that `--status` prints. `--due` does nothing
-if the last run is less than a day old.
+if the last run is less than a day old. `test:related` reads the same file, and prints one line when the
+last run failed or is more than two days old.
 
 ### Check the result
 
@@ -311,6 +362,11 @@ Do each of these and look at what runs:
 5. Add a file in a folder that the picker doesn't know: it is reported, and more runs, not less.
 6. Stop a run halfway: no server, database, folder or place in the queue is left.
 7. Make the servers fail to start: the command exits with an error, and nothing is recorded as passed.
+8. Add a shared module with its declaration line, used by one feature: that feature's tests, not all.
+9. Generate the API client again after a change of one route: the tests of that route's feature, and those
+   that passed before stay skipped.
+10. Start a long run in both places, then a long and a short job: the short one goes first.
+11. Read the output of one run: each package is compiled once, and the last line splits the time.
 
 ## Adopting it
 
@@ -335,11 +391,32 @@ Suggested commands, whatever the task runner:
 | `test:full` | Everything, on the main branch, in the background (`--due`, `--status`) |
 | `clean` | Deletes what can be rebuilt (`--check` only shows sizes) |
 
+### Updating an existing setup
+
+For the agent asked to bring a project in line with this file. Do it in a worktree of its own, since it
+changes shared scripts, and tell the other sessions.
+
+1. **Compare.** Read the scripts, not only the documents, and list which rules of this file they lack.
+2. **Measure.** From the logs of recent runs, split the time of each into waiting, compiling and testing.
+   Run `test:related --list` in each worktree and replay the picker on the last 100 commits: note how
+   often everything runs, and because of which file. Note the load and the swap.
+3. **Check the safety net first.** If the last full run failed or is too old, repair that before making
+   the choice narrower.
+4. **Fix by gain,** each in its own commit with its tests. The usual order: files that change in most
+   branches and run everything; generated files that cancel the memory; repeated compilation; the order
+   of the queue; features whose main page asks for too many tests.
+5. **Update what contradicts it.** Tests of the picker may assert the old behavior (such as "the module
+   list runs everything"): change them on purpose, and say so in the commit.
+6. **Measure again** with the same commits, report before and after, and run the full suite once. Undo
+   what brought nothing.
+
 ### It works when
 
 - A change to one feature runs a small part of the suite.
 - Running the same command twice runs nothing the second time.
 - After one failure, the next run starts with the failed tests only.
+- Everything runs for fewer than about one commit in ten.
+- A run spends more time testing than waiting and compiling, except after a large change.
 - A new worktree is ready to test without recompiling what others already compiled.
 - The full suite rarely finds what the related tests missed. When it does, add the missing mapping to
   the picker in the same commit as the fix.
@@ -350,12 +427,23 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 
 ```markdown
 ## Development workflow
+- **Always show progress. This is mandatory in every task, whatever its size or length.** Write a
+  `**PROGRESS n%**` line in every message until the task is done, from the first one: while reading
+  and writing code too, not only during builds and tests. For a task with several steps, write the
+  `**OVERALL n%**` line when it starts as well. The formats are below.
+- Never go more than about 30 seconds without a message. Run any command that may take longer in the
+  background, wait for it 30 seconds at a time, and report in between.
 - Work in your own worktree and branch, not in the main checkout. Exception: a quick change of looks
   or words (corners, colors, a label) goes straight in the main checkout with lint, types and a look
   in the app, without slow tests; commit only your own files. Before editing a shared file,
   check that no other worktree has changes in it, and agree with the session that does.
 - Before a commit, run lint, types and `test:related`. It chooses the tests from what the branch
   changes and skips those that already passed. Don't run the full suite, and don't wait for it.
+- While coding, run only the test of the thing you change, by name. Run `test:related` once, when the
+  work is ready to commit, not after each edit.
+- Read `test:related --list` before running it. If a small change asks for everything, or for the tests
+  of other features, find the file that asks for it and report it, or fix the picker as a task of its
+  own. Don't leave out tests by hand to go faster.
 - Add a test by hand when your change reaches something that `test:related --list` doesn't show.
 - After a rebase, run `test:related` again: it runs only what the new changes touch.
 - After a merge, start `test:full --due` in the background and continue. If the last one failed
@@ -368,19 +456,18 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - When a check is slow, find out why and fix that. Don't skip it.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
-- When something takes time (more than a few minutes, or left running in the background), report how
-  far it is with `**PROGRESS n%** - what is running - __time left__` on its own line, one line for each
-  thing under way. In the middle, sum up in a few words the step that takes time, such as
-  `**PROGRESS 60%** - Browser tests of the photo pages - __about 4 min left__`, not the name of the
-  session's whole task; `n` is how far that step is, and the time left is for that step too. Estimate
-  it from what has run so far (time spent, tests or files done out of the total) or from an earlier
-  run, and correct it in each report. With nothing to base it on yet, write `time left unknown`
-  rather than a guess. Do it when the step starts, then about every 30 seconds until its end:
-  wait for it 30 seconds at a time and report in between, instead of ending the turn in silence. Add
-  a few words on what is left after it. Never write 100%: say that the step is done and go on.
+- Each progress report is one short line for each thing under way: `**PROGRESS n%** - <step in a few words>`,
+  such as `**PROGRESS 60%** - Browser tests of the photo pages`. Name the step that takes time, not
+  the session's whole task; `n` is how far that step is. Base `n` on countable work (tests or files
+  done out of the total), so that the pace can be measured. Add ` - __about <time> left__` only with
+  a real basis, such as an earlier run of the same step; otherwise leave it out, because the time
+  left is measured from the pace of your reports. Don't estimate it again in each report. Never
+  write 100%: say that the step is done, add a few words on what is left, and go on.
+- For a task with several steps, add `**OVERALL n%** - step <i> of <total>: <step>` on its own line
+  when a step starts or ends, not every 30 seconds; `n` is how far the session's whole task is.
 - End the message with the state of the work, each on its own line: `**MERGED SUCCESSFULLY**` after a
   checked merge, or `**WAITING FOR MERGE**` with what blocks it. Then `**TASK COMPLETED**`, in a
   worktree or not, only when everything asked is done, tested, committed and merged as needed: the
   user clears the session on it. Never write it while something is left, waiting or failing.
-- Report what ran, what was skipped and why.
+- Report what ran, what was skipped and why, and how long it waited, compiled and tested.
 ```
