@@ -154,8 +154,8 @@ test("the context menu moves, shares and merges contacts", async ({ browser }) =
 
   // Share: a QR code and a .vcf.
   await page.getByRole("button", { name: "More actions: Coach Jaccard" }).click();
-  await page.getByRole("menuitem", { name: "Share" }).click();
-  const share = page.getByRole("dialog", { name: "Share Coach Jaccard" });
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  const share = page.getByRole("dialog", { name: "Share “Coach Jaccard”" });
   await expect(share.getByRole("img", { name: "QR code with this contact" })).toBeVisible({
     timeout: 15_000,
   });

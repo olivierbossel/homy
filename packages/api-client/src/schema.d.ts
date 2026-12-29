@@ -5732,8 +5732,30 @@ export interface paths {
         };
         /** A file of a link. Downloads (as attachments) only when the link allows them. */
         get: operations["share_content"];
-        put?: never;
+        /**
+         * Save a file of a link that lets visitors change it; what it was becomes an earlier version. 409
+         *     (`changed`) when it has another content than the one the change started from.
+         */
+        put: operations["share_save"];
         post?: never;
+        /** Put a file of a shared folder that lets visitors change it in the Trash. */
+        delete: operations["share_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a file to a shared folder (`path`: one inside it) that lets visitors change it. */
+        post: operations["share_add_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5808,6 +5830,40 @@ export interface paths {
         get: operations["share_photo_video"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit a picture of a link that lets visitors change it, in place. */
+        post: operations["share_picture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename a file of a shared folder that lets visitors change it. */
+        post: operations["share_rename"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5976,6 +6032,40 @@ export interface paths {
         };
         /** A page's photo or the preview of the finished page, as JPEG. */
         get: operations["scan_page_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shares/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send one of the member's links by email. */
+        post: operations["share_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shares/ways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the member can share, besides what an item itself allows. */
+        get: operations["share_ways"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6983,6 +7073,11 @@ export interface components {
             added: components["schemas"]["ShoppingItem"][];
             /** @description Names skipped because they are already on the list. */
             skipped: string[];
+        };
+        /** @description Where a visitor's file went. */
+        AddedFile: {
+            /** @description Its path inside the shared folder: a name already there got a number. */
+            path: string;
         };
         AddressBook: {
             /**
@@ -9721,6 +9816,11 @@ export interface components {
              */
             url?: string | null;
         };
+        /**
+         * @description What a link opens, which says where to look for it.
+         * @enum {string}
+         */
+        LinkKind: "files" | "contacts" | "calendar";
         LinkedDocument: {
             /** Format: date-time */
             created_at: string;
@@ -10982,18 +11082,33 @@ export interface components {
             album_id?: string | null;
             /** @description Visitors may download (files, and folders as ZIP). Default: yes. */
             allow_download?: boolean | null;
+            /**
+             * @description Files and folders: visitors may change them, and add, rename and delete files in a folder.
+             *     Default: no.
+             */
+            allow_edit?: boolean | null;
             /** @description Albums: visitors may add photos, which wait to be accepted. Default: no. */
             allow_uploads?: boolean | null;
+            /**
+             * Format: uuid
+             * @description A document, instead of `path`.
+             */
+            document_id?: string | null;
             /**
              * Format: date-time
              * @description When the link stops working; none: until revoked.
              */
             expires_at?: string | null;
-            /** @description What the member calls the link, to tell it from the others. Visitors don't see it. */
-            label?: string | null;
+            /**
+             * Format: uuid
+             * @description A folder of Documents, instead of `path`.
+             */
+            folder_id?: string | null;
+            /** @description What visitors and the lists of links call it. Default: the item's name. */
+            name?: string | null;
             /** @description Asked before anything is shown. */
             password?: string | null;
-            /** @description The file or folder, like `shared/Files/Plans`; or `album_id`. */
+            /** @description The file or folder, like `shared/Files/Plans`; or one of the ids below. */
             path?: string;
             /** @description Albums: leave out where photos and videos were taken. Default: no. */
             strip_location?: boolean | null;
@@ -12046,6 +12161,19 @@ export interface components {
             /** @description `true` lets the child's link work. */
             approve: boolean;
         };
+        ShareEmail: {
+            kind: components["schemas"]["LinkKind"];
+            /** Format: uuid */
+            link_id: string;
+            /** @description A few words of the member, over the link. */
+            message?: string | null;
+            /** @description Email addresses. Each gets an email of their own, without the others'. */
+            to: string[];
+        };
+        ShareEmailed: {
+            /** @description How many people it was sent to. */
+            sent: number;
+        };
         ShareGrant: {
             /** @description Send it as `grant` with every request of this link. */
             grant: string;
@@ -12074,6 +12202,8 @@ export interface components {
              */
             album_id?: string | null;
             allow_download: boolean;
+            /** @description Visitors may change the files. */
+            allow_edit: boolean;
             /** @description Visitors may add photos (albums). */
             allow_uploads: boolean;
             /** Format: date-time */
@@ -12081,19 +12211,28 @@ export interface components {
             /** Format: uuid */
             created_by: string;
             created_by_name: string;
+            /**
+             * Format: uuid
+             * @description The document it shows, for a link to a document.
+             */
+            document_id?: string | null;
             /** Format: date-time */
             expires_at?: string | null;
             folder: boolean;
+            /**
+             * Format: uuid
+             * @description The folder of Documents it shows, for a link to one.
+             */
+            folder_id?: string | null;
             has_password: boolean;
             /** Format: uuid */
             id: string;
-            /** @description What the member calls the link; visitors don't see it. */
-            label?: string | null;
+            item_name: string;
             /** Format: date-time */
             last_viewed_at?: string | null;
             /** @description The member made it. */
             mine: boolean;
-            /** @description The item's name. */
+            /** @description The name its creator gave it, else the item's. */
             name: string;
             /** @description Where the item is now, when the member sees it. */
             path?: string | null;
@@ -12113,6 +12252,19 @@ export interface components {
         };
         SharePassword: {
             password: string;
+        };
+        ShareRename: {
+            name: string;
+        };
+        /** @description How a member can share, besides what the item itself allows. */
+        ShareWays: {
+            /** @description Links can be sent by email. */
+            email: boolean;
+            /**
+             * @description Why not: `smtp` (the server can't send emails) or `address` (no public address to put in
+             *     them).
+             */
+            email_needs?: string | null;
         };
         Shared: {
             /**
@@ -12327,6 +12479,11 @@ export interface components {
         };
         /** @description A file seen through a link. */
         SharedFile: {
+            /**
+             * Format: uuid
+             * @description Its content: what a change to it names as its base.
+             */
+            file_id: string;
             has_thumb: boolean;
             mime: string;
             /** Format: date-time */
@@ -12351,6 +12508,8 @@ export interface components {
             /** @description An album of photos: see `/s/{token}/album`. */
             album: boolean;
             allow_download: boolean;
+            /** @description Visitors may change the files, and in a folder add, rename and delete some. */
+            allow_edit: boolean;
             /** @description Visitors may add photos to the album. */
             allow_uploads: boolean;
             /** Format: date-time */
@@ -12359,6 +12518,7 @@ export interface components {
             folder: boolean;
             /** @description A password is needed first. */
             locked: boolean;
+            /** @description The link's name, else the item's; empty while locked. */
             name: string;
         };
         /** @description A photo as visitors see it: never who is in it, where it was taken or whose it is. */
@@ -13378,14 +13538,15 @@ export interface components {
         /** @description A change to a link: what is left out stays as it is. */
         UpdateShare: {
             allow_download?: boolean | null;
+            allow_edit?: boolean | null;
             allow_uploads?: boolean | null;
             /**
              * Format: date-time
              * @description `null`: until revoked.
              */
             expires_at?: string | null;
-            /** @description `null` or empty: no name. */
-            label?: string | null;
+            /** @description `null` or empty: the item's name. */
+            name?: string | null;
             /** @description `null` takes the password away. Visitors give a new one again. */
             password?: string | null;
             strip_location?: boolean | null;
@@ -13508,6 +13669,11 @@ export interface components {
             /** @description `true` adds them to the album; `false` deletes them. */
             accept: boolean;
             ids: string[];
+        };
+        /** @description Multipart form of a visitor's file. */
+        VisitorFileForm: {
+            /** Format: binary */
+            file: string;
         };
         /** @description A visitor's photo waiting for an answer. */
         VisitorPhoto: {
@@ -19664,6 +19830,10 @@ export interface operations {
                 path?: string | null;
                 /** @description Only the links of this album. */
                 album_id?: string | null;
+                /** @description Only the links of this document. */
+                document_id?: string | null;
+                /** @description Only the links of this folder of Documents. */
+                folder_id?: string | null;
                 /** @description Every link of the household (managers). */
                 all?: boolean | null;
             };
@@ -25337,6 +25507,180 @@ export interface operations {
             };
         };
     };
+    share_save: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description An album inside the shared album; unset for the shared album itself. */
+                album?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ContentForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_delete: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description An album inside the shared album; unset for the shared album itself. */
+                album?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_add_file: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description An album inside the shared album; unset for the shared album itself. */
+                album?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["VisitorFileForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedFile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     share_add_photo: {
         parameters: {
             query?: {
@@ -25551,6 +25895,138 @@ export interface operations {
                 content?: never;
             };
             416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_picture: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description An album inside the shared album; unset for the shared album itself. */
+                album?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Saved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_rename: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description An album inside the shared album; unset for the shared album itself. */
+                album?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareRename"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25912,6 +26388,66 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                };
+            };
+        };
+    };
+    share_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareEmail"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareEmailed"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_ways: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareWays"];
                 };
             };
         };

@@ -435,14 +435,20 @@ still kept and downloadable, but get no poster and only play where the browser c
 Videos play from links signed by the server that work for 6 hours, so a `<video>` player can
 read them in parts.
 
-### Share an album outside the household
+### Share outside the household
 
-An album's menu has **Share link…**. It makes a link that opens the album, with the albums inside it,
-for anyone who has it, without an account. You choose how long it works, a password, whether visitors
-can download, whether to remove where the photos were taken, and whether visitors can add photos.
-Give each link a name to tell them apart: visitors don't see it.
-Theirs wait in the album and on Today until someone who can edit the album accepts them. Find, change
-and stop your links in the album's **Share link…** or in **Settings → Links**.
+**Share…** in the menu of a file, a folder, a document, an album, an address book or a calendar offers
+**By link**: a link that shows it to anyone who has it, without an account. You choose how long the
+link works, a password and whether visitors can download. Visitors see the name you give the link, or
+else the item's.
+
+- Files and documents: **Allow changes** lets visitors edit them and, in a folder, add, rename and
+  delete files. Earlier versions are kept, and deleted files go to the Trash.
+- Albums: the link opens the albums inside too. You can remove where the photos were taken, and let
+  visitors add photos: theirs wait in the album and on Today until someone who can edit it accepts them.
+
+**By email** sends a link from Homy. It shows once the server has `HOMY_SMTP_URL` and a public address.
+Find, change and stop your links in the same window or in **Settings → Links**.
 
 - Links open away from home only when Homy has a public address (**Admin → Remote access**).
 - Removing the location of videos needs ffmpeg. Without it, those videos aren't sent.

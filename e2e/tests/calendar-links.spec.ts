@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { api, household, signedIn } from "./helpers";
+import { api, household, shareByLink, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 type Member = Parameters<typeof signedIn>[1];
@@ -42,8 +42,8 @@ test("share two calendars by one link, open it without an account, then stop it"
   await page.goto("/calendar");
   // From the menu of a calendar, which is picked; the second one by keyboard.
   await row(page, "School").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Share by link…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Share calendars" });
+  await shareByLink(page);
+  const dialog = page.getByRole("dialog", { name: "Share “School”" });
   await expect(dialog.getByRole("checkbox", { name: "School" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Club" }).focus();
   await page.keyboard.press("Space");
@@ -56,7 +56,7 @@ test("share two calendars by one link, open it without an account, then stop it"
   const made = dialog.getByTestId("calendar-links").getByRole("listitem");
   await expect(made.getByText("Season dates")).toBeVisible();
   await expect(made.getByText("School, Club")).toBeVisible();
-  await expect(made.getByText("People can make changes")).toHaveCount(0);
+  await expect(made.getByText("Visitors can make changes")).toHaveCount(0);
 
   const links = await api("GET", "/api/calendar-shares", owner.token);
   const visitor = await (await browser.newContext()).newPage();
@@ -116,13 +116,13 @@ test("visitors add, change and delete events when the link lets them", async ({ 
   const page = await signedIn(browser, owner);
   await page.goto("/calendar");
   await row(page, "School").getByRole("button", { name: "Calendar actions: School" }).click();
-  await page.getByRole("menuitem", { name: "Share by link…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Share calendars" });
+  await shareByLink(page);
+  const dialog = page.getByRole("dialog", { name: "Share “School”" });
   await dialog.getByRole("switch", { name: "Allow to edit events" }).focus();
   await page.keyboard.press("Space");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   const made = dialog.getByTestId("calendar-links").getByRole("listitem");
-  await expect(made.getByText("People can make changes")).toBeVisible();
+  await expect(made.getByText("Visitors can make changes")).toBeVisible();
 
   const links = await api("GET", "/api/calendar-shares", owner.token);
   const visitor = await (await browser.newContext()).newPage();
@@ -186,7 +186,7 @@ test("a child's link to calendars waits until a guardian approves it", async ({ 
   const kid = await signedIn(browser, leo);
   await kid.goto("/calendar");
   await row(kid, "School").click({ button: "right" });
-  await kid.getByRole("menuitem", { name: "Share by link…" }).click();
+  await shareByLink(kid);
   const dialog = kid.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   await expect(dialog.getByText("Waiting for approval")).toBeVisible();

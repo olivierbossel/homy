@@ -342,7 +342,7 @@ export function ContactCard({
           )}
           <Button variant="outline" className="h-11 rounded-full px-5" onClick={onShare}>
             <Share2 />
-            {t("contacts.share.action")}
+            {t("spaces.share")}
           </Button>
           {canEdit && (
             <Button variant="outline" className="h-11 rounded-full px-5" onClick={onEdit}>

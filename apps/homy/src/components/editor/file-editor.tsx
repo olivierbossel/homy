@@ -5,6 +5,8 @@ import {
   editorKind,
   fileExtension,
   hasPage,
+  listsVersions,
+  takesCopies,
   useFileEdit,
 } from "@homy/core";
 import { Copy, History, Loader2, Search, X } from "lucide-react";
@@ -243,18 +245,18 @@ export function FileEditor({ initial, onClose }: { initial: EditableFile; onClos
                   onSelect: () => setTimeout(() => code.current?.search()),
                 },
               !!loaded &&
-                !!file.id && {
+                !!file.id &&
+                takesCopies(file) && {
                   label: t("editor.saveCopy"),
                   icon: Copy,
                   disabled: saving,
                   onSelect: () => void store(true),
                 },
-              !!file.id &&
-                !file.copyOnly && {
-                  label: t("editor.versions"),
-                  icon: History,
-                  onSelect: () => showVersions(file),
-                },
+              listsVersions(file) && {
+                label: t("editor.versions"),
+                icon: History,
+                onSelect: () => showVersions(file),
+              },
             ]}
           />
           {/* Never `disabled`: the focus would be lost each time it saved. */}
@@ -338,7 +340,7 @@ export function FileEditor({ initial, onClose }: { initial: EditableFile; onClos
           setAsking(null);
           void load(file);
         }}
-        onCopy={() => void store(true)}
+        onCopy={takesCopies(file) ? () => void store(true) : undefined}
       />
     </Dialog>
   );

@@ -22,10 +22,10 @@ import {
   Eye,
   EyeOff,
   Filter,
-  Link2,
   Loader2,
   Plus,
   Settings2,
+  Share2,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -39,6 +39,7 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
+import { openShare } from "@/components/share/store";
 import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +80,6 @@ export type BookActions = {
   onSettings: (b: AddressBook) => void;
   onImport: (b: AddressBook) => void;
   onExport: (b: AddressBook) => void;
-  onShare: (b: AddressBook) => void;
 };
 
 /** The address books panel: each space's books, with show/hide and its actions. */
@@ -127,7 +127,6 @@ function BookRow({
   onSettings,
   onImport,
   onExport,
-  onShare,
 }: { b: AddressBook } & BookActions) {
   const { t } = useTranslation();
   const update = useUpdateAddressBook();
@@ -157,10 +156,19 @@ function BookRow({
       onSelect: () => onImport(b),
     },
     { label: t("contacts.books.export"), icon: Upload, onSelect: () => onExport(b) },
-    !guest && {
-      label: t("contacts.links.action"),
-      icon: Link2,
-      onSelect: () => onShare(b),
+    (!guest || canEdit) && {
+      label: t("spaces.share"),
+      icon: Share2,
+      onSelect: () =>
+        openShare({
+          name: b.name,
+          // The default book of a space stays there, and one that is synced keeps its place.
+          people:
+            canEdit && !b.is_default
+              ? { kind: "address_book", id: b.id, spaceId: b.space_id }
+              : undefined,
+          lists: { app: "contacts", ids: [b.id] },
+        }),
     },
     canEdit &&
       !b.is_default && {

@@ -27,7 +27,8 @@ export function PagesGrid({
   onMove: (pages: EditPage[]) => void;
   onTurn: (ids: Set<string>) => void;
   onDelete: (ids: Set<string>) => void;
-  onExtract: (ids: Set<string>) => void;
+  /** Unset: no new file can be made. */
+  onExtract?: (ids: Set<string>) => void;
 }) {
   const { t } = useTranslation();
   const [dragged, setDragged] = useState<number | null>(null);
@@ -64,11 +65,12 @@ export function PagesGrid({
             onSelect: () => move(i, i + 2),
           },
           { label: t("pdf.turn"), icon: RotateCwSquare, onSelect: () => onTurn(alone) },
-          pages.length > 1 && {
-            label: t("pdf.extract", { count: 1 }),
-            icon: FileOutput,
-            onSelect: () => onExtract(alone),
-          },
+          !!onExtract &&
+            pages.length > 1 && {
+              label: t("pdf.extract", { count: 1 }),
+              icon: FileOutput,
+              onSelect: () => onExtract(alone),
+            },
           pages.length > 1 && {
             label: t("pdf.deletePage", { count: 1 }),
             icon: Trash2,

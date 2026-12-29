@@ -8,29 +8,19 @@ import {
   useIsMarked,
   useMe,
   useMembers,
-  useShareItem,
   useSpaceByWord,
-  useSpaceFor,
   useSpaceOf,
   useSpaceSelection,
   useSpaces,
   useSpaceWord,
 } from "@homy/core";
 import { cn } from "cn";
-import {
-  ChevronsUpDown,
-  Clock,
-  Filter,
-  Layers,
-  Plus,
-  Share2,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { ChevronsUpDown, Clock, Filter, Layers, Plus, Share2, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
+import { type LinkedItem, openShare, type Shareable } from "@/components/share/store";
 import { navRow } from "@/components/shell/nav-row";
 import { IconPicker, SPACE_GLYPHS, SpaceBadge, SpaceIcon } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
@@ -474,7 +464,14 @@ export function SpaceSelect({
   );
 }
 
-type ShareItem = { kind: ShareKind; id: string; name: string; spaceId: string };
+type ShareItem = {
+  kind: ShareKind;
+  id: string;
+  name: string;
+  spaceId: string;
+  /** What a link to it opens, for what has links. */
+  link?: LinkedItem;
+};
 
 /** What the mark of a space opens: its name, who sees it, and what a member can do from there. */
 function SpaceCard({
@@ -551,7 +548,6 @@ export function SpaceMark({
   const nameOf = useSpaceName();
   const audience = useAudience();
   const [open, setOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
   // Nothing to say while spaces load, or for a space the member no longer sees.
   if (!space) return null;
   const name = nameOf(space);
@@ -580,37 +576,32 @@ export function SpaceMark({
       </Tooltip>
     );
   return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          aria-label={label}
-          data-space-mark
-          className={cn(
-            look,
-            "relative -m-1.5 rounded-full p-1.5 transition-colors after:absolute after:-inset-3 hover:bg-accent",
-          )}
-        >
-          {body}
-        </PopoverTrigger>
-        <PopoverContent align="start" aria-label={name} className="rounded-2xl p-3">
-          <div className="flex items-center gap-3 px-1">
-            <SpaceBadge space={space} />
-            <div className="min-w-0">
-              <PopoverTitle className="truncate">{name}</PopoverTitle>
-              <PopoverDescription className="text-xs">{audience(space)}</PopoverDescription>
-            </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={label}
+        data-space-mark
+        className={cn(
+          look,
+          "relative -m-1.5 rounded-full p-1.5 transition-colors after:absolute after:-inset-3 hover:bg-accent",
+        )}
+      >
+        {body}
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={name} className="rounded-2xl p-3">
+        <div className="flex items-center gap-3 px-1">
+          <SpaceBadge space={space} />
+          <div className="min-w-0">
+            <PopoverTitle className="truncate">{name}</PopoverTitle>
+            <PopoverDescription className="text-xs">{audience(space)}</PopoverDescription>
           </div>
-          <SpaceCard
-            space={space}
-            onShare={item && (() => setSharing(true))}
-            onDone={() => setOpen(false)}
-          />
-        </PopoverContent>
-      </Popover>
-      {sharing && item && (
-        <ShareDialog item={{ ...item, spaceId: space.id }} onClose={() => setSharing(false)} />
-      )}
-    </>
+        </div>
+        <SpaceCard
+          space={space}
+          onShare={item && (() => openShare(shareable({ ...item, spaceId: space.id })))}
+          onDone={() => setOpen(false)}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -699,177 +690,36 @@ export type ShareKind =
   | "subscription"
   | "inbox_item";
 
-type Audience = "mine" | "family" | "some";
-
 /**
- * "Share…" on an item: an action for its menus and the dialog it opens. Pass the item's kind,
- * id, name and current space.
+ * "Share…" on an item, for its menus: the one entry that opens the Share window (`components/share`).
+ * Pass the item's kind, id, name and current space, and `link` when it can be shared by link.
  */
 export function useShareAction(): {
   action: (item: ShareItem) => ItemAction;
-  /** "Space: Parents": the card of the item's space, which leads to the same dialog. */
+  /** "Space: Parents": the card of the item's space, which leads to the same window. */
   space: (item: ShareItem) => ItemAction | undefined;
+  /** The card of the item's space. */
   dialog: ReactNode;
 } {
   const { t } = useTranslation();
-  const [item, setItem] = useState<ShareItem | null>(null);
   const card = useSpaceCard();
   return {
-    action: (it) => ({ label: t("spaces.share"), icon: Share2, onSelect: () => setItem(it) }),
-    space: (it) => card.action(it.spaceId, () => setItem(it)),
-    dialog: (
-      <>
-        {card.dialog}
-        {item && <ShareDialog key={item.id} item={item} onClose={() => setItem(null)} />}
-      </>
-    ),
+    action: (it) => ({
+      label: t("spaces.share"),
+      icon: Share2,
+      onSelect: () => openShare(shareable(it)),
+    }),
+    space: (it) => card.action(it.spaceId, () => openShare(shareable(it))),
+    dialog: card.dialog,
   };
 }
 
-/** Pick who sees an item: only me, everyone, or some people. */
-export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () => void }) {
-  const { t } = useTranslation();
-  const me = useMe().data?.user.id;
-  const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
-  const { ownership, space } = useSpaceOf()(item.spaceId);
-  const byWord = useSpaceByWord();
-  const spaceFor = useSpaceFor();
-  const share = useShareItem();
-  const [audience, setAudience] = useState<Audience>(
-    ownership === "family" ? "family" : ownership === "shared" ? "some" : "mine",
-  );
-  const [picked, setPicked] = useState<string[]>(
-    ownership === "shared" && space
-      ? space.members.map((m) => m.user_id).filter((id) => id !== me)
-      : [],
-  );
-  const busy = spaceFor.isPending || share.isPending;
-  const names = members.filter((m) => picked.includes(m.user_id)).map((m) => m.name.split(" ")[0]);
-
-  const submit = async () => {
-    try {
-      let target: Space = audience;
-      if (audience === "some") {
-        if (picked.length === 0) return;
-        target = (await spaceFor.mutateAsync(picked)).id;
-      }
-      const r = await share.mutateAsync({ kind: item.kind, id: item.id, space: target });
-      const waiting = audience !== "mine" && r.space_id === item.spaceId && ownership === "mine";
-      toast.success(
-        waiting
-          ? t("spaces.shareWaiting")
-          : t("spaces.shareDone", {
-              who:
-                audience === "mine"
-                  ? t("spaces.you")
-                  : audience === "family"
-                    ? t("spaces.everyone")
-                    : names.join(", "),
-            }),
-      );
-      onClose();
-    } catch (e) {
-      toast.error(errorMessage(e, t));
-    }
-  };
-
-  const options: { key: Audience; hint: string }[] = [
-    { key: "mine", hint: t("spaces.onlyMeHint") },
-    { key: "family", hint: t("spaces.everyoneHint") },
-    { key: "some", hint: t("spaces.someMembersHint") },
-  ];
-  const labels: Record<Audience, string> = {
-    mine: t("spaces.onlyMe"),
-    family: t("spaces.everyone"),
-    some: t("spaces.someMembers"),
-  };
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <form
-          className="grid gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t("spaces.shareTitle", { name: item.name })}</DialogTitle>
-            <DialogDescription>{t("spaces.shareHint")}</DialogDescription>
-          </DialogHeader>
-          <fieldset className="grid gap-2">
-            <legend className="sr-only">{t("spaces.share")}</legend>
-            {options.map(({ key, hint }) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={audience === key}
-                onClick={() => setAudience(key)}
-                className={cn(
-                  "flex items-center gap-3 rounded-2xl p-3 text-left ring-1 transition-colors",
-                  audience === key
-                    ? "bg-secondary ring-foreground"
-                    : "ring-border hover:bg-secondary/60",
-                )}
-              >
-                {key === "some" ? (
-                  ownership === "shared" ? (
-                    <SpaceIcon space={space} className="size-4" />
-                  ) : (
-                    <UsersRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  )
-                ) : (
-                  <SpaceIcon space={byWord(key)} slot className="size-4" />
-                )}
-                <span className="grid">
-                  <span className="text-sm font-medium">{labels[key]}</span>
-                  <span className="text-xs text-muted-foreground">{hint}</span>
-                </span>
-              </button>
-            ))}
-          </fieldset>
-          {audience === "some" && (
-            <fieldset className="grid gap-1">
-              <Legend>{t("spaces.members")}</Legend>
-              {members.map((m) => {
-                const id = `share-${m.user_id}`;
-                return (
-                  <label
-                    key={m.user_id}
-                    htmlFor={id}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-row px-2 hover:bg-secondary/60"
-                  >
-                    <Checkbox
-                      id={id}
-                      checked={picked.includes(m.user_id)}
-                      onCheckedChange={(c) =>
-                        setPicked((p) => (c ? [...p, m.user_id] : p.filter((x) => x !== m.user_id)))
-                      }
-                    />
-                    <UserRound className="size-4 text-muted-foreground" aria-hidden />
-                    <span className="text-sm">{m.name}</span>
-                  </label>
-                );
-              })}
-              {picked.length === 0 && (
-                <p className="text-xs text-muted-foreground">{t("spaces.pickMembers")}</p>
-              )}
-            </fieldset>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t("spaces.cancel")}
-            </Button>
-            <Button type="submit" disabled={busy || (audience === "some" && picked.length === 0)}>
-              {t("spaces.save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
+/** An item as the Share window takes it. */
+export const shareable = ({ kind, id, name, spaceId, link }: ShareItem): Shareable => ({
+  name,
+  people: { kind, id, spaceId },
+  link,
+});
 
 /** Create a named space up front: a name, the people in it and what each may do. */
 export function CreateSpaceDialog({

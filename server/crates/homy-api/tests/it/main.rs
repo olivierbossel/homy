@@ -35,6 +35,7 @@ mod contacts_external;
 mod dav_files;
 mod digests;
 mod document_scans;
+mod document_shares;
 mod documents;
 mod documents_entries;
 mod documents_ocr;

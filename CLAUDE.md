@@ -170,6 +170,20 @@ What is particular to Homy:
 - Items open in modals (DESIGN.md → The Modal Rule): what a member opens to read or edit is a
   `DialogContent` with a `size`, long content in a `DialogBody` and the buttons in a `DialogFooter`.
   A drawer is only for what is used alongside the page.
+- Sharing (DESIGN.md → The One Share Rule): one **Share…** per item, which calls
+  `openShare({ name, people, link, lists, … })` (`apps/homy/src/components/share/store.ts`). Give the
+  ways the item supports; a new way is a field of `Shareable` and its panel in `window.tsx`.
+  Links of every app follow the same rules:
+  - Server: names, ends, passwords and the limit on wrong ones come from `homy-core/src/share_links.rs`.
+    A link sees what its creator sees now, checked on every request; a child's waits for a guardian;
+    guests make none. While locked it says nothing, not even its name. Log ids only.
+  - What visitors may change is off by default, never beyond the creator's own rights, and can be
+    undone (a version, the Trash) where the app has them.
+  - App: `LinkFields`, `LinkOption` and `LinkRow` (`components/share/fields.tsx`) for the member,
+    `LinkGate` for the visitor's page, and every link listed in Settings → Links. A new kind of link
+    joins `LinkKind` in `share_mail.rs`, so that it can be emailed.
+  - Test a visitor without an account: password, end, stop, nothing outside the item, and changes
+    refused when the link doesn't allow them.
 - Drawers float (DESIGN.md → The Floating Drawer Rule): always `SheetContent` with a `side` and a `size`,
   never flush with the edge of the window, never a width, position or corners of its own.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.

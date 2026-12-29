@@ -7,8 +7,10 @@ import {
   type EditableFile,
   type ImageEdit,
   isEdited,
+  listsVersions,
   mirror,
   straightenZoom,
+  takesCopies,
   turnedRatio,
   turnLeft,
   turnRight,
@@ -182,13 +184,13 @@ export function PictureEditor({
                   setShape("free");
                 },
               },
-              {
+              takesCopies(file) && {
                 label: t("editor.saveCopy"),
                 icon: Copy,
                 disabled: !canSave,
                 onSelect: () => void store(true),
               },
-              !file.copyOnly && {
+              listsVersions(file) && {
                 label: t("editor.versions"),
                 icon: History,
                 onSelect: () => showVersions(file),
@@ -352,7 +354,7 @@ export function PictureEditor({
           setAsking(null);
           void load();
         }}
-        onCopy={() => void store(true)}
+        onCopy={takesCopies(file) ? () => void store(true) : undefined}
       />
     </Dialog>
   );

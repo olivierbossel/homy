@@ -12,21 +12,29 @@ export type FilesUpdateShare = Schemas["UpdateShare"];
 export type SharedAlbum = Schemas["SharedAlbum"];
 export type SharedPhoto = Schemas["SharedPhoto"];
 
-/** The member's share links: those of the item at `path` or of the album `album`, or all of
- * theirs (a manager's whole household with `all`). */
+/** What links to files lead to, as the API names it. */
+export interface SharedItem {
+  path?: string;
+  album_id?: string;
+  document_id?: string;
+  folder_id?: string;
+}
+
+/** The member's share links: those of one item, or all of theirs (a manager's whole household with
+ * `all`). */
 export function useFilesShares(
-  { path, album, all = false }: { path?: string; album?: string; all?: boolean } = {},
+  { all = false, ...item }: SharedItem & { all?: boolean } = {},
   enabled = true,
 ) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
-    queryKey: ["households", hid, "files-shares", path ?? "", album ?? "", all],
+    queryKey: ["households", hid, "files-shares", item, all],
     enabled,
     queryFn: async () =>
       unwrap(
         await api.GET("/api/files/shares", {
-          params: { query: { path: path || undefined, album_id: album, all: all || undefined } },
+          params: { query: { ...item, all: all || undefined } },
         }),
       ),
   });
@@ -90,6 +98,9 @@ export function sharedUrl(
     | "unlock"
     | "album"
     | "photos"
+    | "files"
+    | "picture"
+    | "rename"
     | `photos/${string}/${"thumbnail" | "file" | "video"}`,
   query: { path?: string; album?: string; grant?: string | null; download?: boolean } = {},
 ): string {
@@ -177,11 +188,16 @@ export function useShareUnlock(token: string) {
     ).grant;
 }
 
-/** A shared file's bytes (for previews). */
-export function useSharedContent(token: string, path: string | null, grant: string | null) {
+/** A shared file's bytes (for previews); another `version` is read again. */
+export function useSharedContent(
+  token: string,
+  path: string | null,
+  grant: string | null,
+  version = "",
+) {
   const base = useShareBase();
   return useQuery({
-    queryKey: ["shared", token, grant, "content", path],
+    queryKey: ["shared", token, grant, "content", path, version],
     enabled: path !== null,
     queryFn: async () => {
       const r = await fetch(sharedUrl(base, token, "content", { path: path ?? "", grant }));
@@ -190,6 +206,37 @@ export function useSharedContent(token: string, path: string | null, grant: stri
     },
     retry: false,
   });
+}
+
+/** Add, rename and delete files of a shared folder that lets visitors change it. */
+export function useSharedFiles(token: string, grant: string | null) {
+  const base = useShareBase();
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ["shared", token] });
+  return {
+    /** Send a file to `folder`; resolves to its path (a name already there gets a number). */
+    add: async (folder: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const url = sharedUrl(base, token, "files", { path: folder, grant });
+      const added = await visit<Schemas["AddedFile"]>(url, { method: "POST", body: form });
+      await refresh();
+      return added.path;
+    },
+    rename: async (path: string, name: string) => {
+      await visit<null>(sharedUrl(base, token, "rename", { path, grant }), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      await refresh();
+    },
+    /** It goes to the household's Trash. */
+    remove: async (path: string) => {
+      await visit<null>(sharedUrl(base, token, "content", { path, grant }), { method: "DELETE" });
+      await refresh();
+    },
+  };
 }
 
 // ------------------------------------------------------------ mounting Files (WebDAV)

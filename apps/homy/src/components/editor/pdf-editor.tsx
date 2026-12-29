@@ -1,5 +1,12 @@
 import type { PDFDocument } from "@cantoo/pdf-lib";
-import { ApiError, copyName, type EditableFile, useFileEdit } from "@homy/core";
+import {
+  ApiError,
+  copyName,
+  type EditableFile,
+  listsVersions,
+  takesCopies,
+  useFileEdit,
+} from "@homy/core";
 import {
   Calendar,
   Check,
@@ -126,6 +133,9 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
   const picker = useRef<HTMLInputElement>(null);
   const words = useRef<HTMLTextAreaElement>(null);
   const [room, setRoom] = useState(0);
+
+  // Signatures are a member's; a visitor signs with the pen.
+  const tools = file.app === "shared" ? TOOLS.filter(([name]) => name !== "sign") : TOOLS;
 
   const edit = history.now;
   const dirty = edit !== first;
@@ -502,13 +512,13 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
                 disabled: !history.next.length,
                 onSelect: redo,
               },
-              {
+              takesCopies(file) && {
                 label: t("editor.saveCopy"),
                 icon: Copy,
                 disabled: !canSave,
                 onSelect: () => void store(true),
               },
-              !file.copyOnly && {
+              listsVersions(file) && {
                 label: t("editor.versions"),
                 icon: History,
                 onSelect: () => showVersions(file),
@@ -548,7 +558,7 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
               onMove={(pages) => pages !== edit.pages && change({ ...edit, pages })}
               onTurn={turnAll}
               onDelete={deleteAll}
-              onExtract={(ids) => void extract(ids)}
+              onExtract={takesCopies(file) ? (ids) => void extract(ids) : undefined}
             />
           ) : (
             <div className="flex w-max min-w-full flex-col items-center gap-4 p-4">
@@ -678,17 +688,19 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
                   </Button>
                   {picked.size < edit.pages.length && (
                     <>
-                      <Button
-                        variant="ghost"
-                        disabled={saving}
-                        aria-label={t("pdf.extract", { count: picked.size })}
-                        onClick={() => void extract(picked)}
-                      >
-                        <FileOutput />
-                        <span className="max-md:hidden">
-                          {t("pdf.extract", { count: picked.size })}
-                        </span>
-                      </Button>
+                      {takesCopies(file) && (
+                        <Button
+                          variant="ghost"
+                          disabled={saving}
+                          aria-label={t("pdf.extract", { count: picked.size })}
+                          onClick={() => void extract(picked)}
+                        >
+                          <FileOutput />
+                          <span className="max-md:hidden">
+                            {t("pdf.extract", { count: picked.size })}
+                          </span>
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         className="text-destructive"
@@ -794,7 +806,7 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
             </div>
           ) : (
             <div className="flex min-h-(--control) flex-wrap items-center justify-center gap-1">
-              {TOOLS.map(([name, Icon]) => (
+              {tools.map(([name, Icon]) => (
                 <Button
                   key={name}
                   variant={tool === name ? "default" : "ghost"}
@@ -848,7 +860,7 @@ export function PdfEditor({ initial, onClose }: { initial: EditableFile; onClose
           setAsking(null);
           void open();
         }}
-        onCopy={() => void store(true)}
+        onCopy={takesCopies(file) ? () => void store(true) : undefined}
       />
       <Dialog open={asking === "certified"} onOpenChange={(o) => !o && setAsking(null)}>
         <DialogContent>

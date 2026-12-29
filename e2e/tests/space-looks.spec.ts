@@ -160,7 +160,7 @@ test("a photo wears the icon of its space, unless it is mine", async ({ browser 
   const card = page.getByRole("dialog", { name: "Parents" });
   await card.getByRole("button", { name: "Move or share…" }).focus();
   await page.keyboard.press("Enter");
-  const share = page.getByRole("dialog", { name: /Who can see/ });
+  const share = page.getByRole("dialog", { name: /^Share “/ });
   await share.getByRole("button", { name: /Only me/ }).click();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Now visible to you")).toBeVisible();

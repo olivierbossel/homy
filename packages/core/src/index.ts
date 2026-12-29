@@ -46,6 +46,7 @@ export * from "./hooks/mailboxes";
 export * from "./hooks/members";
 export * from "./hooks/remote";
 export * from "./hooks/setup";
+export * from "./hooks/share";
 export * from "./hooks/signatures";
 export * from "./hooks/storage";
 export * from "./hooks/today";

@@ -21,7 +21,8 @@ import { toast } from "sonner";
 import { openEditor } from "@/components/editor/store";
 import { useObjectUrl } from "@/components/file-preview";
 import { PhotoPicture } from "@/components/photo-picture";
-import { ShareDialog, SpaceMark } from "@/components/spaces";
+import { openShare } from "@/components/share/store";
+import { SpaceMark, shareable } from "@/components/spaces";
 import {
   Dialog,
   DialogClose,
@@ -87,7 +88,6 @@ export function PhotoViewer({
   const full = usePhotoImage(photo?.id ?? null, false, photo && photoVersion(photo));
   const canEdit = useCanEditPhoto();
   const remove = useRemoveFromAlbum();
-  const [sharing, setSharing] = useState<Photo | null>(null);
   const pager = usePager(index, photos.total, onIndex);
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const when = photo
@@ -177,7 +177,16 @@ export function PhotoViewer({
                 <OverPhoto
                   icon={Share2}
                   label={t("spaces.share")}
-                  onClick={() => setSharing(photo)}
+                  onClick={() =>
+                    openShare(
+                      shareable({
+                        kind: "photo",
+                        id: photo.id,
+                        name: photo.filename,
+                        spaceId: photo.space_id,
+                      }),
+                    )
+                  }
                 />
               )}
               <OverPhoto
@@ -245,17 +254,6 @@ export function PhotoViewer({
         )}
         {/* Nothing to see: screen readers on a touch screen have neither Esc nor the swipe. */}
         <DialogClose className="sr-only">{t("photos.close")}</DialogClose>
-        {sharing && (
-          <ShareDialog
-            item={{
-              kind: "photo",
-              id: sharing.id,
-              name: sharing.filename,
-              spaceId: sharing.space_id,
-            }}
-            onClose={() => setSharing(null)}
-          />
-        )}
       </DialogContent>
     </Dialog>
   );

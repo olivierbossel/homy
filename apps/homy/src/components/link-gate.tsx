@@ -30,7 +30,7 @@ export function LinkGate<T extends { locked: boolean }>({
   onGrant,
   children,
 }: {
-  module: "contacts" | "calendar";
+  module: "contacts" | "calendar" | "files";
   /** Over the password; what is shared stays unsaid. */
   title: string;
   info: { isPending: boolean; isError: boolean; data?: T };
@@ -87,7 +87,9 @@ function Unlock({
             setError(
               err instanceof ApiError && err.status === 401
                 ? t("share.wrongPassword")
-                : t("errors.generic"),
+                : err instanceof ApiError && err.status === 429
+                  ? t("share.tooManyTries")
+                  : t("errors.generic"),
             );
           } finally {
             setBusy(false);

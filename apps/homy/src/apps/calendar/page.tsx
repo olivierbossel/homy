@@ -24,12 +24,12 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import {
   Download,
-  Link2,
   Loader2,
   Lock,
   Plus,
   RefreshCw,
   Settings2,
+  Share2,
   SkipForward,
   Trash2,
 } from "lucide-react";
@@ -38,6 +38,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
+import { openShare } from "@/components/share/store";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,7 +67,6 @@ import {
   usePasteAction,
   useWritableCalendars,
 } from "./free-time-menu";
-import { ShareCalendarsDialog } from "./links";
 import { DuplicateContext, timeOf, useEventActions } from "./occurrence";
 import { DayAgenda, onDay, PeriodPanel, periodLabel, useView } from "./period";
 import { RemindersField } from "./reminders";
@@ -111,7 +111,6 @@ export function CalendarPage() {
   // The calendar the next .ics import goes to (when none, the default one of the space new items go to).
   const importInto = useRef<string | undefined>(undefined);
   /** The calendars picked first in the dialog that shares them by link; closed when null. */
-  const [linking, setLinking] = useState<string[] | null>(null);
   const guest = useIsGuest();
   const [settingsOf, setSettingsOf] = useState<Calendar | null>(null);
   const calendars = useCalendars();
@@ -197,9 +196,14 @@ export function CalendarPage() {
               onSelect: () => setFeedOpen(true),
             },
             !guest && {
-              label: t("calendar.links.action"),
-              icon: Link2,
-              onSelect: () => setLinking([]),
+              label: t("spaces.share"),
+              icon: Share2,
+              onSelect: () =>
+                openShare({
+                  name: t("calendar.links.title"),
+                  title: t("calendar.links.title"),
+                  lists: { app: "calendar", ids: [] },
+                }),
             },
             {
               label: t("calendar.settings.title"),
@@ -259,7 +263,6 @@ export function CalendarPage() {
             )}
             <CalendarList
               onSettings={setSettingsOf}
-              onShare={(c) => setLinking([c.id])}
               onImport={(c) => {
                 importInto.current = c.id;
                 fileRef.current?.click();
@@ -270,7 +273,6 @@ export function CalendarPage() {
 
         <EventDialog open={open} onClose={() => setOpen(null)} />
         <CalendarSettingsDialog c={settings} onClose={() => setSettingsOf(null)} />
-        <ShareCalendarsDialog initial={linking} onClose={() => setLinking(null)} />
         <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
       </div>
     </DuplicateContext>

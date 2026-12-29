@@ -38,7 +38,6 @@ import {
   History,
   Info,
   Keyboard,
-  Link2,
   NotebookPen,
   PanelRight,
   Pencil,
@@ -46,6 +45,7 @@ import {
   Plus,
   Scissors,
   Search,
+  Share2,
   Star,
   StarOff,
   Trash2,
@@ -57,7 +57,7 @@ import { toast } from "sonner";
 import { openEditor, showVersions } from "@/components/editor/store";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
-import { ShareDialog } from "@/components/share-link";
+import { openShare } from "@/components/share/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -245,7 +245,6 @@ export function FilesPage() {
   const [selecting, setSelecting] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [look, setLook] = useState<{ pane: "1" | "2" | "found"; index: number } | null>(null);
-  const [sharing, setSharing] = useState<{ path: string; name: string } | null>(null);
   const download = useFilesDownload();
   const touch = useFilesTouch();
   const favorites = useFilesFavorites();
@@ -380,9 +379,18 @@ export function FilesPage() {
   }, [search.reveal]);
   const shareAction = (item: FilesItem) =>
     shareable(item) && {
-      label: t("shares.action"),
-      icon: Link2,
-      onSelect: () => setSharing({ path: item.path, name: item.name }),
+      label: t("spaces.share"),
+      icon: Share2,
+      onSelect: () =>
+        openShare({
+          name: item.name,
+          link: {
+            path: item.path,
+            name: item.name,
+            folder: item.type !== "file",
+            editable: item.can_edit,
+          },
+        }),
     };
   const favoriteOf = (path: string) => favorites.data?.find((f) => f.path === path);
   const favoriteAction = (path: string) => {
@@ -1071,7 +1079,6 @@ export function FilesPage() {
         onClose={() => setLook(null)}
         size={size}
       />
-      <ShareDialog item={sharing} onClose={() => setSharing(null)} />
       {actions.dialogs}
       <input
         ref={filesInput}

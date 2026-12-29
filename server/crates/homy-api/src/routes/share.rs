@@ -1,9 +1,11 @@
-//! Share links, as visitors open them: no account, only the link's token (and, for a link with a
+//! Sending share links by email, and share links as visitors open them: no account, only the link's token (and, for a link with a
 //! password, the grant `unlock` gives). Everything is resolved inside the shared item.
 
+use crate::extract::Auth;
 use crate::routes::apps::documents::file_response;
 use crate::routes::apps::photos::{parse_range, photo_response, range_response, read_media};
 use crate::routes::files::{thumbnail_of, zip_response};
+use crate::routes::upload::{self, ContentForm, PictureEdit, edit_picture, save_content};
 use crate::state::AppState;
 use axum::{
     Json,
@@ -14,12 +16,14 @@ use axum::{
 use chrono::{DateTime, Utc};
 use homy_core::{
     Error, Result, files,
+    files_edit::Saved,
     files_share::{self, Opened, OpenedAlbum, Visit},
     files_view,
     photos::{
         Rendition, STREAM_CHUNK,
         shared::{self, SharedAlbum, VisitorFile},
     },
+    share_mail::{self, ShareEmail, ShareWays},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -28,12 +32,17 @@ use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(share_ways))
+        .routes(routes!(share_email))
         .routes(routes!(share_info))
         .routes(routes!(share_unlock))
         .routes(routes!(share_tree))
         .routes(routes!(share_content))
         .routes(routes!(share_thumbnail))
         .routes(routes!(share_zip))
+        .routes(routes!(share_picture))
+        .routes(routes!(share_rename))
+        .routes(routes!(share_delete))
         .routes(routes!(share_album))
         .routes(routes!(share_photo_thumbnail))
         .routes(routes!(share_photo_file))
@@ -41,6 +50,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(share_add_photo))
+                .routes(routes!(share_save))
+                .routes(routes!(share_add_file))
                 // The handler enforces the limits itself.
                 .layer(DefaultBodyLimit::disable()),
         )
@@ -68,6 +79,8 @@ pub struct SharedFile {
     pub mime: String,
     pub modified_at: DateTime<Utc>,
     pub has_thumb: bool,
+    /// Its content: what a change to it names as its base.
+    pub file_id: Uuid,
 }
 
 /// A folder seen through a link.
@@ -82,10 +95,13 @@ pub struct SharedFolder {
 /// What a link shows.
 #[derive(Serialize, ToSchema)]
 pub struct SharedInfo {
+    /// The link's name, else the item's; empty while locked.
     pub name: String,
     pub folder: bool,
     /// An album of photos: see `/s/{token}/album`.
     pub album: bool,
+    /// Visitors may change the files, and in a folder add, rename and delete some.
+    pub allow_edit: bool,
     /// Visitors may add photos to the album.
     pub allow_uploads: bool,
     /// A password is needed first.
@@ -113,6 +129,7 @@ fn shared_file(o: &Opened, e: &files_view::Entry) -> SharedFile {
         mime: e.mime.clone(),
         modified_at: e.modified_at,
         has_thumb: e.has_thumb,
+        file_id: e.file_id,
     }
 }
 
@@ -134,6 +151,7 @@ async fn share_info(
                 name: o.name,
                 folder: false,
                 album: true,
+                allow_edit: false,
                 allow_uploads: o.allow_uploads,
                 locked: o.locked,
                 allow_download: o.allow_download,
@@ -154,6 +172,7 @@ async fn share_info(
         name: o.name.clone(),
         folder: o.folder,
         album: false,
+        allow_edit: o.allow_edit,
         allow_uploads: false,
         locked: o.locked,
         allow_download: o.allow_download,
@@ -432,4 +451,147 @@ async fn share_add_photo(
     .with("bytes", size)
     .record();
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Save a file of a link that lets visitors change it; what it was becomes an earlier version. 409
+/// (`changed`) when it has another content than the one the change started from.
+#[utoipa::path(put, path = "/s/{token}/content", tag = "share", params(ShareParams),
+    request_body(content = ContentForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = Saved), (status = 401), (status = 403), (status = 404),
+        (status = 409), (status = 429)))]
+async fn share_save(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ShareParams>,
+    form: Multipart,
+) -> Result<Json<Saved>> {
+    let o = files_share::open(&s.db, &token, p.grant.as_deref()).await?;
+    // Before a byte of it is read.
+    let target = o.editable(p.path.as_deref().unwrap_or(""))?;
+    let _place = shared::sending(o.id)?;
+    Ok(Json(
+        o.saved(save_content(&s, &o.viewer, target, form).await?),
+    ))
+}
+
+/// Edit a picture of a link that lets visitors change it, in place.
+#[utoipa::path(post, path = "/s/{token}/picture", tag = "share", params(ShareParams),
+    request_body = PictureEdit,
+    responses((status = 200, body = Option<Saved>), (status = 400), (status = 401), (status = 403),
+        (status = 404), (status = 409), (status = 429)))]
+async fn share_picture(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ShareParams>,
+    Json(input): Json<PictureEdit>,
+) -> Result<Json<Option<Saved>>> {
+    let o = files_share::open(&s.db, &token, p.grant.as_deref()).await?;
+    let target = o.editable(p.path.as_deref().unwrap_or(""))?;
+    if input.copy_as.is_some() {
+        return Err(Error::validation("A link changes the picture in place."));
+    }
+    let _place = shared::sending(o.id)?;
+    let saved = edit_picture(&s, &o.viewer, target, input).await?;
+    Ok(Json(saved.map(|saved| o.saved(saved))))
+}
+
+/// Multipart form of a visitor's file.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct VisitorFileForm {
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+}
+
+/// Where a visitor's file went.
+#[derive(Serialize, ToSchema)]
+pub struct AddedFile {
+    /// Its path inside the shared folder: a name already there got a number.
+    pub path: String,
+}
+
+/// Add a file to a shared folder (`path`: one inside it) that lets visitors change it.
+#[utoipa::path(post, path = "/s/{token}/files", tag = "share", params(ShareParams),
+    request_body(content = VisitorFileForm, content_type = "multipart/form-data"),
+    responses((status = 201, body = AddedFile), (status = 400), (status = 401), (status = 403),
+        (status = 404), (status = 429)))]
+async fn share_add_file(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ShareParams>,
+    form: Multipart,
+) -> Result<(StatusCode, Json<AddedFile>)> {
+    let o = files_share::open(&s.db, &token, p.grant.as_deref()).await?;
+    let folder = p.path.as_deref().unwrap_or("");
+    // Before a byte of it is read.
+    o.takes_files(folder)?;
+    let _place = shared::sending(o.id)?;
+    let up = upload::read(form, s.config.max_upload_bytes).await?;
+    let mime = up.mime.as_deref();
+    let path = (o.add(&s.db, &s.storage, folder, &up.filename, mime, up.bytes)).await?;
+    Ok((StatusCode::CREATED, Json(AddedFile { path })))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ShareRename {
+    pub name: String,
+}
+
+/// Rename a file of a shared folder that lets visitors change it.
+#[utoipa::path(post, path = "/s/{token}/rename", tag = "share", params(ShareParams),
+    request_body = ShareRename,
+    responses((status = 204), (status = 400), (status = 401), (status = 403), (status = 404),
+        (status = 409)))]
+async fn share_rename(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ShareParams>,
+    Json(input): Json<ShareRename>,
+) -> Result<StatusCode> {
+    let o = files_share::open(&s.db, &token, p.grant.as_deref()).await?;
+    let path = p.path.as_deref().unwrap_or("");
+    o.rename(&s.db, &s.storage, path, &input.name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Put a file of a shared folder that lets visitors change it in the Trash.
+#[utoipa::path(delete, path = "/s/{token}/content", tag = "share", params(ShareParams),
+    responses((status = 204), (status = 401), (status = 403), (status = 404)))]
+async fn share_delete(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    Query(p): Query<ShareParams>,
+) -> Result<StatusCode> {
+    let o = files_share::open(&s.db, &token, p.grant.as_deref()).await?;
+    let path = p.path.as_deref().unwrap_or("");
+    o.remove(&s.db, &s.storage, path).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How the member can share, besides what an item itself allows.
+#[utoipa::path(get, path = "/shares/ways", tag = "share",
+    responses((status = 200, body = ShareWays)))]
+async fn share_ways(State(s): State<AppState>, _a: Auth) -> Json<ShareWays> {
+    let url = s.public_url();
+    Json(share_mail::ways(s.config.mail.as_ref(), url.as_deref()))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ShareEmailed {
+    /// How many people it was sent to.
+    pub sent: usize,
+}
+
+/// Send one of the member's links by email.
+#[utoipa::path(post, path = "/shares/email", tag = "share", request_body = ShareEmail,
+    responses((status = 200, body = ShareEmailed), (status = 400), (status = 404), (status = 429)))]
+async fn share_email(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<ShareEmail>,
+) -> Result<Json<ShareEmailed>> {
+    let url = s.public_url();
+    let mailer = s.config.mail.as_ref();
+    let sent = share_mail::send(&s.db, s.storage.key(), &a, mailer, url.as_deref(), input).await?;
+    Ok(Json(ShareEmailed { sent }))
 }

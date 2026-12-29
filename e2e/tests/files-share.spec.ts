@@ -1,4 +1,4 @@
-import { api, household, signedIn, upload } from "./helpers";
+import { api, household, shareByLink, signedIn, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 async function put(token: string, folder: string, name: string, bytes: string) {
@@ -30,7 +30,7 @@ test("share a folder with a password, open it without an account, then stop it",
   const page = await signedIn(browser, owner);
   await page.goto("/files?path=shared/Files");
   await option(page, "Wedding").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(page);
   const dialog = page.getByRole("dialog", { name: "Share “Wedding”" });
   await dialog.getByLabel("Password").fill("cake4all");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
@@ -74,7 +74,7 @@ test("name the links to a folder, to tell them apart", async ({ browser }) => {
   const page = await signedIn(browser, owner);
   await page.goto("/files?path=shared/Files");
   await option(page, "Plans").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(page);
   const dialog = page.getByRole("dialog", { name: "Share “Plans”" });
   const name = dialog.getByLabel("Name of the link");
   const rows = dialog.getByTestId("share-links").getByRole("listitem");
@@ -100,13 +100,13 @@ test("name the links to a folder, to tell them apart", async ({ browser }) => {
   const row = page.getByTestId("settings-links").getByRole("listitem");
   await expect(row.filter({ hasText: "Builder" })).toContainText("Plans");
 
-  // Visitors see the folder's name only.
+  // Visitors see the name the link was given.
   const links = await api("GET", "/api/files/shares", owner.token);
-  const token = links.json.find((l: { label: string }) => l.label === "Builder").token as string;
+  const token = links.json.find((l: { name: string }) => l.name === "Builder").token as string;
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`/s/${token}`);
-  await expect(visitor.getByText("Plans").first()).toBeVisible();
-  await expect(visitor.getByText("Builder")).toHaveCount(0);
+  await expect(visitor.getByRole("button", { name: "Builder" })).toBeVisible();
+  await expect(visitor.getByText("Plans")).toHaveCount(0);
 });
 
 test("a child's link waits until a guardian approves it", async ({ browser }) => {
@@ -118,7 +118,7 @@ test("a child's link waits until a guardian approves it", async ({ browser }) =>
   const kid = await signedIn(browser, leo);
   await kid.goto("/files?path=shared/Files");
   await option(kid, "chores\\.txt").click({ button: "right" });
-  await kid.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(kid);
   const dialog = kid.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   await expect(dialog.getByText("Waiting for approval")).toBeVisible();

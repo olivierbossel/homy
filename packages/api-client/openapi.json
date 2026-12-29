@@ -8304,6 +8304,32 @@
             }
           },
           {
+            "name": "document_id",
+            "in": "query",
+            "description": "Only the links of this document.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folder_id",
+            "in": "query",
+            "description": "Only the links of this folder of Documents.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
             "name": "all",
             "in": "query",
             "description": "Every link of the household (managers).",
@@ -16100,6 +16126,294 @@
             "description": ""
           }
         }
+      },
+      "put": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Save a file of a link that lets visitors change it; what it was becomes an earlier version. 409\n(`changed`) when it has another content than the one the change started from.",
+        "operationId": "share_save",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Put a file of a shared folder that lets visitors change it in the Trash.",
+        "operationId": "share_delete",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/files": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Add a file to a shared folder (`path`: one inside it) that lets visitors change it.",
+        "operationId": "share_add_file",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorFileForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
       }
     },
     "/api/s/{token}/photos": {
@@ -16483,6 +16797,219 @@
             "description": ""
           },
           "416": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/picture": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Edit a picture of a link that lets visitors change it, in place.",
+        "operationId": "share_picture",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Saved"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/rename": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Rename a file of a shared folder that lets visitors change it.",
+        "operationId": "share_rename",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "description": "An album inside the shared album; unset for the shared album itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
             "description": ""
           }
         }
@@ -17078,6 +17605,67 @@
             "description": "JPEG",
             "content": {
               "image/jpeg": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/shares/email": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Send one of the member's links by email.",
+        "operationId": "share_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareEmailed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/shares/ways": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "How the member can share, besides what an item itself allows.",
+        "operationId": "share_ways",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareWays"
+                }
+              }
             }
           }
         }
@@ -19921,6 +20509,19 @@
               "type": "string"
             },
             "description": "Names skipped because they are already on the list."
+          }
+        }
+      },
+      "AddedFile": {
+        "type": "object",
+        "description": "Where a visitor's file went.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its path inside the shared folder: a name already there got a number."
           }
         }
       },
@@ -26895,6 +27496,15 @@
           }
         }
       },
+      "LinkKind": {
+        "type": "string",
+        "description": "What a link opens, which says where to look for it.",
+        "enum": [
+          "files",
+          "contacts",
+          "calendar"
+        ]
+      },
       "LinkedDocument": {
         "type": "object",
         "required": [
@@ -30570,12 +31180,27 @@
             ],
             "description": "Visitors may download (files, and folders as ZIP). Default: yes."
           },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Files and folders: visitors may change them, and add, rename and delete files in a folder.\nDefault: no."
+          },
           "allow_uploads": {
             "type": [
               "boolean",
               "null"
             ],
             "description": "Albums: visitors may add photos, which wait to be accepted. Default: no."
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A document, instead of `path`."
           },
           "expires_at": {
             "type": [
@@ -30585,12 +31210,20 @@
             "format": "date-time",
             "description": "When the link stops working; none: until revoked."
           },
-          "label": {
+          "folder_id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What the member calls the link, to tell it from the others. Visitors don't see it."
+            "format": "uuid",
+            "description": "A folder of Documents, instead of `path`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What visitors and the lists of links call it. Default: the item's name."
           },
           "password": {
             "type": [
@@ -30601,7 +31234,7 @@
           },
           "path": {
             "type": "string",
-            "description": "The file or folder, like `shared/Files/Plans`; or `album_id`."
+            "description": "The file or folder, like `shared/Files/Plans`; or one of the ids below."
           },
           "strip_location": {
             "type": [
@@ -33286,6 +33919,50 @@
           }
         }
       },
+      "ShareEmail": {
+        "type": "object",
+        "required": [
+          "kind",
+          "link_id",
+          "to"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LinkKind"
+          },
+          "link_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A few words of the member, over the link."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Email addresses. Each gets an email of their own, without the others'."
+          }
+        }
+      },
+      "ShareEmailed": {
+        "type": "object",
+        "required": [
+          "sent"
+        ],
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "description": "How many people it was sent to.",
+            "minimum": 0
+          }
+        }
+      },
       "ShareGrant": {
         "type": "object",
         "required": [
@@ -33342,11 +34019,13 @@
         "required": [
           "id",
           "name",
+          "item_name",
           "folder",
           "token",
           "status",
           "has_password",
           "allow_download",
+          "allow_edit",
           "allow_uploads",
           "strip_location",
           "views",
@@ -33367,6 +34046,10 @@
           "allow_download": {
             "type": "boolean"
           },
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may change the files."
+          },
           "allow_uploads": {
             "type": "boolean",
             "description": "Visitors may add photos (albums)."
@@ -33382,6 +34065,14 @@
           "created_by_name": {
             "type": "string"
           },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The document it shows, for a link to a document."
+          },
           "expires_at": {
             "type": [
               "string",
@@ -33392,6 +34083,14 @@
           "folder": {
             "type": "boolean"
           },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The folder of Documents it shows, for a link to one."
+          },
           "has_password": {
             "type": "boolean"
           },
@@ -33399,12 +34098,8 @@
             "type": "string",
             "format": "uuid"
           },
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "What the member calls the link; visitors don't see it."
+          "item_name": {
+            "type": "string"
           },
           "last_viewed_at": {
             "type": [
@@ -33419,7 +34114,7 @@
           },
           "name": {
             "type": "string",
-            "description": "The item's name."
+            "description": "The name its creator gave it, else the item's."
           },
           "path": {
             "type": [
@@ -33461,6 +34156,37 @@
         "properties": {
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "ShareRename": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareWays": {
+        "type": "object",
+        "description": "How a member can share, besides what the item itself allows.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Links can be sent by email."
+          },
+          "email_needs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not: `smtp` (the server can't send emails) or `address` (no public address to put in\nthem)."
           }
         }
       },
@@ -34173,9 +34899,15 @@
           "size",
           "mime",
           "modified_at",
-          "has_thumb"
+          "has_thumb",
+          "file_id"
         ],
         "properties": {
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its content: what a change to it names as its base."
+          },
           "has_thumb": {
             "type": "boolean"
           },
@@ -34232,6 +34964,7 @@
           "name",
           "folder",
           "album",
+          "allow_edit",
           "allow_uploads",
           "locked",
           "allow_download"
@@ -34243,6 +34976,10 @@
           },
           "allow_download": {
             "type": "boolean"
+          },
+          "allow_edit": {
+            "type": "boolean",
+            "description": "Visitors may change the files, and in a folder add, rename and delete some."
           },
           "allow_uploads": {
             "type": "boolean",
@@ -34274,7 +35011,8 @@
             "description": "A password is needed first."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The link's name, else the item's; empty while locked."
           }
         }
       },
@@ -37539,6 +38277,12 @@
               "null"
             ]
           },
+          "allow_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "allow_uploads": {
             "type": [
               "boolean",
@@ -37553,12 +38297,12 @@
             "format": "date-time",
             "description": "`null`: until revoked."
           },
-          "label": {
+          "name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`null` or empty: no name."
+            "description": "`null` or empty: the item's name."
           },
           "password": {
             "type": [
@@ -37946,6 +38690,19 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "VisitorFileForm": {
+        "type": "object",
+        "description": "Multipart form of a visitor's file.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
           }
         }
       },

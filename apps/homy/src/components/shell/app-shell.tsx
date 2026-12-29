@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { EditorHost } from "@/components/editor/host";
 import { Logo } from "@/components/logo";
 import { PageBarSlot } from "@/components/page-bar";
+import { ShareHost } from "@/components/share/host";
 import { Button } from "@/components/ui/button";
 import { usePalette } from "@/lib/palette";
 import { AskBar } from "./ask-bar";
@@ -47,6 +48,7 @@ export function AppShell() {
       <SettingsDrawer />
       <KeyboardShortcuts />
       <EditorHost />
+      <ShareHost />
     </div>
   );
 }

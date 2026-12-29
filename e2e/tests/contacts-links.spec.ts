@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { api, household, signedIn } from "./helpers";
+import { api, household, shareByLink, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 type Member = Parameters<typeof signedIn>[1];
@@ -38,8 +38,8 @@ test("share two address books by one link, open it without an account, then stop
   await page.goto("/contacts");
   // From the menu of a book, which is picked; the second one by keyboard.
   await row(page, "School").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Share by link…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Share address books" });
+  await shareByLink(page);
+  const dialog = page.getByRole("dialog", { name: "Share “School”" });
   await expect(dialog.getByRole("checkbox", { name: "School" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Club" }).focus();
   await page.keyboard.press("Space");
@@ -111,7 +111,7 @@ test("a child's link to address books waits until a guardian approves it", async
   const kid = await signedIn(browser, leo);
   await kid.goto("/contacts");
   await row(kid, "School").getByRole("button", { name: "More actions: School" }).click();
-  await kid.getByRole("menuitem", { name: "Share by link…" }).click();
+  await shareByLink(kid);
   const dialog = kid.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   await expect(dialog.getByText("Waiting for approval")).toBeVisible();
@@ -147,10 +147,10 @@ test("visitors add, change and delete contacts only when the link lets them", as
 
   const page = await signedIn(browser, owner);
   await page.goto("/contacts");
-  const dialog = page.getByRole("dialog", { name: "Share address books" });
+  const dialog = page.getByRole("dialog", { name: "Share “School”" });
   const make = async () => {
     await row(page, "School").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Share by link…" }).click();
+    await shareByLink(page);
   };
   const option = dialog.getByRole("switch", { name: "Allow to edit contacts" });
 
@@ -160,14 +160,14 @@ test("visitors add, change and delete contacts only when the link lets them", as
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   const made = dialog.getByTestId("contact-links").getByRole("listitem");
   await expect(made).toHaveCount(1);
-  await expect(made.getByText("People can make changes")).toHaveCount(0);
+  await expect(made.getByText("Visitors can make changes")).toHaveCount(0);
   // Turned on for the next one, by keyboard.
   await option.focus();
   await page.keyboard.press("Space");
   await expect(option).toBeChecked();
   await dialog.getByRole("button", { name: "Create and copy link" }).click();
   await expect(made).toHaveCount(2);
-  await expect(made.getByText("People can make changes")).toHaveCount(1);
+  await expect(made.getByText("Visitors can make changes")).toHaveCount(1);
   // The next time the dialog opens, it is off again.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

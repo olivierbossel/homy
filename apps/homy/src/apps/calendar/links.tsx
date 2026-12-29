@@ -1,10 +1,12 @@
 import { calendarShareUrl, useCalendarShareOps, useCalendarShares, useCalendars } from "@homy/core";
 import { useTranslation } from "react-i18next";
-import { type LinkKind, LinksSection, ShareListsDialog } from "@/components/list-links";
+import { EmailPanel } from "@/components/share/email";
+import { LinksSection, type ListKind, ListsPanel } from "@/components/share/lists";
 
-function useKind(): LinkKind {
+function useKind(): ListKind {
   const { revoke, decide } = useCalendarShareOps();
   return {
+    id: "calendar",
     words: "calendar.links",
     testId: "calendar-links",
     urlOf: calendarShareUrl,
@@ -13,24 +15,51 @@ function useKind(): LinkKind {
   };
 }
 
-/** Share calendars by one link. */
-export function ShareCalendarsDialog({
+/** In the Share window: calendars by one link. */
+export function ShareCalendarsPanel({
   initial,
-  onClose,
+  onEmail,
 }: {
-  /** The calendars picked first; closed when null. */
-  initial: string[] | null;
-  onClose: () => void;
+  /** Those picked first. */
+  initial: string[];
+  onEmail?: (id: string) => void;
 }) {
   const ops = useCalendarShareOps();
   return (
-    <ShareListsDialog
+    <ListsPanel
       kind={useKind()}
       initial={initial}
-      onClose={onClose}
       items={useCalendars().data ?? []}
-      links={useCalendarShares(false, !!initial).data ?? []}
+      links={useCalendarShares().data ?? []}
       create={(calendar_ids, options) => ops.create({ calendar_ids, ...options })}
+      onEmail={onEmail}
+    />
+  );
+}
+
+/** In the Share window: a link to calendars by email. */
+export function ShareCalendarsEmail({
+  ids,
+  first,
+  onSent,
+}: {
+  /** What a new link shows; without any, only the links there are can be sent. */
+  ids: string[];
+  first?: string;
+  onSent: () => void;
+}) {
+  const ops = useCalendarShareOps();
+  const links = useCalendarShares();
+  if (!links.data) return null;
+  return (
+    <EmailPanel
+      kind="calendar"
+      links={links.data.filter(
+        (l) => l.id === first || ids.length === 0 || ids.some((id) => l.calendar_ids.includes(id)),
+      )}
+      first={first}
+      create={ids.length > 0 ? () => ops.create({ calendar_ids: ids }) : undefined}
+      onSent={onSent}
     />
   );
 }

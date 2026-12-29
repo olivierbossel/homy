@@ -1,10 +1,12 @@
 import { contactShareUrl, useAddressBooks, useContactShareOps, useContactShares } from "@homy/core";
 import { useTranslation } from "react-i18next";
-import { type LinkKind, LinksSection, ShareListsDialog } from "@/components/list-links";
+import { EmailPanel } from "@/components/share/email";
+import { LinksSection, type ListKind, ListsPanel } from "@/components/share/lists";
 
-function useKind(): LinkKind {
+function useKind(): ListKind {
   const { revoke, decide } = useContactShareOps();
   return {
+    id: "contacts",
     words: "contacts.links",
     testId: "contact-links",
     urlOf: contactShareUrl,
@@ -13,25 +15,53 @@ function useKind(): LinkKind {
   };
 }
 
-/** Share address books by one link. */
-export function ShareBooksDialog({
+/** In the Share window: address books by one link. */
+export function ShareBooksPanel({
   initial,
-  onClose,
+  onEmail,
 }: {
-  /** The books picked first; closed when null. */
-  initial: string[] | null;
-  onClose: () => void;
+  /** Those picked first. */
+  initial: string[];
+  onEmail?: (id: string) => void;
 }) {
   const ops = useContactShareOps();
   return (
-    <ShareListsDialog
+    <ListsPanel
       kind={useKind()}
       initial={initial}
-      onClose={onClose}
       items={useAddressBooks().data ?? []}
       extra={(b) => <span className="text-xs text-muted-foreground tabular-nums">{b.count}</span>}
-      links={useContactShares(false, !!initial).data ?? []}
+      links={useContactShares().data ?? []}
       create={(address_book_ids, options) => ops.create({ address_book_ids, ...options })}
+      onEmail={onEmail}
+    />
+  );
+}
+
+/** In the Share window: a link to address books by email. */
+export function ShareBooksEmail({
+  ids,
+  first,
+  onSent,
+}: {
+  /** What a new link shows; without any, only the links there are can be sent. */
+  ids: string[];
+  first?: string;
+  onSent: () => void;
+}) {
+  const ops = useContactShareOps();
+  const links = useContactShares();
+  if (!links.data) return null;
+  return (
+    <EmailPanel
+      kind="contacts"
+      links={links.data.filter(
+        (l) =>
+          l.id === first || ids.length === 0 || ids.some((id) => l.address_book_ids.includes(id)),
+      )}
+      first={first}
+      create={ids.length > 0 ? () => ops.create({ address_book_ids: ids }) : undefined}
+      onSent={onSent}
     />
   );
 }

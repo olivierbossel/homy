@@ -67,7 +67,8 @@ export function ChangedDialog({
   busy: boolean;
   onStay: () => void;
   onReload: () => void;
-  onCopy: () => void;
+  /** Unset: it can't be saved as another file. */
+  onCopy?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -75,15 +76,19 @@ export function ChangedDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("editor.changedTitle")}</DialogTitle>
-          <DialogDescription>{t("editor.changedBody", { name })}</DialogDescription>
+          <DialogDescription>
+            {t(onCopy ? "editor.changedBody" : "editor.changedBodyOnly", { name })}
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" className="rounded-full" disabled={busy} onClick={onReload}>
             {t("editor.reload")}
           </Button>
-          <Button className="rounded-full" disabled={busy} onClick={onCopy}>
-            {t("editor.saveCopy")}
-          </Button>
+          {onCopy && (
+            <Button className="rounded-full" disabled={busy} onClick={onCopy}>
+              {t("editor.saveCopy")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

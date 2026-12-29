@@ -63,7 +63,6 @@ import {
   FolderPlus,
   History,
   Images,
-  Link2,
   ListChecks,
   Lock,
   Pencil,
@@ -87,7 +86,6 @@ import { openEditor, showVersions } from "@/components/editor/store";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { PhotoPicture } from "@/components/photo-picture";
-import { type LinkedItem, ShareDialog } from "@/components/share-link";
 import { SpaceIcon } from "@/components/space-look";
 import { useAudience, useShareAction, useSpaceLabel, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -555,9 +553,18 @@ export function PhotosPage() {
     ];
   };
 
-  // The album whose link is being made.
-  const [linking, setLinking] = useState<LinkedItem | null>(null);
   const spaceOf = useSpaceOf();
+  const sharedAlbum = (a: Album) => ({
+    kind: "album" as const,
+    id: a.id,
+    name: a.name,
+    spaceId: a.space_id,
+    link: {
+      albumId: a.id,
+      name: a.name,
+      editable: spaceOf(a.space_id).space?.role === "edit",
+    },
+  });
   // What an album's context menu offers.
   const albumActions = (a: Album, open?: () => void): ItemActions => [
     open && { label: t("itemMenu.open"), icon: Expand, onSelect: open },
@@ -566,18 +573,8 @@ export function PhotosPage() {
       icon: Pencil,
       onSelect: () => setAlbumDialog({ mode: "edit", album: a }),
     },
-    share.action({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
-    {
-      label: t("shares.action"),
-      icon: Link2,
-      onSelect: () =>
-        setLinking({
-          albumId: a.id,
-          name: a.name,
-          editable: spaceOf(a.space_id).space?.role === "edit",
-        }),
-    },
-    share.space({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
+    share.action(sharedAlbum(a)),
+    share.space(sharedAlbum(a)),
     {
       label: t("photos.newSubAlbum"),
       icon: FolderPlus,
@@ -1125,7 +1122,6 @@ export function PhotosPage() {
       <AddPersonDialog photoId={naming} onClose={() => setNaming(null)} />
       <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
       {share.dialog}
-      <ShareDialog item={linking} onClose={() => setLinking(null)} />
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent
           onCloseAutoFocus={() => {

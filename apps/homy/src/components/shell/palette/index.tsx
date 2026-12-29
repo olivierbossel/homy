@@ -26,8 +26,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApps } from "@/apps";
 import { type ItemAction, ItemMenu } from "@/components/item-menu";
-import { ShareDialog } from "@/components/share-link";
-import { SpaceMark, useShareAction } from "@/components/spaces";
+import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -41,7 +40,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { MOD, TOUCH } from "@/lib/keys";
 import { useAssistant, usePalette } from "@/lib/palette";
 import { focusMain } from "../keyboard";
-import { useFoundActions, type Windows } from "./actions";
+import { useFoundActions } from "./actions";
 import { type Command as Entry, useCommands } from "./commands";
 import { FoundIcon, isRecent, searchPage, targetOf, useDetail, usePlace } from "./found";
 import { useQuickAdd } from "./quick-add";
@@ -62,9 +61,6 @@ function opensPalette(e: globalThis.KeyboardEvent): boolean {
 export function Palette() {
   const { t } = useTranslation();
   const { open, asking, setOpen } = usePalette();
-  // The windows an action opens, which stay once the palette is gone.
-  const share = useShareAction();
-  const [link, setLink] = useState<{ path: string; name: string } | null>(null);
   // What was picked runs once the palette is gone and focus is back where it was: it may open a
   // window of its own, which must keep the focus it takes.
   const picked = useRef<{ run: () => void; goes?: boolean } | null>(null);
@@ -83,47 +79,42 @@ export function Palette() {
   }, [setOpen]);
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={(o) => setOpen(o)}>
-        <DialogContent
-          showCloseButton={false}
-          size="xl"
-          className="max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:bottom-auto sm:top-[18vh] sm:translate-y-0 gap-0 overflow-hidden rounded-xl! p-0"
-          onEscapeKeyDown={(e) => {
-            if (!back.current) return;
-            e.preventDefault();
-            back.current();
+    <Dialog open={open} onOpenChange={(o) => setOpen(o)}>
+      <DialogContent
+        showCloseButton={false}
+        size="xl"
+        className="max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:bottom-auto sm:top-[18vh] sm:translate-y-0 gap-0 overflow-hidden rounded-xl! p-0"
+        onEscapeKeyDown={(e) => {
+          if (!back.current) return;
+          e.preventDefault();
+          back.current();
+        }}
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const next = picked.current;
+          picked.current = null;
+          const el = opener.current;
+          if (!next?.goes && el?.isConnected && el !== document.body)
+            el.focus({ preventScroll: true });
+          else focusMain();
+          if (next) requestAnimationFrame(next.run);
+        }}
+      >
+        <DialogTitle className="sr-only">{t("palette.title")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("palette.hint")}</DialogDescription>
+        <Body
+          asking={asking}
+          back={back}
+          onPick={(next) => {
+            picked.current = next;
+            setOpen(false);
           }}
-          onOpenAutoFocus={() => {
-            opener.current = document.activeElement as HTMLElement | null;
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            const next = picked.current;
-            picked.current = null;
-            const el = opener.current;
-            if (!next?.goes && el?.isConnected && el !== document.body)
-              el.focus({ preventScroll: true });
-            else focusMain();
-            if (next) requestAnimationFrame(next.run);
-          }}
-        >
-          <DialogTitle className="sr-only">{t("palette.title")}</DialogTitle>
-          <DialogDescription className="sr-only">{t("palette.hint")}</DialogDescription>
-          <Body
-            asking={asking}
-            back={back}
-            windows={{ share, shareLink: setLink }}
-            onPick={(next) => {
-              picked.current = next;
-              setOpen(false);
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-      {share.dialog}
-      <ShareDialog item={link} onClose={() => setLink(null)} />
-    </>
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -138,12 +129,10 @@ const TYPING_MS = 150;
 function Body({
   asking,
   back,
-  windows,
   onPick,
 }: {
   asking: boolean;
   back: RefObject<(() => void) | null>;
-  windows: Windows;
   onPick: (next: { run: () => void; goes?: boolean }) => void;
 }) {
   const { t } = useTranslation();
@@ -156,7 +145,7 @@ function Body({
   const isGone = useIsGone();
   const detail = useDetail();
   const place = usePlace();
-  const actionsOf = useFoundActions(windows);
+  const actionsOf = useFoundActions();
   const input = useRef<HTMLInputElement>(null);
   const [scope, setScope] = useState<Scope | null>(null);
   const [query, setQuery] = useState("");

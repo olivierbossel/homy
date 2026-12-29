@@ -2141,7 +2141,6 @@ export const fr: Messages = {
     revoke: "Révoquer {{name}}",
   },
   shares: {
-    action: "Lien de partage…",
     title: "Partager « {{name}} »",
     hint: "Toute personne ayant le lien voit cet élément, sans compte. Arrêtez le lien quand vous voulez.",
     label: "Nom du lien",
@@ -2174,9 +2173,9 @@ export const fr: Messages = {
     localHint:
       "L'accès à distance n'est pas configuré : les liens ne s'ouvrent que là où ce serveur Homy est joignable.",
     settingsHint:
-      "Les liens que vous avez créés vers des fichiers, dossiers et albums. Un lien s'arrête quand vous l'arrêtez, quand il expire ou quand son élément va à la corbeille.",
+      "Les liens que vous avez créés vers des fichiers, dossiers, documents et albums. Un lien s'arrête quand vous l'arrêtez, quand il expire ou quand son élément va à la corbeille.",
     everyone: "Les liens de tout le monde",
-    none: "Aucun lien pour l'instant. Partagez un fichier ou un dossier depuis son menu dans Fichiers, ou un album depuis son menu dans Photos.",
+    none: "Aucun lien pour l'instant. Ouvrez le menu d'un fichier, d'un dossier, d'un document ou d'un album et choisissez Partager.",
     by: "par {{name}}",
     show: "Afficher dans Fichiers",
     approve: "Approuver",
@@ -2213,6 +2212,40 @@ export const fr: Messages = {
     withoutLocation: "Sans localisation",
     album: "Album",
     showInPhotos: "Afficher dans Photos",
+    windowHint: "Choisissez comment le partager.",
+    ways: "Façons de partager",
+    wayPeople: "Dans Homy",
+    wayLink: "Par lien",
+    wayEmail: "Par e-mail",
+    wayCard: "Fiche de contact",
+    emailTo: "À",
+    emailToHint:
+      "Adresses e-mail, séparées par des virgules. Chaque personne reçoit son propre e-mail.",
+    emailRecipients: "Destinataires",
+    emailRemove: "Retirer {{address}}",
+    emailMessage: "Message (facultatif)",
+    emailLink: "Lien à envoyer",
+    emailNewLink: "Un nouveau lien, en consultation seule",
+    emailSend: "Envoyer",
+    emailSent_one: "Envoyé à {{count}} personne.",
+    emailSent_other: "Envoyé à {{count}} personnes.",
+    emailInvalid: "« {{address}} » n'est pas une adresse e-mail.",
+    emailPassword:
+      "Ce lien a un mot de passe, que l'e-mail ne contient pas. Transmettez-le autrement.",
+    emailNoLink: "Aucun lien actif à envoyer. Créez-en un d'abord.",
+    more: "Plus d'actions pour {{name}}",
+    byEmail: "Envoyer par e-mail…",
+    sendWith: "Envoyer avec une autre app…",
+    qr: "Afficher le code QR",
+    qrHint: "Scannez ce code avec l'appareil photo d'un téléphone pour ouvrir le lien.",
+    qrOf: "Code QR de {{name}}",
+    allowEdit: "Autoriser les modifications",
+    allowEditFolder:
+      "Toute personne ayant le lien peut modifier, ajouter, renommer et supprimer des fichiers. Les versions précédentes sont conservées et les fichiers supprimés vont à la corbeille.",
+    allowEditFile:
+      "Toute personne ayant le lien peut modifier ce fichier. Les versions précédentes sont conservées.",
+    canEdit: "Modifiable par les visiteurs",
+    showInDocuments: "Afficher dans Documents",
   },
   share: {
     goneTitle: "Ce lien ne fonctionne pas",
@@ -2249,6 +2282,18 @@ export const fr: Messages = {
     retry: "Réessayer",
     done: "Terminé",
     cantLoad: "Cette photo ne peut pas être affichée.",
+    protected: "Partagé avec vous",
+    sharedToEdit: "Partagé avec vous, modifiable",
+    addFiles: "Ajouter des fichiers",
+    added_one: "{{count}} fichier ajouté.",
+    added_other: "{{count}} fichiers ajoutés.",
+    notAdded: "{{name}} n'a pas pu être ajouté.",
+    renameTitle: "Renommer « {{name}} »",
+    fileName: "Nom du fichier",
+    deleteTitle: "Supprimer « {{name}} » ?",
+    deleteBody:
+      "Il disparaît de ce dossier pour tout le monde. Seules les personnes qui l'ont partagé peuvent le récupérer.",
+    deleted: "{{name}} supprimé.",
   },
   visitors: {
     title: "Photos de visiteurs",
@@ -2359,6 +2404,8 @@ export const fr: Messages = {
     leave: "Ne pas enregistrer",
     stay: "Continuer",
     changedTitle: "Ce fichier a changé",
+    changedBodyOnly:
+      "Quelqu'un a enregistré {{name}} depuis que vous l'avez ouvert. Charger sa version fait perdre vos modifications.",
     changedBody:
       "Quelqu’un a enregistré {{name}} depuis que vous l’avez ouvert. Enregistrez le vôtre comme copie pour garder les deux, ou chargez sa version et perdez vos modifications.",
     reload: "Charger sa version",

@@ -393,37 +393,57 @@ async fn members_manage_their_links_and_childrens_links_wait(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn a_link_has_a_name_visitors_dont_see(db: PgPool) {
-    let app = test_app(db);
+async fn a_link_has_a_name_visitors_see(db: PgPool) {
+    let app = test_app(db.clone());
     let mom = owner(&app).await;
     mkdir(&app, &mom, "shared/Files", "Plans").await;
     let path = "shared/Files/Plans";
-    let (s, link) = share(&app, &mom, json!({"path": path, "label": "  Architect "})).await;
+    let (s, link) = share(&app, &mom, json!({"path": path, "name": "  Architect "})).await;
     assert_eq!(s, 201, "{link:?}");
-    assert_eq!(link["label"], "Architect");
-    assert_eq!(link["name"], "Plans");
-    let (_, bare) = share(&app, &mom, json!({"path": path, "label": " "})).await;
-    assert!(bare["label"].is_null());
-    let long = "é".repeat(81);
-    let (s, _) = share(&app, &mom, json!({"path": path, "label": long})).await;
+    assert_eq!(link["name"], "Architect");
+    assert_eq!(link["item_name"], "Plans");
+    let (_, bare) = share(&app, &mom, json!({"path": path, "name": " "})).await;
+    assert_eq!(bare["name"], "Plans");
+    let long = "é".repeat(101);
+    let (s, _) = share(&app, &mom, json!({"path": path, "name": long})).await;
     assert_eq!(s, 400);
 
     let token = link["token"].as_str().unwrap();
     let (s, info) = visit(&app, &format!("/api/s/{token}")).await;
     assert_eq!(s, 200);
-    assert_eq!(info["name"], "Plans");
-    assert!(!info.to_string().contains("Architect"));
+    assert_eq!(info["name"], "Architect");
 
     // Left out, it stays; null takes it away. The address is the same.
     let uri = format!("/api/files/shares/{}", link["id"].as_str().unwrap());
     for (change, want) in [
-        (json!({"label": "Builder"}), json!("Builder")),
+        (json!({"name": "Builder"}), json!("Builder")),
         (json!({"allow_download": false}), json!("Builder")),
-        (json!({"label": null}), Value::Null),
+        (json!({"name": null}), json!("Plans")),
     ] {
         let r = send(&app, "PATCH", &uri, Some(&mom), Some(change)).await;
         assert_eq!(r.status, 200, "{:?}", r.json);
-        assert_eq!(r.json["label"], want);
+        assert_eq!(r.json["name"], want);
         assert_eq!(r.json["token"], token);
     }
+
+    // A name written before visitors saw it stays the members'.
+    sqlx::query("UPDATE file_shares SET label = 'Private', title = NULL")
+        .execute(&db)
+        .await
+        .unwrap();
+    let list = send(&app, "GET", "/api/files/shares", Some(&mom), None).await;
+    assert_eq!(list.json[0]["name"], "Private");
+    let (_, info) = visit(&app, &format!("/api/s/{token}")).await;
+    assert_eq!(info["name"], "Plans");
+    let r = send(
+        &app,
+        "PATCH",
+        &uri,
+        Some(&mom),
+        Some(json!({"name": "Shown"})),
+    )
+    .await;
+    assert_eq!(r.json["name"], "Shown");
+    let (_, info) = visit(&app, &format!("/api/s/{token}")).await;
+    assert_eq!(info["name"], "Shown");
 }

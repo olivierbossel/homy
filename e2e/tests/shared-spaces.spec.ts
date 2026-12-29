@@ -20,6 +20,8 @@ test("a gift list shared by Mom and Léa stays hidden from Dad", async ({ browse
   await menu(momPage).getByRole("menuitem", { name: "Share…" }).click();
   const dialog = momPage.getByRole("dialog");
   await expect(dialog.getByText("Who can see “Gifts for Dad”?")).toBeVisible();
+  // The only way to share a list: no tabs.
+  await expect(dialog.getByRole("tab")).toHaveCount(0);
   await dialog.getByRole("button", { name: /Some people/ }).click();
   await dialog.getByLabel("Léa Keller").check();
   await dialog.getByRole("button", { name: "Save" }).click();

@@ -20,7 +20,6 @@ import {
   Download,
   Expand,
   FolderInput,
-  Link2,
   Merge,
   Pencil,
   Plus,
@@ -39,6 +38,8 @@ import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
+import { saveVcard } from "@/components/share/contact";
+import { openShare } from "@/components/share/store";
 import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,14 +67,15 @@ import { Avatar } from "./avatar";
 import { BookList, BookSettingsDialog, useBookActions, useWritableBooks } from "./books";
 import { ContactCard } from "./card";
 import { ContactForm } from "./editor";
-import { ShareBooksDialog } from "./links";
 import { DuplicatesDialog } from "./merge";
-import { ShareDialog, saveVcard } from "./share";
 import { DeviceOffer, SyncDialog } from "./sync";
 
 export { Avatar };
 
 type Open = { id: string | null; edit: boolean } | null;
+
+/** A contact goes as a card; its address book is what is shared in Homy or by link. */
+const shareContact = (contact: Contact) => openShare({ name: contact.name, contact });
 
 export function ContactsPage() {
   const { t } = useTranslation();
@@ -82,11 +84,9 @@ export function ContactsPage() {
   const [group, setGroup] = useState<string | null>(null);
   const [only, setOnly] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
-  const [sharing, setSharing] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState<Contact | null>(null);
   const [settings, setSettings] = useState<AddressBook | null>(null);
   /** The books picked first in the dialog that shares them by link; closed when null. */
-  const [linking, setLinking] = useState<string[] | null>(null);
   const guest = useIsGuest();
   const [dups, setDups] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -142,7 +142,7 @@ export function ContactsPage() {
         icon: Star,
         onSelect: () => update.mutate({ id: c.id, favorite: !c.favorite }, { onError }),
       },
-      { label: t("contacts.share.action"), icon: Share2, onSelect: () => setSharing(c) },
+      { label: t("spaces.share"), icon: Share2, onSelect: () => shareContact(c) },
       card.action(book?.space_id),
       others.length > 0 && {
         label: t("contacts.copyTo"),
@@ -252,9 +252,14 @@ export function ContactsPage() {
             onSelect: () => onExport(),
           },
           !guest && {
-            label: t("contacts.links.action"),
-            icon: Link2,
-            onSelect: () => setLinking(only ? [only] : []),
+            label: t("spaces.share"),
+            icon: Share2,
+            onSelect: () =>
+              openShare({
+                name: t("contacts.links.title"),
+                title: t("contacts.links.title"),
+                lists: { app: "contacts", ids: only ? [only] : [] },
+              }),
           },
           {
             label: t("contacts.sync.button"),
@@ -407,13 +412,10 @@ export function ContactsPage() {
           onSettings={setSettings}
           onImport={(b) => pickImport(b.id)}
           onExport={onExport}
-          onShare={(b) => setLinking([b.id])}
         />
       </div>
 
-      <ContactDialog open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
-      <ShareDialog contact={sharing} onClose={() => setSharing(null)} />
-      <ShareBooksDialog initial={linking} onClose={() => setLinking(null)} />
+      <ContactDialog open={open} setOpen={setOpen} bookId={only} onShare={shareContact} />
       {card.dialog}
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SyncDialog open={syncing} onClose={() => setSyncing(false)} />

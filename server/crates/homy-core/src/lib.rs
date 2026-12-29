@@ -41,6 +41,7 @@ pub mod remote;
 pub mod scan;
 pub mod secret;
 mod share_links;
+pub mod share_mail;
 pub mod signatures;
 pub mod spaces;
 pub mod storage;

@@ -9,7 +9,7 @@ import { KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { useLinkOrigin } from "@/components/share-link";
+import { useLinkOrigin } from "@/components/share/fields";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

@@ -11,6 +11,7 @@ import {
   formatDate,
   highlightSnippet,
   type Space,
+  useCanEditIn,
   useCreateFolder,
   useDefaultSpace,
   useDeleteDocument,
@@ -24,7 +25,6 @@ import {
   useMoveDocument,
   useRecentItem,
   useRenameTag,
-  useSpaces,
   useSpaceWord,
   useTags,
   useUnfileDocument,
@@ -124,11 +124,22 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Whether the member may change what a space holds. */
-function useCanEdit() {
-  const spaces = useSpaces().data ?? [];
-  return (spaceId: string) => spaces.find((s) => s.id === spaceId)?.role === "edit";
-}
+/** What the Share window needs of a document, and of a folder. A document Homy reads where it is
+ * (`imported`) can't be changed, so no link may allow it. */
+const sharedDocument = (d: Document, canEdit: boolean) => ({
+  kind: "document" as const,
+  id: d.id,
+  name: d.title,
+  spaceId: d.space_id,
+  link: { documentId: d.id, name: d.title, editable: canEdit && !d.imported },
+});
+const sharedFolder = (f: Folder, canEdit: boolean) => ({
+  kind: "folder" as const,
+  id: f.id,
+  name: f.name,
+  spaceId: f.space_id,
+  link: { folderId: f.id, name: f.name, editable: canEdit },
+});
 
 export function DocumentsPage() {
   const userSettings = useUserSettings();
@@ -150,7 +161,7 @@ export function DocumentsPage() {
       upload: () => adding.open(),
       scan: () => setScanning(true),
     },
-    { q: setQ },
+    { q: setQ, folder: setFolderId },
   );
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
@@ -551,6 +562,8 @@ function FolderTree({
   onDelete: (f: Folder) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const share = useShareAction();
+  const canEdit = useCanEditIn();
   const children = useMemo(() => {
     const m = new Map<string | null, Folder[]>();
     for (const f of folders) {
@@ -592,6 +605,8 @@ function FolderTree({
       { label: t("itemMenu.open"), icon: FolderOpen, onSelect: () => onSelect(f.id) },
       { label: t("docs.newSubfolder"), icon: FolderPlus, onSelect: () => onNew(f.id) },
       { label: t("itemMenu.rename"), icon: Pencil, onSelect: () => onRename(f) },
+      share.action(sharedFolder(f, canEdit(f.space_id))),
+      share.space(sharedFolder(f, canEdit(f.space_id))),
       {
         label: t("docs.deleteFolder"),
         icon: Trash2,
@@ -641,6 +656,7 @@ function FolderTree({
         <FolderPlus />
         {t("docs.newFolder")}
       </Button>
+      {share.dialog}
     </div>
   );
 }
@@ -771,7 +787,8 @@ function DocumentRow({
   );
   const share = useShareAction();
   const spaceWord = useSpaceWord();
-  const canEdit = useCanEdit();
+  const canEdit = useCanEditIn();
+  const shared = sharedDocument(doc, canEdit(doc.space_id));
   const actions: ItemActions = [
     { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
     canEdit(doc.space_id) &&
@@ -787,9 +804,8 @@ function DocumentRow({
         onSelect: () => showVersions(editableDocument(doc, spaceWord(doc.space_id))),
       },
     { label: t("docs.translation.translate"), icon: Languages, onSelect: onTranslate },
-    !doc.awaiting_approval &&
-      share.action({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
-    share.space({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
+    !doc.awaiting_approval && share.action(shared),
+    share.space(shared),
     targets.length > 0 && {
       label: t("docs.moveTo"),
       icon: FolderInput,
@@ -1117,7 +1133,7 @@ function DocumentDialog({
 }) {
   const { t, i18n } = useTranslation();
   const spaceWord = useSpaceWord();
-  const canEdit = useCanEdit();
+  const canEdit = useCanEditIn();
   const ids = useId();
   const doc = useDocument(id);
   const shown = id ? doc.data : undefined;

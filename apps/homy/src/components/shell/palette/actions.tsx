@@ -1,6 +1,7 @@
 import {
   canTickChore,
   type Found,
+  useCanEditIn,
   useCurrentHousehold,
   useDownloadDocument,
   useDownloadPhoto,
@@ -11,23 +12,18 @@ import {
   useTickChore,
   useUpdateShoppingItem,
 } from "@homy/core";
-import { Check, Copy, Download, Link2, RotateCcw, Undo2 } from "lucide-react";
+import { Check, Copy, Download, RotateCcw, Share2, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemAction, shownActions } from "@/components/item-menu";
-import type { useShareAction } from "@/components/spaces";
+import { openShare } from "@/components/share/store";
+import { useShareAction } from "@/components/spaces";
 import { callAction, mailAction } from "@/lib/contact-actions";
 import { errorMessage } from "@/lib/errors";
 import { saveBlob } from "@/routes/files/save";
 
-/** The windows actions open, which outlive the palette. */
-export interface Windows {
-  share: ReturnType<typeof useShareAction>;
-  shareLink: (file: { path: string; name: string }) => void;
-}
-
 /** What can be done to an item from the palette, besides opening it. Nothing here deletes. */
-export function useFoundActions({ share, shareLink }: Windows): (f: Found) => ItemAction[] {
+export function useFoundActions(): (f: Found) => ItemAction[] {
   const { t } = useTranslation();
   const me = useMe().data?.user.id;
   const role = useCurrentHousehold()?.role;
@@ -38,6 +34,8 @@ export function useFoundActions({ share, shareLink }: Windows): (f: Found) => It
   const photo = useDownloadPhoto();
   const document = useDownloadDocument();
   const file = useFilesDownload();
+  const share = useShareAction();
+  const canEdit = useCanEditIn();
 
   // Awaited: the palette is gone when the answer comes.
   const act = (work: Promise<unknown>, done?: string) =>
@@ -117,15 +115,34 @@ export function useFoundActions({ share, shareLink }: Windows): (f: Found) => It
         return shownActions([
           download(f.item.filename, () => document(f.id)),
           !f.item.awaiting_approval &&
-            share.action({ kind: "document", id: f.id, name: f.title, spaceId: f.item.space_id }),
+            share.action({
+              kind: "document",
+              id: f.id,
+              name: f.title,
+              spaceId: f.item.space_id,
+              link: {
+                documentId: f.id,
+                name: f.title,
+                editable: canEdit(f.item.space_id) && !f.item.imported,
+              },
+            }),
         ]);
       case "file":
         return [
           download(f.title, () => file.file(f.item.id)),
           {
-            label: t("shares.action"),
-            icon: Link2,
-            onSelect: () => shareLink({ path: f.item.path, name: f.title }),
+            label: t("spaces.share"),
+            icon: Share2,
+            onSelect: () =>
+              openShare({
+                name: f.title,
+                link: {
+                  path: f.item.path,
+                  name: f.title,
+                  folder: false,
+                  editable: f.item.can_edit,
+                },
+              }),
           },
         ];
       default:

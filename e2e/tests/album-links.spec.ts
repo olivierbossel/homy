@@ -10,6 +10,7 @@ import {
   type Member,
   pickAlbum,
   png,
+  shareByLink,
   signedIn,
   toggleSpace,
   upload,
@@ -82,9 +83,14 @@ test("share an album with a password, with the keyboard, and browse it as a visi
   await pickAlbum(page, "Wedding");
   await page.locator("main").getByRole("button", { name: "Actions for Wedding" }).last().focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Share link…" })).toBeVisible();
-  await page.keyboard.type("Share link");
-  await expect(page.getByRole("menuitem", { name: "Share link…" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Share…" })).toBeVisible();
+  await page.keyboard.type("Share");
+  await expect(page.getByRole("menuitem", { name: "Share…" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  // From one way of sharing to another, with the arrows.
+  await expect(page.getByRole("tab", { name: "In Homy" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "In Homy" }).focus();
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   const dialog = shareWindow(page, "Wedding");
   await expect(dialog.getByTestId("link-reach")).toContainText("It shows 3 photos.");
@@ -217,7 +223,7 @@ test("a visitor adds a photo, a member accepts it, then closes the link to photo
 
   // The same link, without photos from visitors.
   await page.locator("main").getByRole("button", { name: "Actions for Party" }).last().click();
-  await page.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(page);
   const dialog = shareWindow(page, "Party");
   await dialog.getByRole("button", { name: "Change" }).click();
   await dialog.getByRole("switch", { name: "Let visitors add photos" }).click();
@@ -262,7 +268,7 @@ test("who can only view an album can't let visitors add to it; a child's link wa
   await kid.goto("/photos");
   await pickAlbum(kid, "Lake");
   await kid.locator("main").getByRole("button", { name: "Actions for Lake" }).last().click();
-  await kid.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(kid);
   await shareWindow(kid, "Lake").getByRole("button", { name: "Create and copy link" }).click();
   await expect(shareWindow(kid, "Lake").getByText("Waiting for approval")).toBeVisible();
 
@@ -279,7 +285,7 @@ test("who can only view an album can't let visitors add to it; a child's link wa
   await page.keyboard.press("Escape");
   await pickAlbum(page, "Look");
   await page.locator("main").getByRole("button", { name: "Actions for Look" }).last().click();
-  await page.getByRole("menuitem", { name: "Share link…" }).click();
+  await shareByLink(page);
   const dialog = shareWindow(page, "Look");
   await expect(dialog.getByRole("switch", { name: "Allow downloads" })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Let visitors add photos" })).toHaveCount(0);

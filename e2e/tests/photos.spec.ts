@@ -80,7 +80,7 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await showDetails(page);
   await expect(dialog.getByText("320 × 240")).toBeVisible();
   await dialog.getByRole("button", { name: "Share…" }).click();
-  const share = page.getByRole("dialog", { name: /Who can see/ });
+  const share = page.getByRole("dialog", { name: /^Share “/ });
   await share.getByRole("button", { name: /Only me/ }).click();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Now visible to you")).toBeVisible();

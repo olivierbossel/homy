@@ -18,7 +18,7 @@ use homy_core::{
     files_edit::{self, FileVersions, Saved, Target},
     files_find::{self, Favorite, FilesSearchQuery, FilesSearchResults},
     files_ops::{self, Conflict, Ctx, Done, Outcome, TrashItem},
-    files_share::{self, NewShare, ShareLink, UpdateShare},
+    files_share::{self, LinksOf, NewShare, ShareLink, UpdateShare},
     files_view::{self, FileKind, Tree, TreeFile},
     image_edit, photos,
 };
@@ -693,6 +693,10 @@ struct SharesParams {
     path: Option<String>,
     /// Only the links of this album.
     album_id: Option<Uuid>,
+    /// Only the links of this document.
+    document_id: Option<Uuid>,
+    /// Only the links of this folder of Documents.
+    folder_id: Option<Uuid>,
     /// Every link of the household (managers).
     all: Option<bool>,
 }
@@ -711,8 +715,12 @@ async fn files_shares(
             s.storage.key(),
             &a,
             s.public_url().as_deref(),
-            p.path.as_deref(),
-            p.album_id,
+            LinksOf {
+                path: p.path.as_deref(),
+                album: p.album_id,
+                document: p.document_id,
+                folder: p.folder_id,
+            },
             p.all.unwrap_or(false),
         )
         .await?,

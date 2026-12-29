@@ -166,6 +166,12 @@ export default async function documents(seed: Seed) {
       { name: "Gisèle Bossel", lines: HOME.lines },
     ),
   });
+  // The insurance papers for their adviser, who may put new ones there.
+  await olivier.api.post("/api/files/shares", {
+    folder_id: insurance,
+    name: "Assurances, pour notre conseiller",
+    allow_edit: true,
+  });
   const sebFolder = await folder(sebastien, "Études", "mine");
   await put(sebastien, "mine", sebFolder, {
     title: "Attestation d'immatriculation UNIL",

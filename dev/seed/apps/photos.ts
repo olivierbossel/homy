@@ -74,7 +74,7 @@ export default async function photos(seed: Seed) {
   // A link to it for the friends they went with, who may add their own pictures: one waits.
   const link = await olivier.api.post<Row & { token: string }>("/api/files/shares", {
     album_id: album.id,
-    label: "Amis de la rando",
+    name: "Amis de la rando",
     allow_uploads: true,
     strip_location: true,
   });

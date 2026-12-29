@@ -420,6 +420,12 @@ export function useIsMarked(): (spaceId: string | null | undefined) => boolean {
   );
 }
 
+/** Whether the member may change what the space `id` holds. */
+export function useCanEditIn(): (id: string) => boolean {
+  const spaces = useSpaces().data;
+  return (id) => spaces?.find((s) => s.id === id)?.role === "edit";
+}
+
 /** Whether the member may change things in `space` (`edit` role; their own and Family always). */
 export function useCanEditSpace(space: Space): boolean {
   const spaces = useSpaces().data;

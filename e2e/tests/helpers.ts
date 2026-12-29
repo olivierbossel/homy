@@ -502,3 +502,11 @@ export async function pickAlbum(page: Page, name: string) {
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole("listbox", { name: "Albums" })).toHaveCount(0);
 }
+
+/** "Share…" in the open menu, then the window's tab for links (there is none with one way only). */
+export async function shareByLink(page: Page) {
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await expect(page.getByTestId("share-window")).toBeVisible();
+  const tab = page.getByRole("tab", { name: "By link" });
+  if (await tab.count()) await tab.click();
+}

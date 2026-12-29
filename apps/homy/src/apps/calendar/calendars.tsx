@@ -27,11 +27,11 @@ import {
   Download,
   Eye,
   EyeOff,
-  Link2,
   Loader2,
   Plus,
   RefreshCw,
   Settings2,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -39,6 +39,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorPicker, ColorSquare, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { openShare } from "@/components/share/store";
 import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +80,6 @@ function useCanEdit(c: Calendar): boolean {
 type Actions = {
   onSettings: (c: Calendar) => void;
   onImport: (c: Calendar) => void;
-  onShare: (c: Calendar) => void;
 };
 
 /** The calendars panel: each space's calendars, with show/hide and their actions. It is the legend of
@@ -147,7 +147,7 @@ export function CalendarList(actions: Actions) {
   );
 }
 
-function CalendarRow({ c, onSettings, onImport, onShare }: { c: Calendar } & Actions) {
+function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
   const { t } = useTranslation();
   const update = useUpdateCalendar();
   const sync = useSyncCalendarAccount();
@@ -166,10 +166,18 @@ function CalendarRow({ c, onSettings, onImport, onShare }: { c: Calendar } & Act
       icon: c.hidden ? Eye : EyeOff,
       onSelect: toggle,
     },
-    !guest && {
-      label: t("calendar.links.action"),
-      icon: Link2,
-      onSelect: () => onShare(c),
+    (!guest || canEdit) && {
+      label: t("spaces.share"),
+      icon: Share2,
+      onSelect: () =>
+        openShare({
+          name: c.name,
+          people:
+            canEdit && !c.is_default
+              ? { kind: "calendar", id: c.id, spaceId: c.space_id }
+              : undefined,
+          lists: { app: "calendar", ids: [c.id] },
+        }),
     },
     !!c.account_id && {
       label: t("calendar.external.syncNow"),

@@ -457,7 +457,7 @@ pub fn sending(share_id: Uuid) -> Result<Sending> {
     let n = all.entry(share_id).or_insert(0);
     if *n >= MAX_AT_ONCE {
         return Err(Error::TooMany(
-            "Others are sending photos right now. Try again in a moment.".into(),
+            "Others are sending files right now. Try again in a moment.".into(),
         ));
     }
     *n += 1;
