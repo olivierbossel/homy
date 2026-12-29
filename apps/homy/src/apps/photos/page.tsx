@@ -114,6 +114,7 @@ import { tileStyle } from "@/lib/modules";
 import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
+import { useAlbumAddress } from "./album-address";
 import { AlbumPicker } from "./album-picker";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
 import { CompressDialog } from "./compression";
@@ -169,7 +170,10 @@ export function PhotosPage() {
   const userSettings = useUserSettings();
   const phone = !useMedia("(min-width: 48rem)");
   const { t, i18n } = useTranslation();
-  const [albumId, setAlbumId] = useState<string | undefined>();
+  const { albumId, setAlbumId, address } = useAlbumAddress(() => {
+    clearFilters();
+    setView("photos");
+  });
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -272,17 +276,10 @@ export function PhotosPage() {
       "new-album": () => setAlbumDialog({ mode: "new", parentId: null }),
     },
     {
-      q: (words) => {
-        setAlbumId(undefined);
-        searchFor(words);
-      },
-      album: (id) => {
-        clearFilters();
-        setAlbumId(id);
-        setView("photos");
-      },
+      q: (words) => searchFor(words),
       person: setLinkedPerson,
     },
+    address,
   );
   const linkedPersonOf = people.find((p) => p.id === linkedPerson);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each link, when people are known
@@ -320,6 +317,15 @@ export function PhotosPage() {
     if (openIndex != null) ensure(openIndex - 3, openIndex + 3, "viewer");
   }, [openIndex, ensure]);
   const album = albums.find((a) => a.id === albumId);
+  // An old address, or an album just deleted: all photos.
+  const seenAlbum = useRef<string | undefined>(undefined);
+  if (album) seenAlbum.current = album.id;
+  const albumGone = !!albumId && !album && albumList.isSuccess && !albumList.isFetching;
+  useEffect(() => {
+    if (!albumGone) return;
+    if (seenAlbum.current !== albumId) toast.info(t("photos.albumGone"));
+    setAlbumId(undefined, { replace: true });
+  }, [albumGone, albumId, setAlbumId, t]);
   // Added in an album (or my default album): filed there.
   const into = album ?? albums.find((a) => a.id === prefs?.default_album);
   const trail = albumTrail(albums, albumId);
@@ -582,7 +588,7 @@ export function PhotosPage() {
         delAlbum.mutate(a.id, {
           onSuccess: () => {
             if (albumId === a.id || trail.some((x) => x.id === a.id))
-              setAlbumId(a.parent_id ?? undefined);
+              setAlbumId(a.parent_id ?? undefined, { replace: true });
             toast.success(t("photos.deleteAlbumHint"));
           },
           onError: (e) => toast.error(errorMessage(e, t)),
@@ -597,7 +603,7 @@ export function PhotosPage() {
   const picker = {
     albums,
     value: albumId,
-    onChange: setAlbumId,
+    onChange: (id: string | undefined) => setAlbumId(id),
     onNew: () => setAlbumDialog({ mode: "new", parentId: null }),
     actions: albumActions,
   };
@@ -1103,7 +1109,7 @@ export function PhotosPage() {
         albums={albums}
         defaultSpace={target}
         onClose={() => setAlbumDialog(null)}
-        onCreated={setAlbumId}
+        onCreated={(id) => setAlbumId(id)}
       />
       <FileDialog
         photoIds={filing}

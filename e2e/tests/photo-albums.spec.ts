@@ -126,6 +126,49 @@ test("an album's menu is a right click away in the list", async ({ browser }) =>
   await shows(page, "Winter");
 });
 
+test("the open album is in the address: back, reload and a bookmark lead to it", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const greece = await album(owner, "Grèce");
+  const naxos = await album(owner, "Naxos", greece);
+  const page = await signedIn(browser, owner);
+  await openPhotos(page);
+
+  await pickAlbum(page, "Grèce");
+  await expect(page).toHaveURL(new RegExp(`/photos\\?album=${greece}$`));
+  await pickAlbum(page, "Naxos");
+  await expect(page).toHaveURL(new RegExp(`album=${naxos}$`));
+  await page.goBack();
+  await shows(page, "Grèce");
+  await page.goBack();
+  await shows(page, "All photos");
+  await page.goForward();
+  await shows(page, "Grèce");
+  await page.reload();
+  await shows(page, "Grèce");
+
+  // From another page, back to the album.
+  await page.getByRole("link", { name: "Calendar" }).first().click();
+  await expect(page).toHaveURL(/calendar/);
+  await page.goBack();
+  await shows(page, "Grèce");
+
+  // My settings open over the album, and leave it there.
+  await page.goto(`/photos?album=${naxos}&open=settings`);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await shows(page, "Naxos");
+
+  // A deleted album leads to all photos, and says so.
+  expect((await api("DELETE", `/api/albums/${naxos}`, owner.token)).status).toBeLessThan(300);
+  await page.goto(`/photos?album=${naxos}`);
+  await expect(page.getByText("This album isn't there any more", { exact: false })).toBeVisible();
+  await shows(page, "All photos");
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
 test("no picker before the first album", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);
