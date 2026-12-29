@@ -32,7 +32,10 @@ export default function PdfPreview({
     setPages(null);
     setFailed(false);
     (async () => {
-      const doc = await readPdf(new Uint8Array(await blob.arrayBuffer()));
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      // Already gone: no reader is started for it.
+      if (!live) return;
+      const doc = await readPdf(bytes);
       // Once its pages have stopped drawing.
       close = () => void setTimeout(() => void doc.loadingTask.destroy());
       if (!live) return close();

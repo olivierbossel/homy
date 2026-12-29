@@ -8,9 +8,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { type FieldValue, HIGHLIGHT, type Mark, turn } from "./model";
+import { BASELINE, type FieldValue, HIGHLIGHT, LINE, type Mark, turn } from "./model";
 import { FORMS, isCancelled, type PageViewport, type PDFPageProxy } from "./read";
-import { BASELINE, LINE } from "./write";
 
 /** The page as it is shown: turned as in its file, and by the member. */
 export const viewOf = (proxy: PDFPageProxy, turned: number, scale: number) =>

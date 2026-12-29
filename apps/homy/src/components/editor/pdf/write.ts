@@ -20,7 +20,16 @@ import {
   rgb,
   StandardFonts,
 } from "@cantoo/pdf-lib";
-import { type EditPage, HIGHLIGHT, type Mark, type PdfEdit, pointOf, turn } from "./model";
+import {
+  BASELINE,
+  type EditPage,
+  HIGHLIGHT,
+  LINE,
+  type Mark,
+  type PdfEdit,
+  pointOf,
+  turn,
+} from "./model";
 
 /** A PDF that only its password's owner may change. */
 export class ProtectedPdf extends Error {}
@@ -167,10 +176,6 @@ const colorOf = (hex: string) =>
     Number.parseInt(hex.slice(3, 5), 16) / 255,
     Number.parseInt(hex.slice(5, 7), 16) / 255,
   );
-
-/** Where the first line of a text sits under the top of its box, and the next ones under it. */
-export const BASELINE = 0.946;
-export const LINE = 1.2;
 
 async function draw(
   doc: PDFDocument,

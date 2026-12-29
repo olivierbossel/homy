@@ -1,4 +1,4 @@
-import { BASELINE, LINE } from "./write";
+import { BASELINE, LINE } from "./model";
 
 const fontOf = (size: number, script?: boolean) =>
   script

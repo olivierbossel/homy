@@ -120,3 +120,7 @@ export function boxed(strokes: number[][]) {
     strokes: strokes.map((s) => s.map((v, i) => (i % 2 ? (v - y) / height : (v - x) / width))),
   };
 }
+
+/** Where the first line of a text sits under the top of its box, and the next ones under it. */
+export const BASELINE = 0.946;
+export const LINE = 1.2;
