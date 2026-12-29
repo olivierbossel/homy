@@ -645,8 +645,9 @@ test("an event is copied, duplicated and moved from its menu", async ({ browser 
   await page.getByRole("button", { name: "Options" }).first().click();
   await menuItem(page, "Paste “Review”").click();
   await expect
-    .poll(async () => (await events()).filter((o) => o.date === iso(new Date())).length)
-    .toBeGreaterThan(0);
+    // On a Tuesday the series itself is today: only the pasted one doesn't repeat.
+    .poll(async () => (await events()).filter((o) => !o.recurring).map((o) => o.date))
+    .toEqual([iso(new Date())]);
   const today = (await events()).find((o) => !o.recurring);
   expect(new Date(String(today?.starts_at)).getHours()).toBe(10);
   await api("DELETE", `/api/events/${today?.ref_id}`, owner.token);
