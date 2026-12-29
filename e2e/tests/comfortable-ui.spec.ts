@@ -269,14 +269,14 @@ for (const [i, paths] of PARTS.entries()) {
   });
 }
 
-test("one click opens a folder and a file; Ctrl or Cmd selects @mobile", async ({
+test("one click opens a folder, two a file; Ctrl or Cmd selects @mobile", async ({
   browser,
   isMobile,
 }) => {
   const { owner } = await furnished();
   const page = await signedIn(browser, owner);
   await page.goto("/files?path=shared/Files");
-  await file(page, "plan").click();
+  await file(page, "plan").dblclick();
   await expect(page.getByRole("dialog").getByText("The plan.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

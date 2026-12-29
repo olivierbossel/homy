@@ -1,4 +1,4 @@
-import { type FilesItem, parentFilesPath } from "@homy/core";
+import { type FilesFile, type FilesItem, parentFilesPath } from "@homy/core";
 import { Clock, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,12 +7,14 @@ import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
-import { ItemVisual, useKindLabel } from "./items";
+import { cn } from "@/lib/utils";
+import { foundDomId, ItemVisual, useKindLabel } from "./items";
 import { useFilesNames } from "./names";
 
 /**
  * A flat list of files and folders from anywhere: search results or Recents. Each row says
- * where the item is; opening a folder goes there, opening a file shows it.
+ * where the item is; a click on a folder goes there; on a file it shows its information, and a
+ * double click (or Enter) opens it.
  */
 export function FoundView({
   kind,
@@ -21,6 +23,8 @@ export function FoundView({
   loading,
   empty,
   filters,
+  shown,
+  onShow,
   onOpen,
   actionsFor,
   onClose,
@@ -33,6 +37,9 @@ export function FoundView({
   loading: boolean;
   empty: string;
   filters?: ReactNode;
+  /** The path of the file whose information is shown. */
+  shown?: string;
+  onShow: (item: FilesFile) => void;
   onOpen: (item: FilesItem) => void;
   actionsFor: (item: FilesItem) => ItemActions;
   onClose: () => void;
@@ -74,10 +81,23 @@ export function FoundView({
               return (
                 <li key={`${item.type}:${item.path}`}>
                   <ItemMenu actions={actionsFor(item)}>
-                    <div className="flex items-center min-h-12 gap-3 rounded-lg px-3 py-2 text-sm hover:bg-accent/70">
+                    <div
+                      className={cn(
+                        "flex items-center min-h-12 gap-3 rounded-lg px-3 py-2 text-sm",
+                        shown === item.path ? "bg-primary/12" : "hover:bg-accent/70",
+                      )}
+                    >
                       <button
                         type="button"
-                        onClick={() => onOpen(item)}
+                        id={foundDomId(item.path)}
+                        aria-current={shown === item.path || undefined}
+                        onClick={() => (item.type === "file" ? onShow(item) : onOpen(item))}
+                        onDoubleClick={() => item.type === "file" && onOpen(item)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          if (!e.repeat) onOpen(item);
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
                         <ItemVisual

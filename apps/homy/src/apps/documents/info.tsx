@@ -7,10 +7,17 @@ import {
   useDocumentFile,
   useSpaceWord,
 } from "@homy/core";
-import { File as FileIcon, FileText, ImageIcon, X } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { File as FileIcon, FileText, ImageIcon } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { canPreview, FilePreview } from "@/components/file-preview";
+import {
+  Fact,
+  Facts,
+  InfoHeader,
+  previewsSmall,
+  SmallPreview,
+  useAfterClick,
+} from "@/components/item-info";
 import { AwaitingMark, useSpaceLabel } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,9 +32,6 @@ import { useMedia } from "@/lib/media";
 import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-/** How long a click waits for a second one, in ms. */
-const DOUBLE_CLICK_MS = 250;
-
 /**
  * Which document's information is shown. The panel takes room from the list (or covers it), so the
  * first click waits for a second one before it opens: a double click never lands on the panel. Once
@@ -35,15 +39,13 @@ const DOUBLE_CLICK_MS = 250;
  */
 export function useDocumentInfo() {
   const [id, setId] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const cancel = useCallback(() => clearTimeout(timer.current), []);
-  useEffect(() => cancel, [cancel]);
+  const { wait, cancel } = useAfterClick();
   return {
     id,
     show: (next: string) => {
       cancel();
       if (id) setId(next);
-      else timer.current = setTimeout(() => setId(next), DOUBLE_CLICK_MS);
+      else wait(() => setId(next));
     },
     /** A double click came: nothing more to open. */
     cancel,
@@ -59,9 +61,6 @@ export function fileIcon(mime: string) {
   if (mime === "application/pdf" || mime.startsWith("text/")) return FileText;
   return FileIcon;
 }
-
-/** A larger file is only fetched once it is opened. */
-const PREVIEW_MAX = 20 * 1024 * 1024;
 
 /** The button of a document in the list. */
 export const rowId = (id: string) => `document-${id}`;
@@ -100,24 +99,14 @@ export function DocumentInfo({
           )}
         >
           <div className="panel side-panel moves-with-bar ml-4 grid w-80 gap-5 p-5">
-            <div className="flex items-start gap-2">
-              <h2 className="min-w-0 flex-1 pt-2 text-lg leading-tight font-medium break-words">
-                {shown.title}
-              </h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) shrink-0 rounded-full"
-                aria-label={t("docs.closeInfo")}
-                onClick={() => {
-                  onClose();
-                  document.getElementById(rowId(shown.id))?.focus({ preventScroll: true });
-                }}
-              >
-                <X />
-              </Button>
-            </div>
-            <Facts doc={shown} folders={folders} onOpen={onOpen} />
+            <InfoHeader
+              title={shown.title}
+              onClose={() => {
+                onClose();
+                document.getElementById(rowId(shown.id))?.focus({ preventScroll: true });
+              }}
+            />
+            <DocumentFacts doc={shown} folders={folders} onOpen={onOpen} />
           </div>
         </aside>
       )}
@@ -130,7 +119,7 @@ export function DocumentInfo({
                 <SheetDescription className="sr-only">{t("docs.info")}</SheetDescription>
               </SheetHeader>
               <div className="grid gap-5 px-6 pb-6">
-                <Facts
+                <DocumentFacts
                   doc={inDrawer}
                   folders={folders}
                   onOpen={(id) => {
@@ -147,29 +136,22 @@ export function DocumentInfo({
   );
 }
 
-/** The file in small, always in the same room so that nothing moves; its icon when it can't be shown. */
-function SmallPreview({ doc }: { doc: Document }) {
-  const fits = canPreview(doc.mime, doc.filename) && doc.size_bytes <= PREVIEW_MAX;
+function DocumentPreview({ doc }: { doc: Document }) {
+  const fits = previewsSmall(doc.mime, doc.filename, doc.size_bytes);
   const file = useDocumentFile(doc.id, fits);
-  if (fits && !file.isError)
-    return (
-      <FilePreview
-        key={doc.id}
-        blob={file.data}
-        mime={doc.mime}
-        name={doc.filename}
-        className="h-52 max-h-52"
-      />
-    );
-  const Icon = fileIcon(doc.mime);
   return (
-    <div className="grid h-52 place-items-center rounded-2xl bg-secondary/60">
-      <Icon className="size-12 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-    </div>
+    <SmallPreview
+      id={doc.id}
+      file={file}
+      mime={doc.mime}
+      name={doc.filename}
+      fits={fits}
+      icon={fileIcon(doc.mime)}
+    />
   );
 }
 
-function Facts({
+function DocumentFacts({
   doc,
   folders,
   onOpen,
@@ -184,12 +166,12 @@ function Facts({
   const date = (iso: string) => formatDate(iso, i18n.language);
   return (
     <>
-      <SmallPreview doc={doc} />
+      <DocumentPreview doc={doc} />
       <Button className="w-full rounded-full" onClick={() => onOpen(doc.id)}>
         <FileText />
         {t("docs.openFile")}
       </Button>
-      <dl className="divide-y divide-border/60">
+      <Facts>
         <Fact label={t("docs.kind")}>{t(`kinds.${doc.kind}`)}</Fact>
         {doc.doc_date && <Fact label={t("docs.date")}>{date(doc.doc_date)}</Fact>}
         <Fact label={t("docs.folder")}>
@@ -221,16 +203,7 @@ function Facts({
             <span className="whitespace-pre-wrap">{doc.notes}</span>
           </Fact>
         )}
-      </dl>
+      </Facts>
     </>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[5.5rem_1fr] gap-3 py-2.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </div>
   );
 }

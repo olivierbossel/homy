@@ -186,8 +186,8 @@ on every surface: pages, menus, windows, sheets, settings, sign-in and shared li
    knows: close, back, next, search, "…".
 4. **Power one step away.** Rarer actions stay in "…", in context menus and on the keyboard. Nothing
    is reachable only by right click, long press, double click or a shortcut. One click opens. In
-   Documents, one click shows a file's information, with an Open file button; a double click or Enter
-   opens it.
+   Documents and in Files, one click shows a file's information, with an Open file button; a double
+   click or Enter opens it (`components/item-info.tsx`). A folder opens with one click.
 
 In a menu, everyday actions come first, then settings, then sharing in a part of its own, and deleting
 last. `shownActions` puts sharing and deleting there by itself, in every menu. `e2e/tests/comfort.ts`

@@ -37,7 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
-import { itemDomId } from "./items";
+import { itemDomId, paneDomId } from "./items";
 import { type PathSegment, useFilesNames } from "./names";
 import { DRAG_TYPE } from "./ops";
 import type { FilesView, IconSize, Pane } from "./state";
@@ -198,6 +198,7 @@ export function PaneView(props: PaneProps) {
       <ItemMenu actions={props.folderActions(pane.path, here)}>
         <div
           ref={body}
+          id={paneDomId(paneId)}
           role="listbox"
           tabIndex={0}
           aria-label={here}

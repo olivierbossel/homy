@@ -21,7 +21,7 @@ function zipNames(buf: Buffer): string[] {
   return names.sort();
 }
 
-/** A plain click opens; with Ctrl or Cmd it selects. */
+/** A plain click opens a folder or shows a file's information; with Ctrl or Cmd it selects. */
 const TOGGLE = { modifiers: ["ControlOrMeta" as const] };
 
 /** Show or hide the details panel from the page's Options menu. */
@@ -149,7 +149,7 @@ test("browse the household's files in every view, preview them and download a se
   const second = page.getByTestId("files-pane-2");
   await expect(second.getByRole("option", { name: /^lease\.txt/ })).toBeVisible();
   await expect(page).toHaveURL(/split=side/);
-  await second.getByRole("option", { name: /^lease\.txt/ }).click();
+  await second.getByRole("option", { name: /^lease\.txt/ }).dblclick();
   await expect(
     page.getByRole("dialog", { name: "lease.txt" }).getByText("the lease"),
   ).toBeVisible();

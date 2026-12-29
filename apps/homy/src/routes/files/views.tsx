@@ -1,4 +1,5 @@
 import {
+  type FilesFile,
   type FilesItem,
   type FilesSortKey,
   filesItems,
@@ -14,6 +15,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { DOUBLE_CLICK_MS } from "@/components/item-info";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { useAudience } from "@/components/spaces";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +35,8 @@ export interface ViewProps {
   iconSize: IconSize;
   /** Select mode (touch screens): a tap ticks an item. */
   selecting: boolean;
+  /** Show a file's information (a click); opening it takes a double click or Enter. */
+  onShow: (item: FilesFile) => void;
   onOpen: (item: FilesItem) => void;
   /** The context menu of an item (for the whole selection when the item is in it). */
   actionsFor: (item: FilesItem) => ItemActions;
@@ -59,8 +63,8 @@ function Option({
   children: React.ReactNode;
   extra?: Record<string, unknown>;
 }) {
-  const { pane, paneId, selecting, onOpen, actionsFor, dropInto, cutPaths } = props;
-  const pointer = useItemPointer({ selecting, onSelect: pane.select, onOpen });
+  const { pane, paneId, selecting, onShow, onOpen, actionsFor, dropInto, cutPaths } = props;
+  const pointer = useItemPointer({ selecting, onSelect: pane.select, onShow, onOpen });
   const selected = pane.selected.includes(item.path);
   const [over, setOver] = useState(false);
   const target = item.type === "folder" && item.can_edit;
@@ -343,8 +347,15 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the folder or preview changes
   useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
+    // A clicked file stays under the pointer until a second click may have come.
+    const timer = setTimeout(
+      () => {
+        const el = scroller.current;
+        if (el) el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
+      },
+      preview ? DOUBLE_CLICK_MS : 0,
+    );
+    return () => clearTimeout(timer);
   }, [pane.path, !!preview]);
   return (
     <div ref={scroller} className="flex h-full min-h-0 overflow-x-auto">
@@ -379,9 +390,9 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
 }
 
 /** A folder above the current one: its items, the one on the way down marked. A click on a
- * folder goes there; on a file, goes to its folder and selects it. */
+ * folder goes there; on a file, goes to its folder and selects it (a double click opens it). */
 function ParentColumn({ path, next, props }: { path: string; next: string; props: ViewProps }) {
-  const { pane, actionsFor, onOpen } = props;
+  const { pane, actionsFor, onShow, onOpen } = props;
   const names = useFilesNames();
   const tree = useFilesTree(path);
   const items = filesItems(tree.data, pane.sort);
@@ -393,7 +404,8 @@ function ParentColumn({ path, next, props }: { path: string; next: string; props
           <button
             type="button"
             tabIndex={-1}
-            onClick={() => (item.type === "folder" ? pane.go(item.path) : onOpen(item))}
+            onClick={() => (item.type === "folder" ? pane.go(item.path) : onShow(item))}
+            onDoubleClick={() => item.type === "file" && onOpen(item)}
             className={cn(
               "flex w-full items-center min-h-(--control) gap-3 rounded-lg px-3 py-2 text-left text-sm",
               item.path === next ? "bg-secondary font-medium" : "hover:bg-accent/70",

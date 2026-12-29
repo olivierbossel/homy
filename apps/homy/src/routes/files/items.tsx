@@ -1,4 +1,11 @@
-import { type FilesItem, filesType, useFilesThumb, useIsMarked, useSpaceOf } from "@homy/core";
+import {
+  type FilesFile,
+  type FilesItem,
+  filesType,
+  useFilesThumb,
+  useIsMarked,
+  useSpaceOf,
+} from "@homy/core";
 import {
   Archive,
   File,
@@ -86,28 +93,45 @@ export function ItemVisual({
 }
 
 /**
- * Click handling shared by the views: a click or a tap opens, or ticks the item in Select mode;
- * Shift + click selects a range and Cmd/Ctrl + click adds to the selection.
+ * Click handling shared by the views: a click or a tap opens a folder and shows a file's
+ * information, a double click opens the file. In Select mode a click ticks the item; Shift + click
+ * selects a range and Cmd/Ctrl + click adds to the selection.
  */
 export function useItemPointer({
   selecting,
   onSelect,
+  onShow,
   onOpen,
 }: {
   selecting: boolean;
   onSelect: (path: string, mode: "only" | "toggle" | "range") => void;
+  /** Show a file's information. */
+  onShow: (item: FilesFile) => void;
   onOpen: (item: FilesItem) => void;
 }) {
   return (item: FilesItem) => ({
     onClick: (e: MouseEvent) => {
+      // The keys go on from what was clicked.
+      e.currentTarget.closest<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
       if (selecting) return onSelect(item.path, "toggle");
       if (e.shiftKey) return onSelect(item.path, "range");
       if (e.metaKey || e.ctrlKey) return onSelect(item.path, "toggle");
       onSelect(item.path, "only");
-      onOpen(item);
+      if (item.type === "file") onShow(item);
+      else onOpen(item);
+    },
+    onDoubleClick: (e: MouseEvent) => {
+      if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (item.type === "file") onOpen(item);
     },
   });
 }
 
 /** A stable DOM id for an item of a pane (for `aria-activedescendant`). */
 export const itemDomId = (pane: string, index: number) => `files-${pane}-item-${index}`;
+
+/** The list of a pane, which takes its keys. */
+export const paneDomId = (pane: string) => `files-${pane}-list`;
+
+/** The button of a search result or a recent file. */
+export const foundDomId = (path: string) => `files-found-${path}`;

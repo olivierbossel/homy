@@ -140,6 +140,11 @@ export function usePane(
     onPath(p);
   };
 
+  const selection = useMemo(
+    () => items.filter((i) => sel.selected.includes(i.path)),
+    [items, sel.selected],
+  );
+
   return {
     path,
     top: path === top,
@@ -184,6 +189,6 @@ export function usePane(
     },
     selectAll: () => setSel({ ...sel, selected: order, anchor: sel.anchor ?? order[0] ?? null }),
     clear: () => setSel(NONE),
-    selection: items.filter((i) => sel.selected.includes(i.path)),
+    selection,
   };
 }

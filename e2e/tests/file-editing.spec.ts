@@ -52,7 +52,7 @@ test("a note is written, previewed, saved, and its first version comes back", as
   const page = await openFolder(browser, owner);
 
   // Quick Look shows it as a page, and offers to edit it.
-  await file(page, "holidays.md").click();
+  await file(page, "holidays.md").dblclick();
   const look = page.getByRole("dialog");
   await expect(look.getByRole("heading", { name: "Holidays", level: 1 })).toBeVisible();
   await look.getByRole("button", { name: "Edit", exact: true }).click();
@@ -283,7 +283,7 @@ test("a note is edited on a phone @mobile", async ({ browser }) => {
     viewport: { width: 390, height: 844 },
     touch: true,
   });
-  await file(page, "note.md").click();
+  await file(page, "note.md").dblclick();
   await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(content(page)).toBeVisible();
   await expect.poll(() => pageAround(page, "file-editor")).toBe(0);

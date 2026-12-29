@@ -50,10 +50,11 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { openEditor, showVersions } from "@/components/editor/store";
+import { useAfterClick } from "@/components/item-info";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { shareEntry, useShareFile } from "@/components/share/ways";
@@ -73,10 +74,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { FoundView } from "./found";
-import { InfoPanel } from "./info";
-import { ItemVisual } from "./items";
+import { InfoBeside, InfoPanel, useInfoTitle } from "./info";
+import { foundDomId, paneDomId } from "./items";
 import { MountDialog } from "./mount";
 import { useFilesNames } from "./names";
 import { NavTree } from "./nav-tree";
@@ -238,12 +240,21 @@ export function FilesPage() {
   ]);
   const [infoPref, setInfoPref] = useLocalPref("info", "off", ["on", "off"]);
   const [infoSheet, setInfoSheet] = useState(false);
+  // A click on a file shows its information, until it is closed or nothing is selected.
+  const [peek, setPeek] = useState(false);
+  const [foundPath, setFoundPath] = useState<string | null>(null);
+  const afterClick = useAfterClick();
   const [foldersSheet, setFoldersSheet] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [mounting, setMounting] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [zipping, setZipping] = useState(false);
-  const [look, setLook] = useState<{ pane: "1" | "2" | "found"; index: number } | null>(null);
+  const [look, setLook] = useState<{
+    pane: "1" | "2" | "found";
+    index: number;
+    /** A file that isn't in the pane's folder (Columns): shown without the others. */
+    alone?: FilesFile;
+  } | null>(null);
   const download = useFilesDownload();
   const touch = useFilesTouch();
   const favorites = useFilesFavorites();
@@ -255,15 +266,22 @@ export function FilesPage() {
     search.type,
   );
   const recents = useFilesRecents(mode === "recent");
-  const foundItems: FilesItem[] =
-    mode === "search"
-      ? [
-          ...(found.data?.folders ?? []).map((f) => ({ type: "folder" as const, ...f })),
-          ...(found.data?.files ?? []).map((f) => ({ type: "file" as const, ...f })),
-        ]
-      : mode === "recent"
-        ? (recents.data ?? []).map((f) => ({ type: "file" as const, ...f }))
-        : [];
+  const foundItems = useMemo<FilesItem[]>(
+    () =>
+      mode === "search"
+        ? [
+            ...(found.data?.folders ?? []).map((f) => ({ type: "folder" as const, ...f })),
+            ...(found.data?.files ?? []).map((f) => ({ type: "file" as const, ...f })),
+          ]
+        : mode === "recent"
+          ? (recents.data ?? []).map((f) => ({ type: "file" as const, ...f }))
+          : [],
+    [mode, found.data, recents.data],
+  );
+  const foundSelection = useMemo(
+    () => foundItems.filter((i) => i.path === foundPath),
+    [foundItems, foundPath],
+  );
   const leave = {
     trash: undefined,
     recent: undefined,
@@ -321,9 +339,30 @@ export function FilesPage() {
     timeStyle: "short",
   });
   const date = (iso: string) => dateFormat.format(new Date(iso));
+  // Details in Options keeps the panel open; a click on a file opens it for that file. It is beside
+  // the list where there is room, else in a drawer.
+  const pinned = desktop && infoPref === "on";
+  const roomy = useMedia("(min-width: 88rem)") && split !== "side";
+  const described = mode ? foundSelection : focusedPane.selection;
+  const peeking = peek && described.length > 0;
+  const infoBeside = mode ? peeking && (pinned || roomy) : pinned || (peeking && roomy);
+  const infoDrawer = !infoBeside && (peeking || (!desktop && infoSheet));
+  useEffect(() => {
+    if (peek && described.length === 0) setPeek(false);
+  }, [peek, described.length]);
+  const hideInfo = () => {
+    afterClick.cancel();
+    setPeek(false);
+    setInfoSheet(false);
+  };
+  const closeInfo = () => {
+    hideInfo();
+    if (!mode) setInfoPref("off");
+  };
   const toggleInfo = () => {
-    if (desktop) setInfoPref(infoPref === "on" ? "off" : "on");
-    else setInfoSheet((o) => !o);
+    if (infoBeside || infoDrawer) closeInfo();
+    else if (mode) setPeek(true);
+    else showInfo();
   };
   const toggleSelecting = () => {
     if (selecting) focusedPane.clear();
@@ -360,8 +399,7 @@ export function FilesPage() {
   const quickLook = (id: "1" | "2" | "found", item: FilesItem) => {
     if (item.type !== "file") return;
     const index = lookable(id).findIndex((f) => f.path === item.path);
-    if (index < 0) return;
-    setLook({ pane: id, index });
+    setLook(index < 0 ? { pane: id, index: 0, alone: item } : { pane: id, index });
     touch(item.path);
   };
   /** Back to the panes, on the folder of `path` with it selected. */
@@ -395,7 +433,19 @@ export function FilesPage() {
             void favorites.add(path).catch(() => toast.error(t("files.favoriteFailed"))),
         };
   };
+  const show = (id: "1" | "2") => (item: FilesFile) => {
+    const pane = id === "1" ? p1 : p2;
+    if (pane.view === "columns") {
+      // The last column shows the selected file; one of a folder above is selected there first.
+      if (parentFilesPath(item.path) !== pane.path) afterClick.wait(() => pane.reveal(item.path));
+    } else if (!infoBeside) afterClick.wait(() => setPeek(true));
+  };
+  const showFound = (item: FilesFile) => {
+    setFoundPath(item.path);
+    if (!infoBeside) afterClick.wait(() => setPeek(true));
+  };
   const open = (id: "1" | "2") => (item: FilesItem) => {
+    afterClick.cancel();
     if (item.type === "folder") (id === "1" ? p1 : p2).go(item.path);
     else quickLook(id, item);
   };
@@ -670,8 +720,15 @@ export function FilesPage() {
     favoriteAction(item.path),
     shareAction(item),
     ...editActions(focusedId, [item]),
+    item.type === "file" && {
+      label: t("files.getInfo"),
+      icon: Info,
+      onSelect: () => showFound(item),
+      separated: true,
+    },
   ];
   const openFound = (item: FilesItem) => {
+    afterClick.cancel();
     if (item.type === "file") return quickLook("found", item);
     setSearch(leave);
     focusedPane.go(item.path);
@@ -715,17 +772,20 @@ export function FilesPage() {
     </>
   );
 
-  const lookFiles = look ? lookable(look.pane) : [];
+  const lookFiles = !look ? [] : look.alone ? [look.alone] : lookable(look.pane);
   const folderName = (p: Pane) => names.last(p.path) || t("nav.files");
-  const info = (
-    <InfoPanel
-      selection={focusedPane.selection}
-      folder={focusedPane.tree.data}
-      folderName={folderName(focusedPane)}
-      size={size}
-      date={date}
-    />
-  );
+  const infoTitle = useInfoTitle();
+  const infoProps = {
+    folder: focusedPane.tree.data,
+    folderName: folderName(focusedPane),
+    size,
+    date,
+    onOpen: (item: FilesItem) => {
+      // A drawer leaves; a panel beside the list stays.
+      if (infoDrawer) hideInfo();
+      quickLook(mode ? "found" : focusedId, item);
+    },
+  };
   const summary = focusedPane.tree.data;
   const addHere = addTo(focusedPane);
   const selectedCount = focusedPane.selected.length;
@@ -796,6 +856,7 @@ export function FilesPage() {
       iconSize,
       setIconSize,
       selecting,
+      onShow: show(id),
       onOpen: open(id),
       onQuickLook: (item: FilesItem) => quickLook(id, item),
       onToggleInfo: toggleInfo,
@@ -804,10 +865,20 @@ export function FilesPage() {
       selectionActions: selectionActions(id),
       size,
       date,
-      // Columns end with the selected file, as in a file manager.
+      // Columns end with the selected file, as in a file manager, unless the panel shows it.
       preview:
-        pane.view === "columns" && pane.selection.length === 1 && only?.type === "file" ? (
-          <ColumnPreview item={only} size={size} date={date} />
+        pane.view === "columns" &&
+        pane.selection.length === 1 &&
+        only?.type === "file" &&
+        !(infoBeside && focusedPane === pane) ? (
+          <div className="grid gap-5" data-testid="files-column-info">
+            <h2 className="text-lg leading-tight font-medium break-words">{only.name}</h2>
+            <InfoPanel
+              {...infoProps}
+              selection={pane.selection}
+              onOpen={(item) => quickLook(id, item)}
+            />
+          </div>
         ) : null,
     };
   };
@@ -856,7 +927,7 @@ export function FilesPage() {
           {
             label: t("files.toggleInfo"),
             icon: PanelRight,
-            checked: desktop ? infoPref === "on" : infoSheet,
+            checked: infoBeside || infoDrawer,
             separated: true,
             onSelect: toggleInfo,
           },
@@ -954,8 +1025,8 @@ export function FilesPage() {
         )}
       </PageHeader>
 
-      <div className="flex gap-(--gutter) lg:h-[calc(100dvh-17rem)] lg:min-h-[28rem]">
-        <aside className="panel hidden w-72 shrink-0 overflow-y-auto p-3 lg:block">
+      <div className="flex lg:h-[calc(100dvh-17rem)] lg:min-h-[28rem]">
+        <aside className="panel mr-(--gutter) hidden w-72 shrink-0 overflow-y-auto p-3 lg:block">
           <NavTree
             current={mode ? null : focusedPane.path}
             onGo={(p) => {
@@ -980,6 +1051,8 @@ export function FilesPage() {
             loading={mode === "search" ? found.isPending : recents.isPending}
             empty={mode === "recent" ? t("files.recentsEmpty") : t("files.noResults")}
             filters={searchFilters}
+            shown={infoBeside || infoDrawer ? (foundPath ?? undefined) : undefined}
+            onShow={showFound}
             onOpen={openFound}
             actionsFor={foundActions}
             onClose={() => setSearch(leave)}
@@ -997,15 +1070,17 @@ export function FilesPage() {
             {split && <PaneView {...paneProps("2", p2, t("files.secondPane"))} />}
           </div>
         )}
-        {!mode && desktop && infoPref === "on" && (
-          <aside
-            aria-label={t("files.info")}
-            className="panel w-72 shrink-0 overflow-y-auto p-(--panel-pad)"
-            data-testid="files-info"
-          >
-            {info}
-          </aside>
-        )}
+        <InfoBeside
+          {...infoProps}
+          selection={infoBeside ? described : null}
+          onClose={() => {
+            closeInfo();
+            const back = mode
+              ? foundDomId(foundPath ?? "")
+              : paneDomId(focusedPane === p2 ? "2" : "1");
+            document.getElementById(back)?.focus({ preventScroll: true });
+          }}
+        />
       </div>
 
       <Sheet open={foldersSheet} onOpenChange={setFoldersSheet}>
@@ -1040,14 +1115,20 @@ export function FilesPage() {
           </div>
         </SheetContent>
       </Sheet>
-      <Sheet open={!desktop && infoSheet} onOpenChange={setInfoSheet}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto">
+      <Sheet open={infoDrawer} onOpenChange={(o) => !o && hideInfo()}>
+        <SheetContent
+          side={desktop ? "right" : "bottom"}
+          className={cn("overflow-y-auto", !desktop && "max-h-[85dvh]")}
+          data-testid="files-info"
+        >
           <SheetHeader>
-            <SheetTitle>{t("files.info")}</SheetTitle>
+            <SheetTitle className="pr-10 break-words">
+              {infoTitle(described, infoProps.folderName)}
+            </SheetTitle>
             <SheetDescription className="sr-only">{t("files.info")}</SheetDescription>
           </SheetHeader>
-          <div className="px-6 pb-8" data-testid="files-info">
-            {info}
+          <div className="px-6 pb-8">
+            <InfoPanel {...infoProps} selection={described} />
           </div>
         </SheetContent>
       </Sheet>
@@ -1092,33 +1173,6 @@ export function FilesPage() {
       />
       <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
       <MountDialog open={mounting} onClose={() => setMounting(false)} />
-    </div>
-  );
-}
-
-/** The last column of the Columns view: the selected file, large, with its size and date. */
-function ColumnPreview({
-  item,
-  size,
-  date,
-}: {
-  item: FilesItem;
-  size: (n: number) => string;
-  date: (iso: string) => string;
-}) {
-  const names = useFilesNames();
-  return (
-    <div className="grid gap-2 text-sm">
-      <ItemVisual
-        item={item}
-        className="aspect-square w-full rounded-xl bg-secondary/60"
-        iconClassName="size-16"
-      />
-      <p className="font-medium break-words">{names.of(item)}</p>
-      <p className="text-muted-foreground tabular-nums">
-        {item.type === "file" ? size(item.size) : null}
-        {item.modified_at ? ` · ${date(item.modified_at)}` : null}
-      </p>
     </div>
   );
 }

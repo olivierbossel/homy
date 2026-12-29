@@ -52,7 +52,7 @@ const widths = (d: PDFDocument) => d.getPages().map((p) => p.getWidth());
 async function edit(browser: Browser, who: Member, name: string, options = {}) {
   const page = await signedIn(browser, who, options);
   await page.goto(`/files?path=${FOLDER}`);
-  await file(page, name).click();
+  await file(page, name).dblclick();
   await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(tool(page, "Sign")).toBeEnabled();
   return page;
