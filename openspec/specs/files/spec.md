@@ -145,8 +145,9 @@ in the URL and on the device.
 - **THEN** the pictures show as thumbnails, then the folders above show as columns
 
 ### Requirement: Selection and keyboard
-A member SHALL select items with Cmd/Ctrl-click, extend with Shift-click or Shift-arrows, draw a
-rectangle in Icons, select all, or tick items in Select mode, on any screen. The keyboard SHALL move
+A member SHALL select items with Shift-click or Shift-arrows, draw a rectangle in Icons, select all, or
+tick items in Select mode, on any screen. Cmd/Ctrl-click SHALL start Select mode with the item, and a selection SHALL
+be draggable in it. The keyboard SHALL move
 between items, open them (Enter), go up (Backspace), show Quick Look (Space), and list its shortcuts
 (`?`). Each item, the pane's background and each breadcrumb segment SHALL open a context menu, and
 the same actions SHALL be in each pane's "…" menu.
