@@ -41,6 +41,7 @@ import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { mapUrl } from "@/lib/map";
 import { Avatar } from "./avatar";
 import { useLabelText } from "./editor";
 
@@ -159,7 +160,7 @@ export function ContactDetails({
               </button>
               <a
                 className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(lines.join(", "))}`}
+                href={mapUrl(lines.join(", "))}
                 target="_blank"
                 rel="noreferrer"
               >

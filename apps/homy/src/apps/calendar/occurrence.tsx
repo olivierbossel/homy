@@ -34,6 +34,7 @@ import { openShare, type Shareable } from "@/components/share/store";
 import { shareEntry } from "@/components/share/ways";
 import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { errorMessage } from "@/lib/errors";
+import { mapUrl } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { openLink } from "@/platform/open-link";
 import { DeleteEventDialog } from "./delete-event";
@@ -109,7 +110,7 @@ export function placeUrl(location: string): { url: string; link: boolean } | nul
   if (!place) return null;
   if (/^https?:\/\/\S+$/i.test(place)) return { url: place, link: true };
   return {
-    url: `https://www.openstreetmap.org/search?query=${encodeURIComponent(place)}`,
+    url: mapUrl(place),
     link: false,
   };
 }

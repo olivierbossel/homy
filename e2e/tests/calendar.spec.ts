@@ -697,7 +697,7 @@ test("an event is copied, duplicated and moved from its menu", async ({ browser 
   await menuItem(page, "Open map").click();
   expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([
     "https://meet.example/review",
-    "https://www.openstreetmap.org/search?query=Rue%20du%20Lac%201%2C%20Vevey",
+    "https://www.google.com/maps/search/?api=1&query=Rue%20du%20Lac%201%2C%20Vevey",
   ]);
 
   // Copy, then paste at 14:00: as long, once, and nobody is invited again.
