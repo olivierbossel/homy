@@ -27,7 +27,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCMDFGOUMxMkZENDIzMDcKUldRSEk5UXZ3ZmtCRzhZTnpDQzVNOW5vemRsWGRpUGMzZHJPQlBoT2VqWjc0NHlzN2RMajJrMUYK",
       "endpoints": [
         "https://github.com/olivierbossel/homy/releases/latest/download/server-app.json"
       ],
