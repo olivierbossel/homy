@@ -212,6 +212,9 @@ test("Shift+click picks years of photos that were never shown", async ({ browser
   // All but two at the start and one at the end.
   await expect(page.getByText(`${TOTAL - 3} selected`)).toBeVisible();
   await expect(oldest.last()).toHaveAttribute("aria-pressed", "false");
+  // The range ends earlier: what is past it is dropped.
+  await oldest.nth(5).click({ modifiers: ["Shift"] });
+  await expect(page.getByText(`${TOTAL - 6} selected`)).toBeVisible();
 });
 
 test("a link opens a photo of any age, among its neighbours", async ({ browser }) => {

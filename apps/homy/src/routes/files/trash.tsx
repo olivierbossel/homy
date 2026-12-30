@@ -1,4 +1,10 @@
-import { type FilesTrashItem, selectItems, useFilesOps, useFilesTrash } from "@homy/core";
+import {
+  type FilesTrashItem,
+  NOTHING_PICKED,
+  selectItems,
+  useFilesOps,
+  useFilesTrash,
+} from "@homy/core";
 import { Folder, RotateCcw, Trash2, X } from "lucide-react";
 import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,8 +29,6 @@ import { cn } from "@/lib/utils";
 import { ItemVisual } from "./items";
 import { useFilesNames } from "./names";
 
-const NONE = { selected: [], anchor: null };
-
 /**
  * The Trash: what was deleted from Files, and the photos and documents deleted from a mounted
  * drive, in the selected spaces the member edits. Restore puts things back; they go for good after 30 days.
@@ -42,13 +46,10 @@ export function TrashView({
   const names = useFilesNames();
   const trash = useFilesTrash();
   const ops = useFilesOps();
-  const [{ selected }, setSelection] = useState<{
-    selected: string[];
-    anchor: string | null;
-  }>(NONE);
+  const [{ selected }, setSelection] = useState(NOTHING_PICKED);
   const [confirm, setConfirm] = useState<{ ids: string[] | null } | null>(null);
   const items = trash.data ?? [];
-  const clear = () => setSelection(NONE);
+  const clear = () => setSelection(NOTHING_PICKED);
   useEscapeSelecting(selected.length > 0, clear);
 
   const restore = async (ids: string[]) => {
@@ -79,8 +80,7 @@ export function TrashView({
     setSelection((s) =>
       selectItems(
         items.map((i) => i.id),
-        s.selected,
-        s.anchor,
+        s,
         id,
         how,
       ),

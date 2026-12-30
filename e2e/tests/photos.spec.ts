@@ -475,6 +475,17 @@ test("Cmd+click starts selecting, Shift+click takes the photos in between", asyn
   await photos.nth(1).click({ modifiers: ["Shift"] });
   await expect(page.getByText("5 selected")).toBeVisible();
 
+  // Shift+click again moves the end of the range: what is past it goes, earlier picks stay.
+  await page.keyboard.press("Escape");
+  await photos.nth(5).click({ modifiers: ["ControlOrMeta"] });
+  await photos.nth(0).click();
+  await photos.nth(4).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("6 selected")).toBeVisible();
+  await photos.nth(2).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("4 selected")).toBeVisible();
+  await expect(photos.nth(3)).toHaveAttribute("aria-pressed", "false");
+  await expect(photos.nth(5)).toHaveAttribute("aria-pressed", "true");
+
   // Esc leaves, and a click opens again.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Select", exact: true })).toBeVisible();

@@ -2,6 +2,8 @@ import {
   type FilesItem,
   type FilesSort,
   filesItems,
+  NOTHING_PICKED,
+  type Picked,
   parentFilesPath,
   type SelectHow,
   selectItems,
@@ -37,13 +39,16 @@ export function useLocalPref<T extends string>(key: string, fallback: T, allowed
   return [value, set] as const;
 }
 
-interface Selection {
-  selected: string[];
-  /** Where a Shift-range starts. */
-  anchor: string | null;
+interface Selection extends Picked {
   cursor: string | null;
 }
-const NONE: Selection = { selected: [], anchor: null, cursor: null };
+const NONE: Selection = { ...NOTHING_PICKED, cursor: null };
+const alone = (path: string): Selection => ({
+  selected: [path],
+  anchor: path,
+  ranged: [],
+  cursor: path,
+});
 
 export interface Pane {
   path: string;
@@ -120,7 +125,7 @@ export function usePane(
     );
     const from = landOn.current;
     landOn.current = null;
-    setSel(from ? { selected: [from], anchor: from, cursor: from } : NONE);
+    setSel(from ? alone(from) : NONE);
   }, [path]);
 
   const order = useMemo(() => items.map((i) => i.path), [items]);
@@ -157,7 +162,7 @@ export function usePane(
     reveal: (p) => {
       const parent = parentFilesPath(p);
       if (parent === path) {
-        setSel({ selected: [p], anchor: p, cursor: p });
+        setSel(alone(p));
         return;
       }
       landOn.current = p;
@@ -182,13 +187,13 @@ export function usePane(
     items,
     selected: sel.selected,
     cursor: sel.cursor,
-    select: (p, how) =>
-      setSel({ ...selectItems(order, sel.selected, sel.anchor, p, how), cursor: p }),
+    select: (p, how) => setSel({ ...selectItems(order, sel, p, how), cursor: p }),
     setSelected: (paths) => {
       const last = paths.at(-1) ?? null;
-      setSel({ selected: paths, anchor: last, cursor: last });
+      setSel({ selected: paths, anchor: last, ranged: [], cursor: last });
     },
-    selectAll: () => setSel({ ...sel, selected: order, anchor: sel.anchor ?? order[0] ?? null }),
+    selectAll: () =>
+      setSel({ ...sel, selected: order, anchor: sel.anchor ?? order[0] ?? null, ranged: [] }),
     clear: () => setSel(NONE),
     selection,
   };

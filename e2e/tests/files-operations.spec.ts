@@ -245,6 +245,11 @@ test("Cmd+click starts selecting, Shift+click takes everything in between", asyn
   await at("c").click();
   await at("d").click({ modifiers: ["Shift"] });
   await expect(picked).toHaveText([/^a\.txt/, /^c\.txt/, /^d\.txt/]);
+  // Another Shift + click moves the end of the range, back or further.
+  await at("f").click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveCount(5);
+  await at("d").click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveText([/^a\.txt/, /^c\.txt/, /^d\.txt/]);
   await at("f").click();
   await at("e").click({ modifiers: ["Shift"] });
   await expect(picked).toHaveCount(5);
@@ -296,6 +301,11 @@ test("several items are picked in the Trash with Cmd and Shift", async ({ browse
     .getByText(/\.txt$/)
     .click({ modifiers: ["Shift"] });
   await expect(ticked).toHaveCount(3);
+  await rows
+    .nth(1)
+    .getByText(/\.txt$/)
+    .click({ modifiers: ["Shift"] });
+  await expect(ticked).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(ticked).toHaveCount(0);
 

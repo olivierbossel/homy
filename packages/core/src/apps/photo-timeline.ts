@@ -2,7 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useApi, useSession } from "../provider";
-import { selectItems } from "../selection";
+import { NOTHING_PICKED, selectItems } from "../selection";
 import { useAppEnabled } from "./index";
 import { type Photo, type PhotoFilters, photoKeys, photoSection } from "./photos";
 
@@ -46,7 +46,7 @@ export function loadedPhotos<T extends { id: string; kind: string }>(
     ensure: () => {},
     idsBetween: async (from, to) => {
       const ids = photos.map((p) => p.id);
-      return selectItems(ids, [], from.id, to.id, "range").selected;
+      return selectItems(ids, { ...NOTHING_PICKED, anchor: from.id }, to.id, "range").selected;
     },
   };
 }

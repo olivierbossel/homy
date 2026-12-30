@@ -1,4 +1,4 @@
-import { selectItems } from "@homy/core";
+import { NOTHING_PICKED, selectItems } from "@homy/core";
 import { ArrowLeft, ArrowRight, FileOutput, RotateCwSquare, Trash2 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,18 +36,24 @@ export function PagesGrid({
   const [dragged, setDragged] = useState<number | null>(null);
   /** The page would go before this one. */
   const [over, setOver] = useState<number | null>(null);
-  /** Where a range starts: the last page picked. */
-  const anchor = useRef<string | null>(null);
+  /** Where the last range starts, and what it brought. */
+  const range = useRef(NOTHING_PICKED);
+  /** What this list picked last: anything else (all, none) was picked outside, and ends the range. */
+  const mine = useRef(picked);
   const pick = (e: MouseEvent | KeyboardEvent, id: string) => {
     const next = selectItems(
       pages.map((p) => p.id),
-      [...picked],
-      anchor.current,
+      {
+        selected: [...picked],
+        anchor: range.current.anchor,
+        ranged: picked === mine.current ? range.current.ranged : [],
+      },
       id,
       pickMode(e, true) ?? "toggle",
     );
-    anchor.current = next.anchor;
-    onPick(new Set(next.selected));
+    range.current = next;
+    mine.current = new Set(next.selected);
+    onPick(mine.current);
   };
   const move = (from: number, to: number) => {
     const id = pages[from]?.id;

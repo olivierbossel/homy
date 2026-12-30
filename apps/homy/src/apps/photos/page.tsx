@@ -9,6 +9,7 @@ import {
   isPhotoFile,
   isSearch,
   loadedPhotos,
+  moveRange,
   type Person,
   PHOTO_ACCEPT,
   type Photo,
@@ -184,7 +185,10 @@ export function PhotosPage() {
   });
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // `ranged`: what the last range brought, which goes when its end moves.
+  const [{ selected }, setSelection] = useState<{ selected: Set<string>; ranged: string[] }>(
+    () => ({ selected: new Set(), ranged: [] }),
+  );
   const [albumDialog, setAlbumDialog] = useState<AlbumDialogState>(null);
   const [filing, setFiling] = useState<string[] | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
@@ -346,13 +350,14 @@ export function PhotosPage() {
   const grid = useGrid(prefs?.grid);
 
   // Where a range starts: the last photo picked.
-  const anchor = useRef<TimelinePlace | null>(null);
+  // `ends` counts the ranges from there: only the last one asked for counts.
+  const anchor = useRef<(TimelinePlace & { ends: number }) | null>(null);
   // Another object once cleared, for a range that is still being read.
   const round = useRef({});
   const clearSelection = useCallback(() => {
     anchor.current = null;
     round.current = {};
-    setSelected(new Set());
+    setSelection({ selected: new Set(), ranged: [] });
   }, []);
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
@@ -479,20 +484,28 @@ export function PhotosPage() {
     const from = anchor.current;
     if (how === "toggle" || !from || !selected.size) {
       setSelecting(true);
-      anchor.current = { id, index };
-      setSelected((s) => {
-        const next = new Set(s);
+      anchor.current = { id, index, ends: 0 };
+      setSelection((s) => {
+        const next = new Set(s.selected);
         if (how === "extend" || !next.delete(id)) next.add(id);
-        return next;
+        return { selected: next, ranged: [] };
       });
       return;
     }
     const mine = round.current;
+    const end = ++from.ends;
+    const current = () => round.current === mine && from.ends === end;
     try {
       const ids = await shown.idsBetween(from, { id, index });
-      if (round.current === mine) setSelected((s) => new Set([...s, ...ids]));
+      if (!current()) return;
+      // Another photo was picked meanwhile: the range stays, and the next one starts there.
+      const ended = anchor.current !== from;
+      setSelection((s) => {
+        const next = moveRange(s.selected, ended ? [] : s.ranged, ids);
+        return { selected: new Set(next.selected), ranged: ended ? [] : next.ranged };
+      });
     } catch (e) {
-      if (round.current === mine) toast.error(errorMessage(e, t));
+      if (current()) toast.error(errorMessage(e, t));
     }
   };
 
