@@ -16,6 +16,8 @@ test("cinema tickets: offered with the keyboard, done by the child, approved in 
   await expect(dialog.getByRole("combobox", { name: "Who can win it" })).toHaveText(/Léo/);
   await dialog.getByRole("combobox", { name: "Reward" }).press("Enter");
   await parent.getByRole("option", { name: "Something else" }).press("Enter");
+  // While the list closes, the window behind it takes no keys.
+  await expect(parent.getByRole("listbox")).toHaveCount(0);
   await dialog.getByLabel("What is won").fill("Cinema tickets");
   await parent.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
