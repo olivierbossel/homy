@@ -354,7 +354,9 @@ test("people have their picture, and lists stand beside the tasks", async ({ bro
   await expect(option("Ana Keller").locator("img")).toBeVisible();
   await expect(option("Max Keller").locator('[data-slot="avatar"]')).toHaveText("MK");
   await expect(option("Nobody").locator('[data-slot="avatar"]')).toHaveCount(0);
-  await page.keyboard.type("ana");
+  // The list moves to who is typed just after the key: Enter before that takes the one it was on.
+  await page.keyboard.press("a");
+  await expect(option("Ana Keller")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(who).toContainText("Ana Keller");
   await expect(who.locator("img")).toBeVisible();
