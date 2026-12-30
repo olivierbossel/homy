@@ -20,24 +20,24 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 - [x] 1.5 `/api/ext/v1/me` and `/records`: spaces, roles, versions, limits, pages
 - [x] 1.6 Logs
 ### App
-- [ ] 1.7 A policy that Homy's page adds to itself before the first app; file and HTML previews still work
+- [x] 1.7 A policy that Homy's page adds to itself before the first app; file and HTML previews still work
 - [x] 1.8 The frame and its bridge, in `apps/homy/src/external/`
 - [x] 1.9 Household settings → Apps: the list, consent, remove; each member's controls
-- [ ] 1.10 Navigation, palette, Today cards; strings in English and French
+- [x] 1.10 Navigation, palette, Today cards; strings in English and French
 ### Tests
-- [ ] 1.11 Server: each refusal of the spec, for an admin, a member, a child, a guest and another household
+- [x] 1.11 Server: each refusal of the spec, for an admin, a member, a child, a guest and another household
 - [x] 1.12 End to end: install, allow, add a record, second member, turn off, remove; with the keyboard alone; on a phone
-- [ ] 1.13 End to end: a hostile app that tries the network, Homy's page, navigation and another app's records
+- [x] 1.13 End to end: a hostile app that tries the network, Homy's page and navigation; on the server, another app's records
 - [x] 1.14 The page joins `comfortable-ui`, `long-pages`, `keyboard` and `cursor`
 
 ## 2. SDK and example
 ### App
 - [x] 2.1 `packages/app-sdk`: client, types, styles, pretend host
-- [ ] 2.2 `examples/meter-readings`: readings by meter, a chart, a Today card
+- [x] 2.2 `apps/external/homy.meters`: readings by meter, a chart, a Today card
 - [x] 2.3 Development data installs the example (`dev/seed`)
 ### Tests
 - [x] 2.4 Unit tests of the SDK against the pretend host, and the same tests against Homy
-- [ ] 2.5 End to end: Meter readings, packaged and installed
+- [x] 2.5 End to end: Meter readings, packaged and installed
 
 ## 3. Homy's own data
 ### Server
@@ -59,4 +59,4 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 - [x] 4.3 Developer documentation on homy.space, and the reference of `/api/ext/v1`
 ### Tests
 - [x] 4.4 Server: tools for a read-only member and with the app off; export, import, install afterwards
-- [ ] 4.5 End to end: ask the assistant for a reading, export and import
+- [x] 4.5 End to end: ask the assistant for a reading, export and import

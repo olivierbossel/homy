@@ -29076,6 +29076,13 @@
             "format": "int32",
             "minimum": 0
           },
+          "today": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A smaller page, shown as a card on Today."
+          },
           "tools": {
             "type": "array",
             "items": {

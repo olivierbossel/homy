@@ -10043,6 +10043,8 @@ export interface components {
             permissions?: string[];
             /** Format: int32 */
             sdk: number;
+            /** @description A smaller page, shown as a card on Today. */
+            today?: string | null;
             /** @description What the assistant can do with the records. Homy runs them, no code of the app does. */
             tools?: components["schemas"]["AppTool"][];
             version: string;

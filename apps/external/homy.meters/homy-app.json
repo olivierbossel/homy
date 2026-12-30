@@ -10,6 +10,7 @@
   },
   "icon": "gauge",
   "page": "index.html",
+  "today": "today.html",
   "permissions": ["todo:read", "todo:write"],
   "collections": {
     "readings": {

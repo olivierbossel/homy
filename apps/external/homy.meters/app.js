@@ -10,6 +10,8 @@ const WORDS = {
     remove: "Delete",
     none: "No reading yet. Add the first one above.",
     since: "{n} since the one before",
+    use: "Used per day",
+    period: "{n} a day, {from} to {to}",
     list: "To-do list",
     remind: "Remind me in a month",
     task: "Read the meters",
@@ -24,6 +26,8 @@ const WORDS = {
     remove: "Supprimer",
     none: "Aucun relevé. Ajoutez le premier ci-dessus.",
     since: "{n} depuis le précédent",
+    use: "Consommation par jour",
+    period: "{n} par jour, du {from} au {to}",
     list: "Liste de tâches",
     remind: "Me le rappeler dans un mois",
     task: "Relever les compteurs",
@@ -34,6 +38,7 @@ const WORDS = {
 const home = await ready;
 const t = WORDS[home.language] ?? WORDS.en;
 const number = new Intl.NumberFormat(home.language, { maximumFractionDigits: 3 });
+const perDay = new Intl.NumberFormat(home.language, { maximumSignificantDigits: 3 });
 const day = new Intl.DateTimeFormat(home.language, { dateStyle: "medium", timeZone: "UTC" });
 const form = document.querySelector("#add");
 const problem = document.querySelector("#problem");
@@ -45,6 +50,58 @@ form.read_on.value = new Date(now - now.getTimezoneOffset() * 60_000).toISOStrin
 
 function make(tag, text, props = {}) {
   return Object.assign(document.createElement(tag), { textContent: text, ...props });
+}
+
+const DAY = 86_400_000;
+/** The bars that fit on a phone. */
+const BARS = 12;
+
+/** What was used per day between two readings, oldest first: periods don't all last as long. */
+function periods(readings) {
+  const found = [];
+  for (let i = readings.length - 1; i > 0; i--) {
+    const from = readings[i].data;
+    const to = readings[i - 1].data;
+    const days = (new Date(to.read_on) - new Date(from.read_on)) / DAY;
+    // Read twice in a day, or a new meter that starts again: nothing to compare.
+    if (days > 0 && to.value >= from.value)
+      found.push({ from: from.read_on, to: to.read_on, use: (to.value - from.value) / days });
+  }
+  return found.slice(-BARS);
+}
+
+/** A bar for each period, and in words the one that is pointed at, else the latest. */
+function chart(readings) {
+  const bars = periods(readings);
+  if (bars.length < 2) return [];
+  const most = Math.max(...bars.map((b) => b.use)) || 1;
+  const words = (b) =>
+    t.period
+      .replace("{n}", perDay.format(b.use))
+      .replace("{from}", day.format(new Date(b.from)))
+      .replace("{to}", day.format(new Date(b.to)));
+  const figure = make("figure", "");
+  const caption = make("figcaption", "");
+  const said = make("span", words(bars.at(-1)));
+  caption.append(make("strong", t.use), said);
+  const plot = make("div", "", { className: "plot" });
+  plot.setAttribute("role", "img");
+  plot.setAttribute("aria-label", `${t.use}: ${bars.map(words).join("; ")}`);
+  for (const b of bars) {
+    const bar = make("span", "");
+    const fill = make("span", "");
+    fill.style.height = `${(b.use / most) * 100}%`;
+    bar.onpointerenter = () => {
+      said.textContent = words(b);
+    };
+    bar.append(fill);
+    plot.append(bar);
+  }
+  plot.onpointerleave = () => {
+    said.textContent = words(bars.at(-1));
+  };
+  figure.append(caption, plot);
+  return [figure];
 }
 
 async function attempt(work) {
@@ -86,7 +143,7 @@ async function show() {
         );
         list.append(row);
       });
-      return [make("h2", meter), list];
+      return [make("h2", meter), ...chart(readings), list];
     }),
   );
 }

@@ -38,6 +38,7 @@ An app is a folder in `apps/external/<publisher>.<name>/`, with a line in
   "description": { "en": "Electricity, water and heating" },
   "icon": "gauge",
   "page": "index.html",
+  "today": "today.html",
   "permissions": ["todo:read", "todo:write"],
   "collections": {
     "readings": { "fields": { "value": { "type": "number", "required": true } } }
@@ -48,6 +49,7 @@ An app is a folder in `apps/external/<publisher>.<name>/`, with a line in
 }
 ```
 
+- **`today`** is optional: a smaller page, shown as a card on Today and loaded once it is on screen.
 - **Fields** are `text`, `number`, `boolean`, `date`, `datetime`, `money` or `texts`. The server refuses
   anything else, a record over 64 KB, and more than 20 MB for the app in a household.
 - **Permissions** are `calendar`, `todo`, `contacts` or `shopping`, with `:read`, `:write` or `:delete`.

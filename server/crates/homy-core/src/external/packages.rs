@@ -79,6 +79,9 @@ pub struct ExternalManifest {
     pub description: AppWords,
     pub icon: String,
     pub page: String,
+    /// A smaller page, shown as a card on Today.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub today: Option<String>,
     #[serde(default)]
     pub permissions: Vec<String>,
     #[serde(default)]
@@ -191,7 +194,8 @@ macro_rules! package {
 type File = (&'static str, &'static [u8]);
 
 /// Every package: its manifest and its files. A new one is a folder in `apps/external/` and its line here.
-const SOURCES: &[(&str, &[File])] = &[package!("homy.meters": "index.html", "app.js", "app.css")];
+const SOURCES: &[(&str, &[File])] =
+    &[package!("homy.meters": "index.html", "app.js", "app.css", "today.html", "today.js")];
 
 static PACKAGES: LazyLock<Vec<Package>> = LazyLock::new(|| {
     SOURCES
@@ -228,8 +232,10 @@ static PROBE: LazyLock<Package> = LazyLock::new(|| {
             description: words("Asks for everything"),
             icon: String::new(),
             page: "index.html".into(),
+            today: None,
             permissions: PERMISSIONS.iter().map(|p| p.to_string()).collect(),
-            collections: BTreeMap::new(),
+            // The same name as in another package: their records must still not meet.
+            collections: PACKAGES[0].manifest.collections.clone(),
             tools: vec![],
         },
         files: &[],
@@ -271,7 +277,6 @@ mod tests {
                 "{}",
                 m.id
             );
-            assert!(p.file(&m.page).is_some(), "{}: no page", m.id);
             for wanted in &m.permissions {
                 assert!(PERMISSIONS.contains(&wanted.as_str()), "{wanted}");
             }
@@ -288,11 +293,15 @@ mod tests {
             let tools: std::collections::BTreeSet<_> = m.tools.iter().map(|t| &t.name).collect();
             assert_eq!(tools.len(), m.tools.len(), "{}: a tool twice", m.id);
             // Scripts written in a page would run without the line that shuts WebRTC.
-            let page = String::from_utf8_lossy(p.file(&m.page).unwrap()).to_lowercase();
-            assert_eq!(
-                page.matches("<script").count(),
-                page.matches("src=").count()
-            );
+            for path in std::iter::once(&m.page).chain(&m.today) {
+                let file = p.file(path);
+                let file = file.unwrap_or_else(|| panic!("{}: no {path}", m.id));
+                let page = String::from_utf8_lossy(file).to_lowercase();
+                assert_eq!(
+                    page.matches("<script").count(),
+                    page.matches("src=").count()
+                );
+            }
         }
     }
 

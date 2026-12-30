@@ -89,6 +89,58 @@ li span {
 li button {
   margin-left: auto;
 }
+figure {
+  margin: 8px 0 12px;
+}
+figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+figcaption strong {
+  font-weight: 500;
+  color: var(--foreground);
+}
+/* A bar is thin; what answers to the pointer is its whole column. */
+.plot {
+  display: flex;
+  height: 96px;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.plot > span {
+  display: flex;
+  flex: 0 1 32px;
+  align-items: flex-end;
+  justify-content: center;
+}
+.plot > span > span {
+  width: 20px;
+  max-width: calc(100% - 2px);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--primary);
+}
+.plot > span:hover > span {
+  opacity: 0.7;
+}
+#latest li {
+  min-height: 44px;
+}
+#latest li span:last-child {
+  margin-left: auto;
+}
+#latest li:last-child {
+  border-bottom: 0;
+}
+#latest p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
 #problem {
   color: var(--destructive);
 }

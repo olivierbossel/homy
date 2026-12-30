@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { openLink } from "@/platform/open-link";
 import { sealFrames } from "./seal";
 
@@ -32,6 +33,8 @@ const COLORS = [
 const MAX_MESSAGE = 100_000;
 /** How often an open app is told what changed. */
 const LOOK_MS = 10_000;
+/** The height of a card on Today: three rows. */
+const CARD = "h-36";
 
 function look(language: string) {
   const root = document.documentElement;
@@ -53,9 +56,18 @@ export function outside(url: unknown): url is string {
 }
 
 /** The sealed frame of an external app, and the only way in and out of it: a message port. */
-export function ExternalFrame({ app, name }: { app: ExternalApp; name: string }) {
+export function ExternalFrame({
+  app,
+  name,
+  card = false,
+}: {
+  app: ExternalApp;
+  name: string;
+  /** Its small page, for Today. */
+  card?: boolean;
+}) {
   const { t, i18n } = useTranslation();
-  const opened = useOpenExternal(app.manifest.id, true);
+  const opened = useOpenExternal(app.manifest, card);
   const { frame, server, call } = opened;
   const [sealed, setSealed] = useState(false);
   const [left, setLeft] = useState(false);
@@ -82,7 +94,8 @@ export function ExternalFrame({ app, name }: { app: ExternalApp; name: string })
     if (!call) return;
     let last: Record<string, string> | null = null;
     const look = async () => {
-      if (document.visibilityState !== "visible" || !port.current) return;
+      // The first look comes before the app loads anything: what changes after it is told.
+      if (last && document.visibilityState !== "visible") return;
       // Offline or closed meanwhile: the next look says.
       const marks = (await call({ call: "marks", args: {} }).catch(() => null)) as typeof last;
       if (!marks) return;
@@ -90,6 +103,7 @@ export function ExternalFrame({ app, name }: { app: ExternalApp; name: string })
         if (last && last[changed] !== mark) port.current?.postMessage({ changed });
       last = marks;
     };
+    void look();
     const timer = setInterval(look, LOOK_MS);
     document.addEventListener("visibilitychange", look);
     return () => {
@@ -155,11 +169,11 @@ export function ExternalFrame({ app, name }: { app: ExternalApp; name: string })
 
   if (opened.error || left)
     return (
-      <p role="alert" className="panel p-6 text-muted-foreground">
+      <p role="alert" className={cn("text-muted-foreground", card ? "text-sm" : "panel p-6")}>
         {t(left ? "external.left" : "external.closed")}
       </p>
     );
-  if (!frame || !sealed) return <Skeleton className="h-96 rounded-2xl" />;
+  if (!frame || !sealed) return <Skeleton className={cn("rounded-2xl", card ? CARD : "h-96")} />;
   const reply = (yes: boolean) => {
     asked?.answer(yes);
     setAsked(null);
@@ -173,7 +187,7 @@ export function ExternalFrame({ app, name }: { app: ExternalApp; name: string })
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         onLoad={() => void loaded()}
-        className="h-[max(24rem,calc(100dvh-14rem))] w-full rounded-2xl"
+        className={cn("w-full rounded-2xl", card ? CARD : "h-[max(24rem,calc(100dvh-14rem))]")}
       />
       <Dialog open={!!asked} onOpenChange={(open) => !open && reply(false)}>
         <DialogContent>

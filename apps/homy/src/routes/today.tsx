@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useApps } from "@/apps";
 import { TodayEmpty, TodayPanel } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExternalToday } from "@/external/today";
 import { useDescribe } from "@/routes/inbox/kinds";
 
 function greetingKey(d = new Date()) {
@@ -64,6 +65,7 @@ export function TodayPage() {
         {others.map((a) => (
           <AppCard key={a.id} app={a} />
         ))}
+        <ExternalToday />
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ fn reading(value: f64) -> Value {
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn only_the_owner_installs_and_children_wait(db: PgPool) {
-    let app = test_app(db);
+    let (app, _) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
     let t = owner(&app).await;
     let (admin, _) = join(&app, &t, "ana@example.com", json!({"role": "admin"})).await;
     let (kid, kid_id) = join(&app, &t, "leo@example.com", json!({"role": "member"})).await;
@@ -84,9 +84,16 @@ async fn only_the_owner_installs_and_children_wait(db: PgPool) {
     ok(&app, "PUT", &member(&kid_id), &t, on).await;
     open(&app, &kid).await;
 
-    // Another household on the same server doesn't have it.
     let list = ok(&app, "GET", "/api/apps/catalog", &t, Value::Null).await;
     assert_eq!(list.as_array().unwrap().len(), 8, "built-in apps only");
+
+    // Another household on the same server doesn't have it.
+    let other = register(&app, "stranger@example.com", None).await;
+    let other = other.json["token"].as_str().unwrap();
+    assert_eq!(
+        call(&app, "POST", &opens, other, Value::Null).await.status,
+        404
+    );
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
@@ -689,4 +696,114 @@ async fn an_open_app_learns_what_changed_and_only_that(db: PgPool) {
     let shared = json!({"data": reading(2.0), "space": "family"});
     ok(&app, "POST", READINGS, &hers, shared).await;
     assert_ne!(marks(&mine).await, before);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_record_belongs_to_one_app_of_one_household(db: PgPool) {
+    let (app, _) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
+    let t = owner(&app).await;
+    let me = ok(&app, "GET", "/api/me", &t, Value::Null).await["user"]["id"].clone();
+    install(&app, &t).await;
+    install_probe(&app, &t).await;
+    let (meters, _) = open(&app, &t).await;
+    let record = json!({"data": reading(1.0), "space": "family"});
+    let record = ok(&app, "POST", READINGS, &meters, record).await;
+    let one = format!("{READINGS}/{}", record["id"].as_str().unwrap());
+
+    let probe = open_with(&app, &t, &me, &[]).await;
+    let other = register(&app, "stranger@example.com", None).await;
+    let other = other.json["token"].as_str().unwrap();
+    install(&app, other).await;
+    let (outside, _) = open(&app, other).await;
+    let change = json!({"data": reading(2.0), "version": 1});
+    for who in [&probe, &outside] {
+        for (method, body) in [
+            ("GET", Value::Null),
+            ("PUT", change.clone()),
+            ("DELETE", Value::Null),
+        ] {
+            assert_eq!(
+                call(&app, method, &one, who, body).await.status,
+                404,
+                "{method}"
+            );
+        }
+        let list = ok(&app, "GET", READINGS, who, Value::Null).await;
+        assert_eq!(list["total"], 0);
+    }
+    assert_eq!(
+        ok(&app, "GET", &one, &meters, Value::Null).await["version"],
+        1
+    );
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_full_app_still_reads_and_deletes(db: PgPool) {
+    let app = test_app(db.clone());
+    let t = owner(&app).await;
+    install(&app, &t).await;
+    let (token, _) = open(&app, &t).await;
+    let record = json!({"data": reading(1.0)});
+    let first = ok(&app, "POST", READINGS, &token, record.clone()).await;
+    let one = format!("{READINGS}/{}", first["id"].as_str().unwrap());
+    sqlx::query(
+        "INSERT INTO ext_records (id, household_id, installation_id, space_id, collection, data)
+         SELECT gen_random_uuid(), household_id, installation_id, space_id, collection,
+                jsonb_build_object('meter', repeat('x', 20 * 1024 * 1024))
+         FROM ext_records",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        call(&app, "POST", READINGS, &token, record).await.status,
+        409
+    );
+    ok(&app, "GET", &one, &token, Value::Null).await;
+    ok(&app, "DELETE", &one, &token, Value::Null).await;
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn an_address_ends_and_a_new_permission_waits_for_the_owner(db: PgPool) {
+    let app = test_app(db.clone());
+    let t = owner(&app).await;
+    let me = ok(&app, "GET", "/api/me", &t, Value::Null).await["user"]["id"].clone();
+    install_probe(&app, &t).await;
+    let token = open_with(&app, &t, &me, &["contacts:read", "todo:read"]).await;
+    let contacts = format!("{EXT}/contacts");
+    ok(&app, "GET", &contacts, &token, Value::Null).await;
+    // As if the version that was granted hadn't asked for contacts yet.
+    sqlx::query("UPDATE ext_installations SET granted = '{todo:read}'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&app, "GET", &contacts, &token, Value::Null)
+            .await
+            .status,
+        403
+    );
+    ok(
+        &app,
+        "GET",
+        &format!("{EXT}/todo/lists"),
+        &token,
+        Value::Null,
+    )
+    .await;
+
+    install(&app, &t).await;
+    let (token, frame) = open(&app, &t).await;
+    assert_eq!(file(&app, &frame).await.0, 200);
+    sqlx::query("UPDATE ext_tokens SET expires_at = now() - interval '1 second'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(file(&app, &frame).await.0, 404);
+    assert_eq!(
+        call(&app, "GET", READINGS, &token, Value::Null)
+            .await
+            .status,
+        401
+    );
 }

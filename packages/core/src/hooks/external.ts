@@ -216,14 +216,13 @@ export function createExternalCaller(
   };
 }
 
-/** Opens an app: where its frame is, and how it calls. */
-export function useOpenExternal(app: string, enabled: boolean) {
+/** Opens an app, or its card for Today: where its frame is, and how it calls. */
+export function useOpenExternal({ id: app, page, today }: ExternalApp["manifest"], card: boolean) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const server = useSession(baseUrl) ?? "";
   const opened = useQuery({
-    queryKey: ["external-open", hid, app],
-    enabled,
+    queryKey: ["external-open", hid, app, card],
     // One frame for each visit: an address is never used twice.
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
@@ -236,5 +235,11 @@ export function useOpenExternal(app: string, enabled: boolean) {
     () => data && createExternalCaller(api, server, app, data),
     [api, server, app, data],
   );
-  return { error: opened.error, server, frame: data && `${server}${data.frame}`, call };
+  return {
+    error: opened.error,
+    server,
+    frame:
+      data && `${server}${card && today ? data.frame.slice(0, -page.length) + today : data.frame}`,
+    call,
+  };
 }
