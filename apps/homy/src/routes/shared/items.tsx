@@ -1,6 +1,7 @@
 import {
   filesRoot,
   parentFilesPath,
+  runEach,
   type SharedInHomy,
   useSharedItems,
   useSpaceByWord,
@@ -8,16 +9,24 @@ import {
   useSpaces,
 } from "@homy/core";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Clock, ExternalLink, Loader2, Lock, UsersRound } from "lucide-react";
-import { useEffect } from "react";
+import { Clock, ExternalLink, ListChecks, Loader2, Lock, UsersRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { type ItemKind, KINDS } from "@/components/share/kinds";
-import { useMoveItem } from "@/components/share/people";
+import { PickPeople, useMoveItem } from "@/components/share/people";
+import { PickBox, type Picking, pickRow } from "@/components/share/picking";
 import { openShare, type Shareable, type SharedWith } from "@/components/share/store";
 import { useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -27,16 +36,96 @@ import {
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import { useSeen } from "@/lib/seen";
+import { pickKeys, pickMode } from "@/lib/selecting";
 import { ALL, Empty, Filters, KindFilter, Loading, type SharedFilters } from "./parts";
+import {
+  type PickedAction,
+  PickedBar,
+  SelectButton,
+  type Selecting,
+  usePicked,
+  useReport,
+} from "./selecting";
+
+const keyOf = (i: SharedInHomy) => `${i.kind}:${i.id}`;
 
 /** What the member added and others see, in Family and the shared spaces. */
-export function SharedItems({ filters, search }: { filters: SharedFilters; search: string }) {
+export function SharedItems({
+  filters,
+  search,
+  selecting,
+}: {
+  filters: SharedFilters;
+  search: string;
+  selecting: Selecting;
+}) {
   const { t } = useTranslation();
   const { kind, space, set } = filters;
   const found = useSharedItems({ kind, space, q: search });
   const spaces = (useSpaces().data ?? []).filter((s) => s.kind !== "personal");
   const nameOf = useSpaceName();
   const items = found.data?.pages.flatMap((p) => p.items) ?? [];
+
+  const order = items.filter(canMove).map(keyOf);
+  const scope = JSON.stringify([kind, space, search]);
+  const picked = usePicked(selecting, order, scope);
+  const report = useReport();
+  const takeBack = useTakeBack();
+  const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState<Map<SharedWith, string> | null>(null);
+  const chosen = items.filter((i) => picked.keys.has(keyOf(i)));
+
+  // What is asked for now: a list that comes for older filters picks nothing.
+  const wanted = useRef("");
+  wanted.current = selecting.on ? scope : "";
+  /** All of them, also those that didn't come yet. */
+  const selectAll = async () => {
+    setBusy(true);
+    let all: Pick<typeof found, "data" | "hasNextPage" | "error" | "fetchNextPage"> = found;
+    while (all.hasNextPage && !all.error && wanted.current === scope)
+      all = await all.fetchNextPage();
+    setBusy(false);
+    if (wanted.current !== scope) return;
+    if (all.error) toast.error(errorMessage(all.error, t));
+    picked.pickAll((all.data?.pages ?? []).flatMap((p) => p.items.filter(canMove).map(keyOf)));
+  };
+  const hideAll = async () => {
+    setBusy(true);
+    const result = await runEach(chosen, takeBack);
+    setBusy(false);
+    const backs = result.done.flatMap((d) => d.result ?? []);
+    const lost = result.done.length - backs.length;
+    const undo = async () => {
+      const undone = await runEach(backs, (back) => back());
+      const count = undone.done.length;
+      const waits = undone.done.some((d) => d.result);
+      report(undone, t(waits ? "shared.manyWaiting" : "shared.manyUndone", { count }));
+    };
+    report(result, t("shared.manyHidden", { count: result.done.length }), {
+      note: backs.length && lost ? t("shared.noUndo", { count: lost }) : undefined,
+      undo: backs.length ? () => void undo() : undefined,
+    });
+    picked.settle(result.failed.map((f) => keyOf(f.row)));
+  };
+  const actions: PickedAction[] = !chosen.length
+    ? []
+    : [
+        {
+          label: t("shared.change"),
+          short: t("shared.who"),
+          icon: UsersRound,
+          onSelect: () =>
+            setChanging(
+              new Map(
+                chosen.flatMap((i) => {
+                  const people = peopleOf(i);
+                  return people ? [[people, keyOf(i)] as const] : [];
+                }),
+              ),
+            ),
+        },
+        { label: t("spaces.onlyMe"), icon: Lock, onSelect: () => void hideAll() },
+      ];
 
   return (
     <>
@@ -64,6 +153,7 @@ export function SharedItems({ filters, search }: { filters: SharedFilters; searc
             </SelectContent>
           </Select>
         )}
+        <SelectButton selecting={selecting} disabled={!order.length} />
       </Filters>
       {found.isError ? (
         <Empty>{errorMessage(found.error, t)}</Empty>
@@ -74,7 +164,12 @@ export function SharedItems({ filters, search }: { filters: SharedFilters; searc
       ) : (
         <ul className="grid gap-2" data-testid="shared-items" data-arrow-nav="rows">
           {items.map((i) => (
-            <ItemRow key={`${i.kind}:${i.id}`} item={i} />
+            <ItemRow
+              key={keyOf(i)}
+              item={i}
+              picking={picked.of(keyOf(i))}
+              pickedActions={actions}
+            />
           ))}
         </ul>
       )}
@@ -82,8 +177,35 @@ export function SharedItems({ filters, search }: { filters: SharedFilters; searc
         <More
           key={found.data?.pages.length}
           busy={found.isFetchingNextPage}
-          onMore={() => void found.fetchNextPage()}
+          onMore={() => !busy && void found.fetchNextPage()}
         />
+      )}
+      <PickedBar
+        selecting={selecting}
+        count={picked.keys.size}
+        busy={busy}
+        actions={[
+          { label: t("shared.selectAll"), icon: ListChecks, onSelect: () => void selectAll() },
+          ...actions,
+        ]}
+      />
+      {changing && (
+        <Dialog open onOpenChange={(o) => !o && setChanging(null)}>
+          <DialogContent size="md">
+            <DialogHeader>
+              <DialogTitle>{t("shared.changeTitle", { count: changing.size })}</DialogTitle>
+              <DialogDescription>{t("shared.changeHint")}</DialogDescription>
+            </DialogHeader>
+            <PickPeople
+              items={[...changing.keys()]}
+              onClose={() => setChanging(null)}
+              onMoved={(result, said) => {
+                report(result, said);
+                picked.settle(result.failed.flatMap((f) => changing.get(f.row) ?? []));
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );
@@ -120,7 +242,21 @@ function peopleOf(item: SharedInHomy): SharedWith | undefined {
   return { kind, id: item.id, ...at };
 }
 
-function ItemRow({ item }: { item: SharedInHomy }) {
+const PLACE = "flex min-h-(--control) min-w-0 flex-1 basis-48 items-center gap-3 rounded-lg";
+
+/** Whether the member may change who sees it. */
+const canMove = (item: SharedInHomy) => item.can_change && !!peopleOf(item);
+
+function ItemRow({
+  item,
+  picking,
+  pickedActions,
+}: {
+  item: SharedInHomy;
+  picking: Picking;
+  /** What its context menu offers once it is picked: what to do with all of them. */
+  pickedActions: ItemActions;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { space } = useSpaceOf()(item.waiting_for ?? item.space_id);
@@ -138,7 +274,7 @@ function ItemRow({ item }: { item: SharedInHomy }) {
   const added = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
     new Date(item.created_at),
   );
-  const canHide = !!people && item.can_change;
+  const canHide = canMove(item);
   const actions: ItemActions = [
     { label: t("shared.open"), icon: ExternalLink, onSelect: () => void navigate(target) },
     !!share && {
@@ -151,32 +287,53 @@ function ItemRow({ item }: { item: SharedInHomy }) {
       label: t("spaces.onlyMe"),
       icon: Lock,
       share: true,
-      onSelect: () => void makePrivate(item, people),
+      onSelect: () => void makePrivate(item),
     },
   ];
+  const what = (
+    <>
+      <look.icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="grid min-w-0 gap-0.5">
+        <span className="truncate font-medium">{item.name}</span>
+        <span className="text-xs text-muted-foreground">
+          {item.waiting_for && (
+            <>
+              <Clock className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
+              {t("spaces.awaiting")}
+              {" · "}
+            </>
+          )}
+          {space && `${nameOf(space)} · ${audience(space)} · `}
+          {t("shared.added", { date: added })}
+        </span>
+      </span>
+    </>
+  );
   return (
-    <ItemMenu actions={actions}>
-      <li className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm">
-        <Link
-          {...target}
-          className="flex min-h-(--control) min-w-0 flex-1 basis-48 items-center gap-3 rounded-lg"
-        >
-          <look.icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="grid min-w-0 gap-0.5">
-            <span className="truncate font-medium">{item.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {item.waiting_for && (
-                <>
-                  <Clock className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
-                  {t("spaces.awaiting")}
-                  {" · "}
-                </>
-              )}
-              {space && `${nameOf(space)} · ${audience(space)} · `}
-              {t("shared.added", { date: added })}
-            </span>
-          </span>
-        </Link>
+    <ItemMenu actions={picking.checked ? pickedActions : actions}>
+      <li
+        {...pickRow(
+          picking,
+          "flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm",
+        )}
+      >
+        <PickBox picking={picking} name={item.name} />
+        {picking.selecting ? (
+          <span className={PLACE}>{what}</span>
+        ) : (
+          <Link
+            {...target}
+            className={PLACE}
+            // The row picks it instead.
+            onClick={(e) => !picking.disabled && pickMode(e, false) && e.preventDefault()}
+            {...pickKeys((e) => {
+              const how = pickMode(e, false);
+              if (how && !picking.disabled) picking.pick(how);
+            })}
+          >
+            {what}
+          </Link>
+        )}
         {/* On a phone, "…" is beside the name and has "Only me". */}
         {share && (
           <Button
@@ -194,7 +351,7 @@ function ItemRow({ item }: { item: SharedInHomy }) {
             size="sm"
             variant="ghost"
             className="max-sm:hidden"
-            onClick={() => void makePrivate(item, people)}
+            onClick={() => void makePrivate(item)}
           >
             <Lock />
             {t("spaces.onlyMe")}
@@ -214,36 +371,48 @@ function ItemRow({ item }: { item: SharedInHomy }) {
 const canUndo = (item: SharedInHomy) =>
   !item.waiting_for && !item.is_default && item.kind !== "event" && item.kind !== "contact";
 
-/** Share an item no more: it goes back to the member's own space, and Undo returns it. */
-function useMakePrivate() {
-  const { t } = useTranslation();
+/**
+ * Share an item no more: it goes back to the member's own space. Answers how to return it, when that
+ * can be done; returning says whether a guardian is asked again.
+ */
+function useTakeBack() {
   const move = useMoveItem();
   const mine = useSpaceByWord()("mine");
 
-  return async (item: SharedInHomy, people: SharedWith) => {
+  return async (item: SharedInHomy): Promise<(() => Promise<boolean>) | undefined> => {
+    const people = peopleOf(item);
+    if (!people) throw new Error("no such place");
+    const now = await move(people, "mine", mine && filesRoot(mine.folder));
+    if (!canUndo(item)) return undefined;
+    if ("kind" in people)
+      return async () => (await move(people, item.space_id, undefined)).spaceId !== item.space_id;
+    const { path } = now;
+    if (!path) return undefined;
+    return async () => {
+      await move({ ...people, path }, item.space_id, parentFilesPath(people.path));
+      return false;
+    };
+  };
+}
+
+/** The same for one item, with what to say of it and Undo. */
+function useMakePrivate() {
+  const { t } = useTranslation();
+  const takeBack = useTakeBack();
+
+  return async (item: SharedInHomy) => {
     try {
-      const now = await move(people, "mine", mine && filesRoot(mine.folder));
+      const back = await takeBack(item);
       const undo = async () => {
         try {
-          const back =
-            "kind" in people
-              ? await move(people, item.space_id, undefined)
-              : await move(
-                  { ...people, path: now.path ?? "" },
-                  item.space_id,
-                  parentFilesPath(people.path),
-                );
-          // A child's item asks a guardian again.
-          const waits = "kind" in people && back.spaceId !== item.space_id;
-          toast.success(t(waits ? "spaces.shareWaiting" : "shared.undone"));
+          toast.success(t((await back?.()) ? "spaces.shareWaiting" : "shared.undone"));
         } catch (e) {
           toast.error(errorMessage(e, t));
         }
       };
-      const can = canUndo(item) && ("kind" in people || !!now.path);
       toast.success(
         t(item.waiting_for ? "shared.takenBack" : "spaces.shareDone", { who: t("spaces.you") }),
-        can ? { action: { label: t("shared.undo"), onClick: () => void undo() } } : undefined,
+        back ? { action: { label: t("shared.undo"), onClick: () => void undo() } } : undefined,
       );
     } catch (e) {
       toast.error(errorMessage(e, t));

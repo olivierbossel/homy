@@ -1,5 +1,7 @@
 import {
+  type EachResult,
   filesRoot,
+  runEach,
   type Space,
   type SpaceInfo,
   useFilesOps,
@@ -78,7 +80,11 @@ function useMoveNote() {
 
 /** In Homy: who sees an item, to change it when the member may. */
 export function PeoplePanel(props: { name: string; item: SharedWith; onClose: () => void }) {
-  return props.item.fixed ? <WhoSees {...props} /> : <PickPeople {...props} />;
+  return props.item.fixed ? (
+    <WhoSees {...props} />
+  ) : (
+    <PickPeople name={props.name} items={[props.item]} onClose={props.onClose} />
+  );
 }
 
 function WhoSees({ name, item }: { name: string; item: SharedWith }) {
@@ -103,33 +109,46 @@ function WhoSees({ name, item }: { name: string; item: SharedWith }) {
   );
 }
 
-/** Pick who sees an item: only me, some people, or those of some spaces. */
-function PickPeople({
+/**
+ * Pick who sees an item, or several at once: only me, some people, or those of some spaces.
+ * Several have no `name`, and what became of them goes to `onMoved`, with what to say of it.
+ */
+export function PickPeople({
   name,
-  item,
+  items,
   onClose,
+  onMoved,
 }: {
-  name: string;
-  item: SharedWith;
+  name?: string;
+  items: SharedWith[];
   onClose: () => void;
+  onMoved?: (result: EachResult<SharedWith, unknown>, said: string) => void;
 }) {
   const { t } = useTranslation();
   const me = useMe().data?.user.id;
   const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
-  const { ownership, space } = useSpaceOf()(item.spaceId);
+  const spaceOf = useSpaceOf();
+  // It starts on who sees them now, when that is the same for all.
+  const now = items.every((i) => i.spaceId === items[0]?.spaceId) ? items[0] : undefined;
+  const seen = now && spaceOf(now.spaceId);
+  const ownership = seen?.ownership;
+  const space = seen?.space;
   const byWord = useSpaceByWord();
   const spaceFor = useSpaceFor();
   const moveItem = useMoveItem();
   const [moving, setMoving] = useState(false);
-  const note = useMoveNote()(item);
-  const [audience, setAudience] = useState<Audience>(
-    ownership === "family"
-      ? "spaces"
-      : ownership === "shared"
-        ? space && isForPeople(space)
-          ? "people"
-          : "spaces"
-        : "mine",
+  const noteOf = useMoveNote();
+  const notes = [...new Set(items.map(noteOf))].filter((n) => n !== null);
+  const [audience, setAudience] = useState<Audience | null>(
+    !now
+      ? null
+      : ownership === "family"
+        ? "spaces"
+        : ownership === "shared"
+          ? space && isForPeople(space)
+            ? "people"
+            : "spaces"
+          : "mine",
   );
   const [picked, setPicked] = useState<string[]>(
     ownership === "shared" && space
@@ -153,7 +172,8 @@ function PickPeople({
   const together = [
     ...new Map(chosen.flatMap((s) => s.members).map((m) => [m.user_id, m.name])).entries(),
   ].filter(([id]) => id !== me);
-  const missing = audience === "people" ? !picked.length : audience === "spaces" && !chosen.length;
+  const missing =
+    !audience || (audience === "people" ? !picked.length : audience === "spaces" && !chosen.length);
   const busy = spaceFor.isPending || moving;
   const names = members.filter((m) => picked.includes(m.user_id)).map((m) => firstName(m.name));
 
@@ -162,9 +182,7 @@ function PickPeople({
     try {
       if (missing) return;
       let target: Space = "mine";
-      // A child's private file stays the child's, like every other item (the server does it).
-      let folder =
-        audience === "mine" && ownership === "other" ? space?.folder : byWord("mine")?.folder;
+      let folder = byWord("mine")?.folder;
       const one = family ?? (chosen.length === 1 ? chosen[0] : undefined);
       if (audience === "spaces" && one) {
         target = wordOf(one.id);
@@ -176,24 +194,35 @@ function PickPeople({
         target = theirs.id;
         folder = theirs.folder;
       }
-      // A file that is there already stays in its folder.
-      const stays = !("kind" in item) && !!folder && folder === space?.folder;
-      const now = stays ? {} : await moveItem(item, target, folder && filesRoot(folder));
-      const waiting = audience !== "mine" && now.spaceId === item.spaceId && ownership === "mine";
-      toast.success(
-        waiting
-          ? t("spaces.shareWaiting")
-          : t("spaces.shareDone", {
-              who:
-                audience === "mine"
-                  ? t("spaces.you")
-                  : audience === "people"
-                    ? names.join(", ")
-                    : family
-                      ? t("spaces.everyone")
-                      : chosen.map(nameOf).join(", "),
-            }),
-      );
+      // Each answers whether it waits for a guardian.
+      const moved = await runEach(items, async (item) => {
+        const from = spaceOf(item.spaceId);
+        // A child's private file stays the child's, like every other item (the server does it).
+        const to = audience === "mine" && from.ownership === "other" ? from.space?.folder : folder;
+        // A file that is there already stays in its folder.
+        const stays = !("kind" in item) && !!to && to === from.space?.folder;
+        const at = stays ? {} : await moveItem(item, target, to && filesRoot(to));
+        return audience !== "mine" && at.spaceId === item.spaceId && from.ownership === "mine";
+      });
+      const who =
+        audience === "mine"
+          ? t("spaces.you")
+          : audience === "people"
+            ? names.join(", ")
+            : family
+              ? t("spaces.everyone")
+              : chosen.map(nameOf).join(", ");
+      const waiting = moved.done.length > 0 && moved.done.every((d) => d.result);
+      if (onMoved) {
+        const count = moved.done.length;
+        onMoved(
+          moved,
+          waiting ? t("shared.manyWaiting", { count }) : t("shared.manyChanged", { count, who }),
+        );
+      } else {
+        if (moved.failed[0]) throw moved.failed[0].error;
+        toast.success(waiting ? t("spaces.shareWaiting") : t("spaces.shareDone", { who }));
+      }
       onClose();
     } catch (e) {
       toast.error(errorMessage(e, t));
@@ -221,11 +250,21 @@ function PickPeople({
         void submit();
       }}
     >
-      <div className="grid gap-1">
-        <h3 className="text-sm font-medium">{t("spaces.shareTitle", { name })}</h3>
-        <p className="text-sm text-muted-foreground">{t("spaces.shareHint")}</p>
-        {note && <p className="text-sm text-muted-foreground">{note}</p>}
-      </div>
+      {(name || notes.length > 0) && (
+        <div className="grid gap-1">
+          {name && (
+            <>
+              <h3 className="text-sm font-medium">{t("spaces.shareTitle", { name })}</h3>
+              <p className="text-sm text-muted-foreground">{t("spaces.shareHint")}</p>
+            </>
+          )}
+          {notes.map((n) => (
+            <p key={n} className="text-sm text-muted-foreground">
+              {n}
+            </p>
+          ))}
+        </div>
+      )}
       <fieldset className="grid gap-2">
         <legend className="sr-only">{t("spaces.share")}</legend>
         {options.map(({ key, hint }) => (

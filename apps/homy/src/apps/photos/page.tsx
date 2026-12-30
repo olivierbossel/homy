@@ -96,6 +96,7 @@ import { openEditor, showVersions } from "@/components/editor/store";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { PhotoPicture } from "@/components/photo-picture";
+import { SelectionBar } from "@/components/selection-bar";
 import { SpaceIcon } from "@/components/space-look";
 import { useAudience, useShareAction, useSpaceLabel, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { useMedia } from "@/lib/media";
 import { tileStyle } from "@/lib/modules";
-import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { pickKeys, pickMode, useEscapeSelecting } from "@/lib/selecting";
 import { useUserSettings } from "@/lib/user-settings";
@@ -366,7 +366,6 @@ export function PhotosPage() {
     if (!selecting) clearSelection();
   }, [selecting, clearSelection]);
   useEscapeSelecting(selecting, () => setSelecting(false));
-  const picked = useLeaving(selecting && selected.size > 0 ? selected : null);
 
   const searchField = useRef<HTMLInputElement>(null);
   const searchFor = (words: string) => {
@@ -1053,71 +1052,57 @@ export function PhotosPage() {
         </>
       )}
 
-      {picked.value && (
-        <div
-          data-leaving={picked.leaving || undefined}
-          inert={picked.leaving}
-          className={cn(
-            "moves fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 lg:bottom-28",
-            picked.leaving
-              ? "pointer-events-none translate-y-8 opacity-0"
-              : "motion-safe:starting:translate-y-8 motion-safe:starting:opacity-0",
-          )}
+      <SelectionBar
+        label={selecting && selected.size ? t("photos.selected", { count: selected.size }) : null}
+      >
+        {albums.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="h-(--control-sm) rounded-full px-4">
+                <FolderPlus />
+                {t("photos.addToAlbum")}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="max-h-80">
+              {albumOptions(albums).map(({ album: a, path }) => (
+                <DropdownMenuItem
+                  key={a.id}
+                  onSelect={() =>
+                    addToAlbum.mutate(
+                      { id: a.id, photo_ids: [...selected] },
+                      {
+                        onSuccess: () => {
+                          toast.success(t("photos.addedToAlbum", { name: a.name }));
+                          setSelecting(false);
+                        },
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                      },
+                    )
+                  }
+                >
+                  {path}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Button
+          variant="ghost"
+          className="h-(--control-sm) rounded-full px-4"
+          onClick={() => setFiling([...selected])}
         >
-          <div className="flex items-center gap-2 rounded-full bg-popover p-1.5 pl-4 shadow-lg ring-1 ring-border">
-            <span className="text-sm tabular-nums">
-              {t("photos.selected", { count: picked.value.size })}
-            </span>
-            {albums.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="h-(--control-sm) rounded-full px-4">
-                    <FolderPlus />
-                    {t("photos.addToAlbum")}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="center" className="max-h-80">
-                  {albumOptions(albums).map(({ album: a, path }) => (
-                    <DropdownMenuItem
-                      key={a.id}
-                      onSelect={() =>
-                        addToAlbum.mutate(
-                          { id: a.id, photo_ids: [...selected] },
-                          {
-                            onSuccess: () => {
-                              toast.success(t("photos.addedToAlbum", { name: a.name }));
-                              setSelecting(false);
-                            },
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                          },
-                        )
-                      }
-                    >
-                      {path}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <Button
-              variant="ghost"
-              className="h-(--control-sm) rounded-full px-4"
-              onClick={() => setFiling([...selected])}
-            >
-              <FolderInput />
-              {t("photos.moveToAlbum")}
-            </Button>
-            <Button
-              variant="destructive-ghost"
-              className="h-(--control-sm) rounded-full px-4"
-              onClick={() => setDeleting([...selected])}
-            >
-              <Trash2 />
-              {t("photos.delete")}
-            </Button>
-          </div>
-        </div>
-      )}
+          <FolderInput />
+          {t("photos.moveToAlbum")}
+        </Button>
+        <Button
+          variant="destructive-ghost"
+          className="h-(--control-sm) rounded-full px-4"
+          onClick={() => setDeleting([...selected])}
+        >
+          <Trash2 />
+          {t("photos.delete")}
+        </Button>
+      </SelectionBar>
 
       {adding.element}
 

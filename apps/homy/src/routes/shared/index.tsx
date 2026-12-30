@@ -6,9 +6,12 @@ import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/page-bar";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useEscapeSelecting } from "@/lib/selecting";
+import { cn } from "@/lib/utils";
 import { SharedItems } from "./items";
 import { SharedLinks } from "./links";
 import type { SharedFilters, SharedSearch } from "./parts";
+import type { Selecting } from "./selecting";
 
 /**
  * Everything the member shares: by link, and in Homy with the others. Guests make no links, so
@@ -28,23 +31,37 @@ export function SharedPage() {
     return () => clearTimeout(id);
   }, [text]);
 
+  const [on, setOn] = useState(false);
+  const selecting: Selecting = { on, set: setOn, button: useRef<HTMLButtonElement>(null) };
+  useEscapeSelecting(on, () => setOn(false));
+
   const go = (to: SharedSearch) => void navigate({ to: "/shared", search: to, replace: true });
   const shown: SharedFilters = { ...filters, set: (change) => go({ tab, ...filters, ...change }) };
-  const items = <SharedItems filters={shown} search={search} />;
+  const items = <SharedItems filters={shown} search={search} selecting={selecting} />;
   const label = t("shared.search");
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+    <div
+      className={cn(
+        "grid grid-cols-[minmax(0,1fr)] gap-(--gutter)",
+        // The last rows scroll out from under the floating bar.
+        on && "pb-20",
+      )}
+    >
       <PageHeader
         title={t("shared.title")}
         subtitle={<p className="mt-1 text-sm text-muted-foreground">{t("shared.hint")}</p>}
         search={{ value: text, onChange: setText, label, field }}
+        selecting={on && { label: t("shared.cancel"), onCancel: () => setOn(false) }}
       />
       <section className="panel grid grid-cols-[minmax(0,1fr)] gap-4 p-(--panel-pad)">
         <Tabs
           value={guest || tab === "homy" ? "homy" : "links"}
           // The kinds of one aren't those of the other.
-          onValueChange={(v) => go({ tab: v === "homy" ? "homy" : undefined })}
+          onValueChange={(v) => {
+            setOn(false);
+            go({ tab: v === "homy" ? "homy" : undefined });
+          }}
           className="grid grid-cols-[minmax(0,1fr)] gap-4"
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -78,7 +95,7 @@ export function SharedPage() {
           ) : (
             <>
               <TabsContent value="links" className="grid grid-cols-[minmax(0,1fr)] gap-4">
-                <SharedLinks filters={shown} search={search} />
+                <SharedLinks filters={shown} search={search} selecting={selecting} />
               </TabsContent>
               <TabsContent value="homy" className="grid grid-cols-[minmax(0,1fr)] gap-4">
                 {items}

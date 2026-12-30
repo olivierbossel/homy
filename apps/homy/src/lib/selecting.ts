@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { busy } from "@/components/shell/keyboard";
 
-interface Modifiers {
+export interface Modifiers {
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;

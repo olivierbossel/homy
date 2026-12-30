@@ -42,6 +42,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { linkCan } from "./link-can";
+import { PickBox, type Picking, pickRow } from "./picking";
 import type { AnyLink } from "./store";
 
 // What every link has, whatever it opens: the fields of its form, its options and its row in a list.
@@ -225,13 +227,6 @@ export function useCopyAddress() {
   };
 }
 
-/** Links that don't work any more, and stay so unless they are changed. */
-export const isOver = (link: Pick<AnyLink, "status">) =>
-  ["revoked", "refused", "expired", "gone"].includes(link.status);
-
-/** Whether its settings can still change: an expired link works again with a later end. */
-const canChange = (link: AnyLink) => ["active", "pending", "expired"].includes(link.status);
-
 /**
  * A link in a list: its name and state, what it allows, and what can be done with it. The same
  * actions are in its "…" menu and its context menu.
@@ -249,6 +244,8 @@ export function LinkRow({
   onForget,
   place,
   onDecide,
+  picking,
+  pickedActions,
 }: {
   link: AnyLink;
   address: string;
@@ -270,16 +267,22 @@ export function LinkRow({
   place?: ItemAction | null | false;
   /** Approve or refuse a child's link that waits. */
   onDecide?: (approve: boolean) => void;
+  /** It can be picked among others. */
+  picking?: Picking;
+  /** What its context menu offers instead once it is picked: what to do with all of them. */
+  pickedActions?: ItemActions;
 }) {
   const { t } = useTranslation();
   const date = useDay();
   const copy = useCopyAddress();
   const [code, setCode] = useState(false);
-  const active = link.status === "active";
-  const change = !!onEdit && canChange(link);
-  const forget = !!onForget && isOver(link);
+  const can = linkCan(link);
+  const active = can.copy;
+  const change = !!onEdit && can.change;
+  const forget = !!onForget && can.forget;
+  // Where it can't be deleted, one that expired can still be stopped.
   const stop = !!onStop && link.status !== "revoked" && !forget;
-  const decide = link.status === "pending" ? onDecide : undefined;
+  const decide = can.decide ? onDecide : undefined;
   const actions: ItemActions = [
     decide && { label: t("shares.approve"), icon: Check, onSelect: () => decide(true) },
     decide && {
@@ -319,8 +322,14 @@ export function LinkRow({
   ];
   return (
     <>
-      <ItemMenu actions={actions}>
-        <li className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm">
+      <ItemMenu actions={(picking?.checked && pickedActions) || actions}>
+        <li
+          {...pickRow(
+            picking,
+            "flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm",
+          )}
+        >
+          <PickBox picking={picking} name={link.name} />
           {Icon && <Icon className="mr-1 size-5 shrink-0 text-muted-foreground" aria-hidden />}
           <span className="grid min-w-0 flex-1 basis-48 gap-0.5">
             <span className="flex min-w-0 items-center gap-2">
