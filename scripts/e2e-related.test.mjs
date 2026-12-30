@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { GUARDS, inTests, LOOKS, onlyLooks, related, subjectsIn } from "./e2e-related.mjs";
+import {
+  componentUsers,
+  GUARDS,
+  inTests,
+  LOOKS,
+  onlyLooks,
+  related,
+  subjectsIn,
+} from "./e2e-related.mjs";
 import { inBinary } from "./server-binary.mjs";
 
 const specs = readdirSync(new URL("../e2e/tests", import.meta.url))
@@ -77,6 +85,86 @@ test("a component asks for the pages that use it", () => {
   const p = pick(["apps/homy/src/components/picker.tsx"], () => ["apps/homy/src/routes/inbox.tsx"]);
   has(p, "inbox");
   assert.ok(!p.includes("cursor"));
+});
+
+const LINKS = ["album-links", "calendar-links", "contacts-links", "documents-share", "files-share"];
+const COMPONENTS = "apps/homy/src/components";
+
+test("an editor asks for the tests that open it, not every page that can", () => {
+  const { pagesOf, openersOf } = componentUsers();
+  const p = (file) => [
+    ...related([`${COMPONENTS}/editor/${file}`], specs, pagesOf, { openersOf }).specs.keys(),
+  ];
+  const links = (picked) => picked.filter((s) => LINKS.includes(s) || s === "share-everywhere");
+  // No link opens a PDF or a picture in its editor.
+  has(p("pdf/pages.tsx"), "pdf-editing", "comfortable-ui", "long-pages");
+  assert.deepEqual(links(p("pdf/pages.tsx")), []);
+  has(p("crop-frame.tsx"), "picture-editing");
+  assert.deepEqual(links(p("crop-frame.tsx")), []);
+  // A visitor edits a text file.
+  has(p("csv.tsx"), "file-editing", "documents-share");
+  assert.deepEqual(links(p("csv.tsx")), ["documents-share"]);
+  // What holds the editors, or serves them all.
+  for (const f of ["host.tsx", "asks.tsx"]) {
+    has(p(f), "file-editing", "pdf-editing", "picture-editing", "documents-share");
+    assert.deepEqual(links(p(f)), ["documents-share"], f);
+  }
+  // Previews draw PDF pages too, on many pages.
+  has(p("pdf/page.tsx"), "pdf-editing", ...GUARDS);
+  // A menu of every page isn't about the editors, though they have one.
+  const menu = related([`${COMPONENTS}/item-menu.tsx`], specs, pagesOf, { openersOf });
+  assert.ok(!menu.specs.has("pdf-editing"));
+});
+
+test("the page of links asks for every kind of link, whatever changed in it", () => {
+  const page = "apps/homy/src/routes/share-page.tsx";
+  const subjectsOf = () => ["file"];
+  has([...related([page], specs, undefined, { subjectsOf }).specs.keys()], ...LINKS);
+  const { pagesOf, openersOf } = componentUsers();
+  const gate = related([`${COMPONENTS}/link-gate.tsx`], specs, pagesOf, { openersOf });
+  has([...gate.specs.keys()], ...LINKS);
+});
+
+test("a part loaded on demand counts for its pages when nobody can tell who opens it", () => {
+  const app = {
+    "components/tool/inside.tsx": "",
+    "components/tool/window.tsx": 'import { I } from "./inside";\n<p data-testid="tool" />',
+    "components/tool/host.tsx": 'const W = lazy(() => import("./window"));',
+    "routes/inbox/index.tsx": 'import { H } from "@/components/tool/host";',
+  };
+  const users = (tests, more = {}) => {
+    const u = componentUsers({ app: { ...app, ...more }, core: {}, tests });
+    const f = `${COMPONENTS}/tool/inside.tsx`;
+    return [u.pagesOf(f), u.openersOf(f)];
+  };
+  const inbox = "apps/homy/src/routes/inbox/index.tsx";
+  assert.deepEqual(users({ "voice.spec.ts": 'getByTestId("tool")' }), [[], ["voice"]]);
+  assert.deepEqual(users({ "voice.spec.ts": "" }), [[inbox], []], "no spec names it");
+  const helped = { "helpers.ts": 'getByTestId("tool")', "voice.spec.ts": 'getByTestId("tool")' };
+  assert.deepEqual(users(helped), [[inbox], []], "a helper opens it, for any spec");
+  // A page that also shows it from the start is asked as well.
+  const today = { "routes/today.tsx": 'import { W } from "@/components/tool/window";' };
+  assert.deepEqual(users({ "voice.spec.ts": 'getByTestId("tool")' }, today), [
+    ["apps/homy/src/routes/today.tsx"],
+    ["voice"],
+  ]);
+});
+
+test("a hook that only an editor uses asks for the tests that open it", () => {
+  const { pagesOf, openersOf } = componentUsers({
+    app: {
+      "components/tool/window.tsx": 'useTool();\n<p data-testid="tool" />',
+      "components/tool/host.tsx": 'const W = lazy(() => import("./window"));',
+      "routes/inbox/index.tsx": 'import { H } from "@/components/tool/host";',
+    },
+    core: { "xyz.ts": "export function useTool() {}" },
+    tests: { "voice.spec.ts": 'getByTestId("tool")' },
+  });
+  const r = related(["packages/core/src/xyz.ts"], specs, pagesOf, { openersOf });
+  assert.deepEqual(
+    [[...r.specs.keys()].sort(), r.unknown],
+    [["comfortable-ui", "long-pages", "voice"], []],
+  );
 });
 
 test("a server file no test is named after is reported, and still tested", () => {

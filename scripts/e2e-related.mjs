@@ -11,7 +11,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { passedTests } from "./passed-tests.mjs";
 import { inTurn } from "./queue.mjs";
@@ -34,6 +34,9 @@ const APP = "apps/homy/src/";
 export const GUARDS = ["comfortable-ui", "cursor", "keyboard", "long-pages"];
 /** The two that measure each page, for a change of one page. */
 const PAGE_GUARDS = ["comfortable-ui", "long-pages"];
+
+/** Beyond this many pages, what uses a component is everybody. */
+const MANY_PAGES = 4;
 
 /** Words in file names whose tests have another name. */
 const ALIAS = {
@@ -90,13 +93,15 @@ export function about(area, own, specs) {
 /**
  * The specs to run for the changed files, each with the file that asks for it.
  * `pagesOf(file)` gives the pages that use a component or a hook, `usersOf(file)` the server files
- * that use a module (null: everybody), `subjectsOf(file)` the words around what changed in a page.
+ * that use a module (null: everybody), `subjectsOf(file)` the words around what changed in a page,
+ * `openersOf(file)` the specs that open the part loaded on demand that a component belongs to
+ * (`pagesOf` leaves out the pages that only reach it that way).
  */
 export function related(
   files,
   specs,
   pagesOf = () => [],
-  { usersOf = () => null, subjectsOf = () => [] } = {},
+  { usersOf = () => null, subjectsOf = () => [], openersOf = () => [] } = {},
 ) {
   const out = new Map();
   const unknown = [];
@@ -135,7 +140,8 @@ export function related(
     const area = app ? words(app) : folder && folder !== "apps" ? words(folder) : base;
     let found = about(area, base, specs);
     // No test is about this file's own subject (an app's main page has none): what changed in it says.
-    if (found.length > 4)
+    // Not for a page outside the apps (share-page): its name is its subject, and all of these open it.
+    if (found.length > 4 && !/^apps\/homy\/src\/routes\/[^/]+$/.test(file))
       if (found.length === about(area, [], specs).length)
         found = about(
           area,
@@ -150,18 +156,26 @@ export function related(
       if (/^(apps|routes)\/./.test(inside) && inside !== "apps/index.ts") {
         if (/\.(tsx|css)$/.test(file)) add(PAGE_GUARDS, why);
       } else {
-        const pages = /^components\/(?!ui\/|shell\/)/.test(inside) ? pagesOf(file) : [];
-        if (pages.length > 0 && pages.length <= 4)
-          for (const p of pages) visit(p, `${why} → ${p}`, seen);
-        else add(GUARDS, why);
+        const follow = /^components\/(?!ui\/|shell\/)/.test(inside);
+        const pages = follow ? pagesOf(file) : [];
+        const openers = follow ? openersOf(file) : [];
+        if (openers.length > 0) add([...openers, ...PAGE_GUARDS], why);
+        if (pages.length > MANY_PAGES || pages.length + openers.length === 0) add(GUARDS, why);
+        else for (const p of pages) visit(p, `${why} → ${p}`, seen);
         if (inside === "components/ui/dialog.tsx") add(["modals", "drawers"], why);
         if (inside === "components/ui/sheet.tsx") add(["drawers"], why);
       }
     } else if (found.length === 0) {
       // Named by no test: the tests of what uses it.
-      const users = file.startsWith("server/") ? usersOf(file) : pagesOf(file);
-      if (users?.length > 0 && users.length <= 4) {
+      const onServer = file.startsWith("server/");
+      const users = onServer ? usersOf(file) : pagesOf(file);
+      const openers = onServer ? [] : openersOf(file);
+      if (users && users.length + openers.length > 0 && users.length <= MANY_PAGES) {
         seen.followed = true;
+        if (openers.length > 0) {
+          seen.placed = true;
+          add([...openers, ...PAGE_GUARDS], why);
+        }
         for (const u of users) visit(u, `${why} → ${u}`, seen);
         return;
       }
@@ -188,61 +202,113 @@ function usesHelper(spec, helper) {
   return readFileSync(join(TESTS, `${spec}.spec.ts`), "utf8").includes(`"./${helper}"`);
 }
 
-/** The pages (apps/, routes/) that import a component or name a hook, directly or through others. */
-function pageFinder() {
-  const users = new Map();
-  const dir = join(ROOT, APP);
-  for (const f of readdirSync(dir, { recursive: true })) {
-    if (!/\.tsx?$/.test(f)) continue;
-    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/(?:from |import\()"([^"]+)"/g)) {
-      const at = m[1].startsWith("@/")
-        ? m[1].slice(2)
-        : m[1].startsWith(".")
-          ? relative(dir, join(dir, dirname(f), m[1]))
+/** The sources under a folder, `{ path: text }`. */
+function sourcesIn(dir) {
+  const out = {};
+  for (const f of readdirSync(dir, { recursive: true }))
+    if (/\.tsx?$/.test(f)) out[f.replaceAll("\\", "/")] = readFileSync(join(dir, f), "utf8");
+  return out;
+}
+
+/**
+ * Who shows a component, or what a file of `packages/core` exports, directly or through others:
+ * - `pagesOf(file)`: the pages (apps/, routes/);
+ * - `openersOf(file)`: the specs that open the part it belongs to, when that part is loaded on demand
+ *   (`lazy(() => import(…))`, as the editors are). The pages that hold such a part don't run it until
+ *   somebody opens it, so they aren't asked. A spec opens it when it names one of its `data-testid`;
+ *   when none does, or a helper does for many, nobody can tell and the pages count as usual.
+ * `app`, `core` and `tests` are `{ path: text }`, from their own folders.
+ */
+export function componentUsers({
+  app = sourcesIn(join(ROOT, APP)),
+  core = sourcesIn(join(ROOT, "packages/core/src")),
+  tests = sourcesIn(TESTS),
+} = {}) {
+  const bare = (f) => f.replace(/\.tsx?$/, "");
+  const users = new Map(); // module → who imports it
+  const holders = new Map(); // module → who loads it on demand
+  const parts = new Map(); // file → what it loads on demand
+  const put = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value]);
+  for (const [f, text] of Object.entries(app))
+    for (const [, how, name] of text.matchAll(/(from |import\()"([^"]+)"/g)) {
+      const at = name.startsWith("@/")
+        ? name.slice(2)
+        : name.startsWith(".")
+          ? join(dirname(f), name)
           : null;
-      if (at) users.set(at, [...(users.get(at) ?? []), f]);
+      if (!at) continue;
+      put(how === "import(" ? holders : users, at, f);
+      if (how === "import(") put(parts, bare(f), at);
     }
-  }
   const isPage = (f) => /^(apps|routes)\/./.test(f);
-  return (file) => {
-    const seen = new Set();
+
+  /** The specs that open a module loaded on demand; none when nobody can tell. */
+  const opening = (module) => {
+    const text = app[`${module}.tsx`] ?? app[`${module}.ts`] ?? "";
+    const ids = [...text.matchAll(/data-testid="([^"]+)"/g)].map((m) => `"${m[1]}"`);
+    const naming = Object.keys(tests).filter((t) => ids.some((id) => tests[t].includes(id)));
+    if (naming.some((t) => !t.endsWith(".spec.ts"))) return [];
+    return naming.map((t) => t.slice(0, -".spec.ts".length));
+  };
+
+  const find = (file) => {
     const pages = new Set();
-    let queue = [file.slice(APP.length)];
-    if (!file.startsWith(APP)) {
+    const openers = new Set();
+    const beside = new Set(); // those of the parts in the file's own folder, or above it
+    const seen = new Set();
+    const open = (module, specs) => {
+      for (const s of specs) {
+        openers.add(s);
+        if (file.startsWith(`${APP}${dirname(module)}/`)) beside.add(s);
+      }
+    };
+    let queue = [];
+    if (file.startsWith(APP)) queue = [file.slice(APP.length)];
+    else {
       // Shared logic (packages/core): the files that name what it exports.
-      if (!/^packages\/core\/src\/.+\.tsx?$/.test(file) || !existsSync(join(ROOT, file))) return [];
+      const own = file.match(/^packages\/core\/src\/(.+\.tsx?)$/)?.[1];
       const names = [
-        ...readFileSync(join(ROOT, file), "utf8").matchAll(
+        ...(core[own] ?? "").matchAll(
           /^export (?:async )?(?:const|function|class|type|interface) (\w+)/gm,
         ),
       ].map((m) => m[1]);
-      if (names.length === 0) return [];
+      if (names.length === 0) return { pages, openers };
       const any = new RegExp(`\\b(?:${names.join("|")})\\b`);
-      const inCore = join(ROOT, "packages/core/src");
       // Used by other hooks too: what they serve isn't followed, so nobody can tell.
-      for (const f of readdirSync(inCore, { recursive: true }))
-        if (
-          /\.tsx?$/.test(f) &&
-          !/\.test\.|(^|\/)i18n\//.test(f) &&
-          join(inCore, f) !== join(ROOT, file) &&
-          any.test(readFileSync(join(inCore, f), "utf8"))
-        )
-          return [];
-      queue = [];
-      for (const f of readdirSync(dir, { recursive: true }))
-        if (/\.tsx?$/.test(f) && any.test(readFileSync(join(dir, f), "utf8")))
+      for (const [f, text] of Object.entries(core))
+        if (f !== own && !/\.test\.|(^|\/)i18n\//.test(f) && any.test(text))
+          return { pages, openers };
+      for (const [f, text] of Object.entries(app))
+        if (any.test(text))
           if (isPage(f)) pages.add(APP + f);
           else queue.push(f);
     }
     while (queue.length > 0) {
-      const at = queue.pop().replace(/\.tsx?$/, "");
+      const at = bare(queue.pop());
       if (seen.has(at)) continue;
       seen.add(at);
-      for (const u of users.get(at) ?? [])
+      // What only holds such parts (the editor's host) shows nothing before one opens either.
+      const held = (parts.get(at) ?? []).map(opening);
+      if (held.length > 0 && held.every((s) => s.length > 0)) {
+        open(at, held.flat());
+        continue;
+      }
+      const opened = holders.has(at) ? opening(at) : [];
+      open(at, opened);
+      const next = [
+        ...(users.get(at) ?? []),
+        ...(opened.length > 0 ? [] : (holders.get(at) ?? [])),
+      ];
+      for (const u of next)
         if (isPage(u)) pages.add(APP + u);
         else queue.push(u);
     }
-    return [...pages];
+    // Shown on many pages (a menu, a color picker): these parts are nothing special to it.
+    return { pages, openers: pages.size > MANY_PAGES ? beside : openers };
+  };
+  return {
+    pagesOf: (file) => [...find(file).pages],
+    openersOf: (file) => [...find(file).openers].sort(),
   };
 }
 
@@ -426,11 +492,12 @@ async function main() {
   } else {
     const changed = changedFiles();
     const looks = looksApart(changed);
+    const { pagesOf, openersOf } = componentUsers();
     const r = related(
       changed.filter((f) => !looks.has(f)),
       all,
-      pageFinder(),
-      { usersOf, subjectsOf },
+      pagesOf,
+      { usersOf, subjectsOf, openersOf },
     );
     picked = r.specs;
     for (const [f, only] of looks)
@@ -444,9 +511,12 @@ async function main() {
     // What was asked for by name, and the whole suite, only skip what passed on this very code: the
     // whole suite is there to catch what the choice by file names misses.
     const exact = own.includes("--all") || names.length > 0;
-    const pages = exact ? null : pageFinder();
+    const components = exact ? null : componentUsers();
     const picks = (changed) => {
-      const r = related(changed, all, pages, { usersOf });
+      const r = related(changed, all, components.pagesOf, {
+        usersOf,
+        openersOf: components.openersOf,
+      });
       return r.unknown.length > 0 ? null : new Set(r.specs.keys());
     };
     const done = exact ? store.same([...picked.keys()]) : store.still([...picked.keys()], picks);
