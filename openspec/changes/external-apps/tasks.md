@@ -43,7 +43,7 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 ### Server
 - [x] 3.1 `calendar`, `todo`, `contacts` and `shopping`: read, write, delete
 - [x] 3.2 Each member's answer, and the owner's for a child
-- [ ] 3.3 `/api/ext` stays closed in the agents' catalog
+- [x] 3.3 `/api/ext` stays closed in the agents' catalog
 ### App
 - [x] 3.4 The member's question on first opening, and changing the answer in Settings
 - [x] 3.5 Meter readings adds a task to read the meters

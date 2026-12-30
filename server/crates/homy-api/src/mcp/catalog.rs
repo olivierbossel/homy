@@ -46,6 +46,14 @@ const AREAS: &[(&str, Area)] = &[
     ("devices", Closed("for the phone app")),
     ("digests", Closed("sends mail")),
     ("documents", Open(Some(AppId::Documents))),
+    (
+        "ext",
+        Closed("for added apps, with a token of their own; agents have the same data"),
+    ),
+    (
+        "external-apps",
+        Closed("the owner adds apps; their tools are the assistant's"),
+    ),
     ("files", Open(None)),
     ("households", Closed("who is in the household")),
     ("inbox", Open(None)),
