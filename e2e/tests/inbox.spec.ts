@@ -169,6 +169,8 @@ test("documents above the member's confidence are accepted without them", async 
     const panel = page.getByRole("complementary", { name: "Preview" });
     await expect(panel.getByText("Nothing is missing.", { exact: false })).toBeVisible();
     await panel.getByRole("button", { name: "Close the preview" }).click();
+    // It has its own Options, there until it has slid away.
+    await expect(panel).toBeHidden();
 
     await pageOption(page, "Accept automatically…");
     const settings = page.getByRole("dialog");
