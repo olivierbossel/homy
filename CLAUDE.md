@@ -116,12 +116,12 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 ## Workflow
 The rules at the end of this file ("Working with others in this repository") hold here. What is particular to Homy:
 - `forklift check` and `forklift land` run lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`;
-  `forklift full` runs every test of both on `main` (settings in `forklift.json`, details in `e2e/README.md`).
-- Finish by yourself, without asking: check, land, give the worktree back, then start `forklift full --due` in the
-  background and go on. It doesn't hold back `**TASK COMPLETED**`: the next session reads its result with `forklift status`.
+  `forklift full` runs every test of both on the open release, else on `main` (settings in `forklift.json`, details in `e2e/README.md`).
+- Check by yourself, show the work, then ask before merging and into which branch. Once the person agreed: land, give the
+  worktree back, then start `forklift full --due` in the background and go on. It doesn't hold back `**TASK COMPLETED**`: the next session reads its result with `forklift status`.
 - A quick change of looks or words (corners, colors, a label) goes straight in the main checkout, with lint, types and a
   look in the app. What can hide, move or cover something, and any change of behavior, data or server, takes a worktree.
-- A worktree given back is built again on the newest `main` in the background, last in the queue (`prepare` in `forklift.json`).
+- A worktree given back is built again on the open release, else on `main`, in the background, last in the queue (`prepare` in `forklift.json`).
 - `.claude/settings.json` holds Forklift's hooks for Claude Code: they refuse removing worktrees by hand and long commands
   in the foreground, ask for a word after 30 seconds of silence, and check `**TASK COMPLETED**`.
 - Without `forklift` (a contributor's computer, CI), the same `pnpm` commands work by themselves, without waiting.
