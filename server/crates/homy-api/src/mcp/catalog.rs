@@ -479,8 +479,9 @@ mod tests {
         "set_allowance",
         "shared_summary",
         "stop_allowance",
-        // A parent confirms a chore: only a parent's agent can.
+        // A parent confirms a chore, or what a child did for a reward: only a parent's agent can.
         "decide_chore",
+        "decide_reward",
         // An entry's link to its document.
         "unlink_entry",
         "list_members",
