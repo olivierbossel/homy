@@ -42,6 +42,7 @@ struct Words {
     stopped: String,
     starting: String,
     stopping: String,
+    restarting: String,
     failed: String,
     open: String,
     start: String,
@@ -58,6 +59,7 @@ impl Default for Words {
             stopped: w("Homy is stopped"),
             starting: w("Homy is starting…"),
             stopping: w("Homy is stopping…"),
+            restarting: w("Homy stopped by itself, and starts again"),
             failed: w("Homy could not start"),
             open: w("Open Homy"),
             start: w("Start"),
@@ -244,6 +246,7 @@ fn show_in_tray(app: &AppHandle, status: &Status) {
         Phase::Running => (&w.running, &w.stop),
         Phase::Starting => (&w.starting, &w.stop),
         Phase::Stopping => (&w.stopping, &w.stop),
+        Phase::Restarting => (&w.restarting, &w.stop),
         Phase::Stopped => (&w.stopped, &w.start),
         Phase::Failed => (&w.failed, &w.start),
     };
@@ -296,7 +299,7 @@ fn make_tray(app: &AppHandle) -> tauri::Result<Tray> {
                 std::thread::spawn(move || {
                     let state = app.state::<App>();
                     match state.server.status().phase {
-                        Phase::Running | Phase::Starting => state.server.stop(),
+                        Phase::Running | Phase::Starting | Phase::Restarting => state.server.stop(),
                         _ => state.server.start(&state.binary, &state.config),
                     }
                 });

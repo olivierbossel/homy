@@ -23,7 +23,7 @@ export interface Setup {
 
 /** The server (`src-tauri/src/server.rs`). */
 export interface Status {
-  phase: "stopped" | "starting" | "running" | "stopping" | "failed";
+  phase: "stopped" | "starting" | "running" | "stopping" | "restarting" | "failed";
   version: string | null;
   name: string | null;
   port: number | null;
@@ -33,6 +33,8 @@ export interface Status {
   /** Why it failed: a word, and what the server said. */
   reason: string | null;
   message: string | null;
+  /** When it starts again by itself after a crash, in milliseconds since 1970. */
+  restart_at: number | null;
 }
 
 export interface Folder {

@@ -54,6 +54,18 @@ function useFirstRun(status: Status) {
   return firstRun;
 }
 
+/** The seconds left until `at`, counted down. */
+function useSecondsTo(at: number | null) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!at) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [at]);
+  return at ? Math.max(0, Math.ceil((at - now) / 1000)) : null;
+}
+
 export function Home({
   setup,
   status,
@@ -67,6 +79,7 @@ export function Home({
   const [open, setOpen] = useState<"options" | "logs" | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
   const firstRun = useFirstRun(status);
+  const seconds = useSecondsTo(status.restart_at);
   const { phase } = status;
   const running = phase === "running";
   const moving = phase === "starting" || phase === "stopping";
@@ -139,7 +152,9 @@ export function Home({
                       ? "bg-success"
                       : phase === "failed" || setup.error
                         ? "bg-destructive"
-                        : "bg-muted-foreground",
+                        : phase === "restarting"
+                          ? "bg-warning"
+                          : "bg-muted-foreground",
                   )}
                 />
               )}
@@ -151,6 +166,12 @@ export function Home({
             )}
             {phase === "stopped" && !setup.error && (
               <p className="text-muted-foreground">{t("serverApp.stoppedHint")}</p>
+            )}
+            {phase === "restarting" && (
+              // The countdown isn't read aloud each second.
+              <p className="text-muted-foreground tabular-nums" aria-live="off">
+                {t("serverApp.restartingIn", { seconds })}
+              </p>
             )}
             {phase === "starting" && (
               <p className="text-muted-foreground">{t("serverApp.startingHint")}</p>
@@ -168,7 +189,7 @@ export function Home({
                 {t(firstRun ? "serverApp.create" : "serverApp.open")}
               </Button>
             )}
-            {(phase === "stopped" || phase === "failed") && (
+            {(phase === "stopped" || phase === "failed" || phase === "restarting") && (
               <Button
                 onClick={() =>
                   attempt(t, async () => {
@@ -178,7 +199,13 @@ export function Home({
                 }
               >
                 <Play />
-                {t(phase === "failed" || setup.error ? "serverApp.tryAgain" : "serverApp.start")}
+                {t(
+                  phase === "restarting"
+                    ? "serverApp.startNow"
+                    : phase === "failed" || setup.error
+                      ? "serverApp.tryAgain"
+                      : "serverApp.start",
+                )}
               </Button>
             )}
             {phase === "failed" && setup.options && (
@@ -193,7 +220,7 @@ export function Home({
                 {t("serverApp.restart")}
               </Button>
             )}
-            {(running || phase === "starting") && (
+            {(running || phase === "starting" || phase === "restarting") && (
               <Button variant="destructive" onClick={() => attempt(t, native.stop)}>
                 <Square />
                 {t("serverApp.stop")}

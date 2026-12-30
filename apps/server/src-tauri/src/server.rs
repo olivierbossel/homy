@@ -8,11 +8,23 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LOG_LINES: usize = 2000;
 /// Requests in progress end, then the database writes what it holds.
 const STOP: Duration = Duration::from_secs(60);
+/// After this long running, earlier crashes are forgotten.
+const STEADY: Duration = Duration::from_secs(600);
+
+/// How long to wait before starting it again after this many crashes in a row; `None`: give up.
+fn backoff(crashes: u32) -> Option<Duration> {
+    match crashes {
+        1 => Some(Duration::from_secs(2)),
+        2 => Some(Duration::from_secs(10)),
+        3 => Some(Duration::from_secs(60)),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +34,8 @@ pub enum Phase {
     Starting,
     Running,
     Stopping,
+    /// It crashed, and starts again at `restart_at`.
+    Restarting,
     Failed,
 }
 
@@ -46,6 +60,8 @@ pub struct Status {
     /// Why it failed: a word of the server (`port`, `space`…), or `crashed`, `missing`.
     pub reason: Option<String>,
     pub message: Option<String>,
+    /// When it starts again by itself, in milliseconds since 1970.
+    pub restart_at: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +112,9 @@ struct Inner {
     run: u64,
     child: Option<Child>,
     stdin: Option<ChildStdin>,
+    /// In a row.
+    crashes: u32,
+    ready_at: Option<Instant>,
     logs: VecDeque<String>,
 }
 
@@ -103,6 +122,7 @@ struct Inner {
 pub struct Server {
     inner: Arc<(Mutex<Inner>, Condvar)>,
     hear: Arc<Hear>,
+    backoff: fn(u32) -> Option<Duration>,
 }
 
 impl Server {
@@ -110,6 +130,7 @@ impl Server {
         Server {
             inner: Arc::default(),
             hear: Arc::new(hear),
+            backoff,
         }
     }
 
@@ -142,10 +163,19 @@ impl Server {
 
     /// Starts it unless it runs. How it goes comes as news.
     pub fn start(&self, binary: &Path, config: &Path) {
+        self.launch(binary, config, None);
+    }
+
+    /// `after`: the run that crashed. Nothing starts when something else happened since.
+    fn launch(&self, binary: &Path, config: &Path, after: Option<u64>) {
         let mut inner = self.lock();
-        if inner.child.is_some() {
+        if inner.child.is_some() || after.is_some_and(|run| run != inner.run) {
             return;
         }
+        if after.is_none() {
+            inner.crashes = 0;
+        }
+        inner.ready_at = None;
         inner.run += 1;
         let run = inner.run;
         inner.logs.clear();
@@ -199,6 +229,7 @@ impl Server {
             }
         });
         let me = self.clone();
+        let (binary, config) = (binary.to_path_buf(), config.to_path_buf());
         std::thread::spawn(move || {
             for line in BufReader::new(out.unwrap()).lines().map_while(Result::ok) {
                 if let Ok(event) = serde_json::from_str(&line) {
@@ -206,7 +237,7 @@ impl Server {
                 }
             }
             // Its stdout closes when it ends.
-            me.ended(run);
+            me.ended(run, &binary, &config);
         });
     }
 
@@ -219,17 +250,20 @@ impl Server {
                 port,
                 addresses,
                 first_run,
-            } => self.change(run, |s| {
-                // Told to stop while it was starting.
-                if s.phase == Phase::Starting {
-                    s.phase = Phase::Running;
-                }
-                s.version = Some(version);
-                s.name = Some(name);
-                s.port = Some(port);
-                s.addresses = addresses;
-                s.first_run = first_run;
-            }),
+            } => {
+                self.lock().ready_at = Some(Instant::now());
+                self.change(run, |s| {
+                    // Told to stop while it was starting.
+                    if s.phase == Phase::Starting {
+                        s.phase = Phase::Running;
+                    }
+                    s.version = Some(version);
+                    s.name = Some(name);
+                    s.port = Some(port);
+                    s.addresses = addresses;
+                    s.first_run = first_run;
+                })
+            }
             Event::Tunnel(t) => self.change(run, |s| s.tunnel = t),
             Event::Backup { file, error } => (self.hear)(News::Backup { file, error }),
             Event::Failed { reason, message } => self.change(run, |s| {
@@ -241,7 +275,7 @@ impl Server {
         }
     }
 
-    fn ended(&self, run: u64) {
+    fn ended(&self, run: u64, binary: &Path, config: &Path) {
         let child = {
             let mut inner = self.lock();
             if inner.run != run {
@@ -251,6 +285,22 @@ impl Server {
             inner.child.take()
         };
         let code = child.and_then(|mut c| c.wait().ok());
+        let wait = {
+            let mut inner = self.lock();
+            // Stopped since, or a cause that would come back.
+            if inner.run != run
+                || inner.status.phase == Phase::Stopping
+                || inner.status.reason.is_some()
+            {
+                None
+            } else {
+                if inner.ready_at.is_some_and(|t| t.elapsed() >= STEADY) {
+                    inner.crashes = 0;
+                }
+                inner.crashes += 1;
+                (self.backoff)(inner.crashes)
+            }
+        };
         self.change(run, |s| {
             let asked = s.phase == Phase::Stopping && s.reason.is_none();
             let version = s.version.take();
@@ -263,13 +313,29 @@ impl Server {
             }
             let why = code.map(|c| c.to_string()).unwrap_or_default();
             *s = Status {
-                phase: Phase::Failed,
+                phase: if wait.is_some() {
+                    Phase::Restarting
+                } else {
+                    Phase::Failed
+                },
                 version,
                 reason: Some(s.reason.take().unwrap_or_else(|| "crashed".into())),
                 message: Some(s.message.take().unwrap_or(why)),
+                restart_at: wait.and_then(|w| {
+                    let at = (SystemTime::now() + w).duration_since(UNIX_EPOCH).ok()?;
+                    u64::try_from(at.as_millis()).ok()
+                }),
                 ..Default::default()
             };
         });
+        if let Some(wait) = wait {
+            let me = self.clone();
+            let (binary, config) = (binary.to_path_buf(), config.to_path_buf());
+            std::thread::spawn(move || {
+                std::thread::sleep(wait);
+                me.launch(&binary, &config, Some(run));
+            });
+        }
     }
 
     fn tell(&self, command: serde_json::Value) -> Result<(), String> {
@@ -291,11 +357,21 @@ impl Server {
     /// Stops it and waits until it has. A server that doesn't answer is ended: its database
     /// recovers at the next start.
     pub fn stop(&self) {
-        let run = self.lock().run;
-        if self.lock().child.is_none() {
-            // A failure that was seen, or nothing: the next start begins afresh.
-            return;
-        }
+        let run = {
+            let mut inner = self.lock();
+            if inner.child.is_none() {
+                // A failure stays to be read. A restart that waits, or an end that is being looked
+                // at, is of an earlier run from now on.
+                if !matches!(inner.status.phase, Phase::Stopped | Phase::Failed) {
+                    inner.run += 1;
+                    let run = inner.run;
+                    drop(inner);
+                    self.change(run, |s| *s = Status::default());
+                }
+                return;
+            }
+            inner.run
+        };
         self.change(run, |s| s.phase = Phase::Stopping);
         let _ = self.tell(serde_json::json!({"command": "stop"}));
         self.lock().stdin = None;
@@ -346,7 +422,8 @@ mod tests {
     fn server() -> (Server, mpsc::Receiver<News>) {
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
-        let s = Server::new(move |n| drop(tx.lock().unwrap().send(n)));
+        let mut s = Server::new(move |n| drop(tx.lock().unwrap().send(n)));
+        s.backoff = |_| None;
         (s, rx)
     }
 
@@ -416,5 +493,78 @@ esac; done"#
         assert_eq!(until(&rx, Phase::Failed).reason.as_deref(), Some("crashed"));
         s.start(Path::new("/nowhere/homy-server"), &config);
         assert_eq!(until(&rx, Phase::Failed).reason.as_deref(), Some("missing"));
+    }
+
+    #[test]
+    fn it_waits_longer_after_each_crash_then_gives_up() {
+        let seconds: Vec<_> = (1..=4).map(|n| backoff(n).map(|d| d.as_secs())).collect();
+        assert_eq!(seconds, [Some(2), Some(10), Some(60), None]);
+    }
+
+    #[test]
+    fn it_starts_again_after_a_crash() {
+        let _alone = alone();
+        // Crashes the first time only.
+        let (bin, config) = stand_in(
+            "again",
+            &format!("{READY}\n[ -e once ] && read line && exit 0\ntouch once; exit 9"),
+        );
+        let (mut s, rx) = server();
+        s.backoff = |n| (n == 1).then_some(Duration::from_millis(10));
+        s.start(&bin, &config);
+        let waits = until(&rx, Phase::Restarting);
+        assert_eq!(waits.reason.as_deref(), Some("crashed"));
+        assert!(waits.restart_at.is_some());
+        assert_eq!(until(&rx, Phase::Running).restart_at, None);
+        s.stop();
+        assert_eq!(s.status().phase, Phase::Stopped);
+    }
+
+    #[test]
+    fn it_gives_up_after_too_many_crashes() {
+        let _alone = alone();
+        let (bin, config) = stand_in("often", "echo run >> runs; exit 9");
+        let (mut s, rx) = server();
+        s.backoff = |n| (n <= 3).then_some(Duration::from_millis(5));
+        s.start(&bin, &config);
+        assert_eq!(until(&rx, Phase::Failed).reason.as_deref(), Some("crashed"));
+        let runs = std::fs::read_to_string(config.with_file_name("runs")).unwrap();
+        assert_eq!(runs.lines().count(), 4);
+    }
+
+    #[test]
+    fn a_cause_it_names_is_not_tried_again() {
+        let _alone = alone();
+        let (bin, config) = stand_in(
+            "named",
+            r#"echo '{"event":"failed","reason":"space","message":"full"}'; exit 2"#,
+        );
+        let (mut s, rx) = server();
+        s.backoff = |_| Some(Duration::ZERO);
+        s.start(&bin, &config);
+        loop {
+            match rx.recv_timeout(Duration::from_secs(10)).expect("no news") {
+                News::Status(s) if s.phase == Phase::Failed => break,
+                News::Status(s) => assert_ne!(s.phase, Phase::Restarting),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn stopping_cancels_a_restart() {
+        let _alone = alone();
+        let (bin, config) = stand_in("cancel", "echo run >> runs; exit 9");
+        let (mut s, rx) = server();
+        s.backoff = |_| Some(Duration::from_millis(200));
+        s.start(&bin, &config);
+        until(&rx, Phase::Restarting);
+        s.stop();
+        assert_eq!(s.status(), Status::default());
+        // Longer than the wait: nothing else can show that it never comes.
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_ok());
+        assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
+        let runs = std::fs::read_to_string(config.with_file_name("runs")).unwrap();
+        assert_eq!(runs.lines().count(), 1);
     }
 }
