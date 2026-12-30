@@ -19,6 +19,7 @@ const PAGES = [
   "/photos",
   "/todo",
   "/chores",
+  "/rewards",
   "/x/homy.meters",
   "/money/accounts",
   "/money/budget",

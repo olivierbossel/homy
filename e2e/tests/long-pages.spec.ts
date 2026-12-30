@@ -11,6 +11,7 @@ const PAGES = [
   { path: "/shopping", title: "Shopping", main: "New list" },
   { path: "/todo", title: "Todo", main: "New to-do list" },
   { path: "/chores", title: "Chores", main: "New chore" },
+  { path: "/rewards", title: "Rewards", main: "New reward" },
   { path: "/x/homy.meters", title: "Meter readings" },
   { path: "/inbox", title: "Inbox", main: "Upload" },
   { path: "/files?path=shared/Files", title: "Files", main: "Add" },

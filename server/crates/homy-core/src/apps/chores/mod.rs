@@ -414,7 +414,9 @@ pub async fn complete(db: &PgPool, ctx: &AuthContext, id: Uuid, today: NaiveDate
         return Err(Error::Conflict("this chore is already done".into()));
     }
     if !child {
-        won(&mut tx, ctx, &c, ctx.user_id, period, today).await?;
+        // Ticked by a parent, it still is its assignee's.
+        let winner = c.assignee_id.unwrap_or(ctx.user_id);
+        won(&mut tx, ctx, &c, winner, period, today).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -442,11 +444,10 @@ async fn won(
     tx: &mut PgConnection,
     ctx: &AuthContext,
     c: &Ticked,
-    done_by: Uuid,
+    winner: Uuid,
     period: NaiveDate,
     today: NaiveDate,
 ) -> Result<()> {
-    let winner = c.assignee_id.unwrap_or(done_by);
     let done = Done {
         household_id: ctx.household_id,
         winner,

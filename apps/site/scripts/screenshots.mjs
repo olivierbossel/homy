@@ -152,12 +152,14 @@ const SHOTS = {
   places: { path: "/photos", act: tab("Places"), wait: 6000 },
   events: { path: "/photos", act: tab("Events") },
   chores: { path: "/chores" },
+  rewards: { path: "/rewards", act: (page) => page.getByRole("tab", { name: "Mia" }).click() },
   spaces: { path: "/settings/spaces" },
   "phone-today": { path: "/", phone: true },
   "phone-calendar": { path: "/calendar", phone: true },
   "phone-shopping": { path: "/shopping", phone: true },
   "phone-photos": { path: "/photos", phone: true },
   "phone-chores": { path: "/chores", phone: true, as: mia },
+  "phone-rewards": { path: "/rewards", phone: true, as: mia },
   "phone-inbox": { path: "/inbox", phone: true, before: sendBill },
 };
 

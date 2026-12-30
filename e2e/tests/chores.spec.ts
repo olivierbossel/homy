@@ -14,7 +14,9 @@ test("a parent sets a chore, the child ticks it, the parent approves and the rew
   await dialog.getByLabel("Chore").fill("Feed the cat");
   await dialog.getByRole("combobox", { name: "Who" }).click();
   await parent.getByRole("option", { name: "Léo" }).click();
-  await dialog.getByLabel(/Reward/).fill("2");
+  await dialog.getByRole("combobox", { name: "Reward" }).click();
+  await parent.getByRole("option", { name: "Money" }).click();
+  await dialog.getByLabel(/Amount/).fill("2");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(parent.getByText("Feed the cat")).toBeVisible();
@@ -32,62 +34,12 @@ test("a parent sets a chore, the child ticks it, the parent approves and the rew
   await parent.getByRole("button", { name: "OK for “Feed the cat” by Léo" }).click();
   await expect(parent.getByText("Approved")).toBeVisible();
 
-  // The reward is in Léo's pocket money.
-  await parent.getByRole("tab", { name: "Pocket money" }).click();
+  // The reward is on Léo's page.
+  await parent.goto("/rewards");
+  await parent.getByRole("tab", { name: "Léo" }).click();
   const pocket = parent.getByRole("region", { name: "Léo" });
   await expect(pocket.getByTestId("pocket-balance")).toHaveText(/2\.00/);
-  await expect(pocket.getByText("Feed the cat")).toBeVisible();
-});
-
-test("allowance and spending: parents pay in, children note what they spent", async ({
-  browser,
-}) => {
-  const { owner, members } = await household([{ name: "Léo", child: true }]);
-  const [leo] = members;
-
-  const parent = await signedIn(browser, owner);
-  await parent.goto("/chores");
-  await parent.getByRole("tab", { name: "Pocket money" }).click();
-  const pocket = parent.getByRole("region", { name: "Léo" });
-  await pocket.getByRole("button", { name: "Set allowance" }).click();
-  // The first payday defaults to today, so it is paid at once.
-  let dialog = parent.getByRole("dialog");
-  await dialog.getByLabel(/Amount/).fill("5");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(pocket.getByTestId("pocket-balance")).toHaveText(/5\.00/);
-  await expect(pocket.getByText(/every week/)).toBeVisible();
-
-  await pocket.getByRole("button", { name: "Add money" }).click();
-  dialog = parent.getByRole("dialog");
-  await dialog.getByLabel(/Amount/).fill("10");
-  await dialog.getByLabel("What for").fill("Birthday");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(pocket.getByTestId("pocket-balance")).toHaveText(/15\.00/);
-
-  // The child sees their own pocket money and can only note what they spent.
-  const child = await signedIn(browser, leo);
-  await child.goto("/chores");
-  await child.getByRole("tab", { name: "Pocket money" }).click();
-  const own = child.getByRole("region", { name: "Léo" });
-  await expect(own.getByTestId("pocket-balance")).toHaveText(/15\.00/);
-  await expect(own.getByRole("button", { name: "Add money" })).toHaveCount(0);
-  await expect(own.getByRole("button", { name: "Set allowance" })).toHaveCount(0);
-  await own.getByRole("button", { name: "I spent" }).click();
-  dialog = child.getByRole("dialog");
-  await dialog.getByLabel(/Amount/).fill("3.50");
-  await dialog.getByLabel("What for").fill("Comics");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(own.getByTestId("pocket-balance")).toHaveText(/11\.50/);
-  await expect(own.getByText("Comics")).toBeVisible();
-
-  // A child can't pay themself through the API either.
-  const r = await api("POST", `/api/pocket/${leo.id}/entries`, leo.token, {
-    amount_minor: 1000,
-    kind: "gift",
-    note: "",
-  });
-  expect(r.status).toBe(403);
+  await expect(parent.getByRole("region", { name: "Won" })).toContainText("Feed the cat");
 });
 
 test("other adults see the chores but no one's pocket money; the app can be turned off", async ({
@@ -111,8 +63,6 @@ test("other adults see the chores but no one's pocket money; the app can be turn
     "aria-pressed",
     "true",
   );
-  await page.getByRole("tab", { name: "Pocket money" }).click();
-  await expect(page.getByText(/Pocket money is for children/)).toBeVisible();
   expect((await api("GET", `/api/pocket/${leo.id}/entries`, sam.token)).status).toBe(404);
 
   // Turned off, the app disappears and its routes answer 404.

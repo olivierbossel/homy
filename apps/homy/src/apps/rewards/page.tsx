@@ -45,6 +45,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
+import { cn } from "@/lib/utils";
 import { OfferDialog } from "./offer-dialog";
 import { PocketCard } from "./pocket";
 
@@ -278,6 +279,10 @@ function Panel({
 }
 
 const ROW = "flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 sm:px-7";
+/** The prize and its button: beside the words, or below them on a phone, which leaves the menu on top. */
+const SIDE =
+  "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 max-sm:order-last max-sm:basis-full";
+const PRIZE = "max-sm:max-w-full max-sm:shrink";
 
 function ApproveRow({ win: w }: { win: RewardWin }) {
   const { t } = useTranslation();
@@ -307,28 +312,30 @@ function ApproveRow({ win: w }: { win: RewardWin }) {
           <span className="block font-medium break-words">{w.title}</span>
           <span className="text-sm text-muted-foreground">{w.user_name}</span>
         </span>
-        <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} />
-        <span className="flex gap-2">
-          <Button
-            variant="destructive"
-            size="sm"
-            className="rounded-full"
-            disabled={decide.isPending}
-            onClick={() => answer(false)}
-          >
-            <X />
-            {t("rewards.reject")}
-          </Button>
-          <Button
-            size="sm"
-            className="rounded-full"
-            aria-label={t("rewards.approveLabel", { title: w.title, name: w.user_name })}
-            disabled={decide.isPending}
-            onClick={() => answer(true)}
-          >
-            <Check />
-            {t("rewards.approve")}
-          </Button>
+        <span className={cn(SIDE, "max-sm:pl-9")}>
+          <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} className={PRIZE} />
+          <span className="flex gap-2">
+            <Button
+              variant="destructive"
+              size="sm"
+              className="rounded-full"
+              disabled={decide.isPending}
+              onClick={() => answer(false)}
+            >
+              <X />
+              {t("rewards.reject")}
+            </Button>
+            <Button
+              size="sm"
+              className="rounded-full"
+              aria-label={t("rewards.approveLabel", { title: w.title, name: w.user_name })}
+              disabled={decide.isPending}
+              onClick={() => answer(true)}
+            >
+              <Check />
+              {t("rewards.approve")}
+            </Button>
+          </span>
         </span>
       </li>
     </ItemMenu>
@@ -402,7 +409,8 @@ function OfferRow({
   const counted = !others && target > 1;
   const steps = { done: o.progress, count: target };
   const line = [
-    t(`rewards.sources.${o.source}`),
+    // A streak says "days in a row" with its count.
+    !(counted && o.source === "streak") && t(`rewards.sources.${o.source}`),
     others && o.user_name,
     counted &&
       (o.source === "streak"
@@ -436,33 +444,37 @@ function OfferRow({
             </span>
           )}
         </span>
-        <PrizeBadge amountMinor={o.amount_minor} prize={o.prize} />
-        {challenge && !waiting && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="rounded-full"
-            disabled={progress.isPending}
-            aria-label={t(more ? "rewards.oneMoreLabel" : "rewards.doneLabel", { title: o.title })}
-            onClick={() => count(Math.min(o.progress + 1, target))}
-          >
-            {more ? <Plus /> : <Check />}
-            {t(more ? "rewards.oneMore" : "rewards.done")}
-          </Button>
-        )}
-        {byParent && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="rounded-full"
-            disabled={reached.isPending}
-            aria-label={t("rewards.reachedLabel", { title: o.title })}
-            onClick={() => run(reached.mutateAsync(o.id), t("rewards.approved"))}
-          >
-            <Check />
-            {t("rewards.reached")}
-          </Button>
-        )}
+        <span className={cn(SIDE, "max-sm:pl-12")}>
+          <PrizeBadge amountMinor={o.amount_minor} prize={o.prize} className={PRIZE} />
+          {challenge && !waiting && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              disabled={progress.isPending}
+              aria-label={t(more ? "rewards.oneMoreLabel" : "rewards.doneLabel", {
+                title: o.title,
+              })}
+              onClick={() => count(Math.min(o.progress + 1, target))}
+            >
+              {more ? <Plus /> : <Check />}
+              {t(more ? "rewards.oneMore" : "rewards.done")}
+            </Button>
+          )}
+          {byParent && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              disabled={reached.isPending}
+              aria-label={t("rewards.reachedLabel", { title: o.title })}
+              onClick={() => run(reached.mutateAsync(o.id), t("rewards.approved"))}
+            >
+              <Check />
+              {t("rewards.reached")}
+            </Button>
+          )}
+        </span>
         <ItemMenuButton
           actions={actions}
           label={t("itemMenu.actions", { name: o.title })}
@@ -524,20 +536,22 @@ function WonRow({
           <span className="block font-medium break-words">{w.title}</span>
           <span className="text-sm text-muted-foreground">{line.join(" · ")}</span>
         </span>
-        <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} />
-        {mayHandle && toGive && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="rounded-full"
-            disabled={give.isPending}
-            aria-label={received ? undefined : t("rewards.markGivenLabel", { prize, name })}
-            onClick={onGive}
-          >
-            <Check />
-            {word}
-          </Button>
-        )}
+        <span className={cn(SIDE, named && w.source !== "family" ? "max-sm:pl-9" : "max-sm:pl-7")}>
+          <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} className={PRIZE} />
+          {mayHandle && toGive && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              disabled={give.isPending}
+              aria-label={received ? undefined : t("rewards.markGivenLabel", { prize, name })}
+              onClick={onGive}
+            >
+              <Check />
+              {word}
+            </Button>
+          )}
+        </span>
         {mayHandle && (
           <ItemMenuButton
             actions={actions}

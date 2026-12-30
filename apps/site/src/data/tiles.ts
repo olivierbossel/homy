@@ -11,6 +11,7 @@ export const TILES = {
   todo: { icon: "SquareCheckBig", from: "0.94 0.05 250", to: "0.83 0.09 265" },
   photos: { icon: "Images", from: "0.94 0.05 20", to: "0.83 0.1 0" },
   chores: { icon: "ListChecks", from: "0.94 0.06 160", to: "0.84 0.09 180" },
+  rewards: { icon: "Trophy", from: "0.95 0.06 75", to: "0.85 0.1 45" },
   assistant: { icon: "Sparkles", from: "0.93 0.07 60", to: "0.8 0.13 38" },
   spaces: { icon: "UsersRound", from: "0.93 0.04 200", to: "0.82 0.07 220" },
 } as const;

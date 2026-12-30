@@ -26,6 +26,7 @@ test("everything clickable shows the pointer cursor, on every page", async ({ br
     "/photos",
     "/todo",
     "/chores",
+    "/rewards",
     "/x/homy.meters",
     "/settings",
     "/household",

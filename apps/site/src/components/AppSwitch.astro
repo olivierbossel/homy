@@ -1,5 +1,5 @@
 ---
-// The eight apps: pick one, see its screen. Tabs with the arrow keys; every link works without them.
+// The apps: pick one, see its screen. Tabs with the arrow keys; every link works without them.
 import { apps } from "../data/features";
 import Icon from "./Icon.astro";
 import Shot from "./Shot.astro";
@@ -13,7 +13,8 @@ const lines: Record<string, string> = {
   shopping: "One list, sorted by aisle.",
   todo: "Who does what, and by when.",
   photos: "Every photo, safe at home.",
-  chores: "Who does what, and pocket money.",
+  chores: "Who does what, and when.",
+  rewards: "Something to win, and pocket money.",
 };
 ---
 <div class="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-10" data-switch>

@@ -311,9 +311,9 @@ export const features: Feature[] = [
     id: "chores",
     app: true,
     name: "Chores",
-    blurb: "Who does what, and pocket money",
+    blurb: "Who does what, and when",
     title: "Chores that get done, without the nagging",
-    lead: "Everyone sees what’s theirs this week. Children tick off a chore, a parent says OK, and the reward lands in their pocket money.",
+    lead: "Everyone sees what’s theirs this week. Children tick off a chore, a parent says OK, and the reward is theirs.",
     shot: {
       name: "chores",
       alt: "The week’s chores, with one of Mia’s waiting for a parent’s approval",
@@ -324,15 +324,48 @@ export const features: Feature[] = [
         text: "On their own screen, children see what’s left to do and what it earns. A parent approves each one.",
         phone: { name: "phone-chores", alt: "Mia’s chores on a phone" },
       },
+    ],
+    also: [
+      "Daily, weekly or one-time chores",
+      "For one person, or for whoever gets there first",
+      "Each chore can have a reward: money, or anything you like",
+    ],
+  },
+  {
+    id: "rewards",
+    app: true,
+    name: "Rewards",
+    blurb: "What each of you can win, and pocket money",
+    title: "Something to look forward to",
+    lead: "Cinema tickets for a week of setting the table, five francs for a tidy desk. Everyone has a page with what they can win, how far they are, and what they’ve won.",
+    shot: {
+      name: "rewards",
+      alt: "Mia’s rewards: three books read of five, a week of setting the table for cinema tickets, and her balance",
+    },
+    sections: [
+      {
+        title: "Win anything",
+        text: "A reward is money, or whatever you write: an ice cream, a movie night, a holiday. Homy remembers what you still have to give.",
+        phone: { name: "phone-rewards", alt: "What Mia can win, on a phone" },
+      },
+      {
+        title: "For chores, tasks and challenges",
+        text: "Put a reward on a chore or a task, or make up a challenge. What a child wins waits for a parent’s OK.",
+        points: [
+          "Challenges that count: read 5 books",
+          "Streaks: a chore done 7 days in a row",
+          "Family goals that everyone wins together",
+        ],
+      },
       {
         title: "Pocket money that adds up",
         text: "Give a weekly or monthly allowance, add a present from Grandma, and let your child note what they spend.",
       },
     ],
     also: [
-      "Daily, weekly or one-time chores",
-      "For one person, or for whoever gets there first",
-      "Only parents and the child see their pocket money",
+      "Adults can set rewards for themselves",
+      "Only parents and the child see a child’s page, and an adult’s page is private",
+      "Nothing is paid twice, and a parent can take a reward back",
     ],
   },
   {

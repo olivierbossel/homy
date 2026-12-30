@@ -564,3 +564,32 @@ async fn allowances_are_paid_and_children_note_spending(db: PgPool) {
     assert_eq!(p.json[1]["balance_minor"], 2650);
     assert!(p.json[1]["allowance"].is_null());
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn who_did_the_chore_wins_it(db: PgPool) {
+    let app = test_app(db);
+    let [mom, ana, leo] = home(&app).await;
+    let c =
+        json!({"title": "Dishes", "repeats": "weekly", "assignee_id": leo.id, "reward_minor": 200});
+    let c = chore(&app, &mom, c).await;
+    tick(&app, &leo, &c, 22).await;
+    // Someone else's from now on: what Léo did stays his.
+    let uri = format!("/chores/{c}");
+    let to = json!({"assignee_id": ana.id});
+    ok(&app, &mom, 204, "PATCH", &uri, to).await;
+    let board = ok(
+        &app,
+        &mom,
+        200,
+        "GET",
+        &format!("/chores?{DAY}"),
+        json!(null),
+    )
+    .await;
+    let asked = board["pending"][0]["completion_id"].as_str().unwrap();
+    let uri = format!("/chores/completions/{asked}?{DAY}");
+    ok(&app, &mom, 204, "POST", &uri, json!({"approve": true})).await;
+    let won = |p: Value| p["pocket"]["balance_minor"].clone();
+    assert_eq!(won(page(&app, &mom, &leo).await), 200);
+    assert_eq!(won(page(&app, &ana, &ana).await), 0);
+}

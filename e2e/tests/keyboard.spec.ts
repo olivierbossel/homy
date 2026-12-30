@@ -190,6 +190,7 @@ test("every page can be walked with Tab, focus always visible", async ({ browser
     "/todo",
     "/photos",
     "/chores",
+    "/rewards",
     "/x/homy.meters",
     "/settings",
     "/household",

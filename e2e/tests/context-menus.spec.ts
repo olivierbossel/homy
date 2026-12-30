@@ -213,6 +213,27 @@ test("chores: right click to mark one done", async ({ browser }) => {
   );
 });
 
+test("rewards: right click to count one more, and to remove it", async ({ browser }) => {
+  const { owner } = await household();
+  const made = await api("POST", "/api/rewards", owner.token, {
+    kind: "challenge",
+    title: "Read 5 books",
+    target: 5,
+    user_id: owner.id,
+    reward: { prize: "A new bookshelf" },
+  });
+  expect(made.status, JSON.stringify(made.json)).toBeLessThan(300);
+  const page = await signedIn(browser, owner);
+  await page.goto("/rewards");
+  const reward = page.getByRole("listitem").filter({ hasText: "Read 5 books" });
+  await reward.click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "One more" }).click();
+  await expect(reward).toContainText("1 of 5");
+  await reward.click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Remove reward" }).click();
+  await expect(reward).toHaveCount(0);
+});
+
 test("todo: right click a task to complete it, and a list to rename it", async ({ browser }) => {
   const { owner } = await household();
   const list = await api("POST", "/api/todo/lists", owner.token, { name: "Garden" });
