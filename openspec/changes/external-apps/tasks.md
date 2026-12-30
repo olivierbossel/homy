@@ -3,24 +3,26 @@
 Each phase lands by itself and leaves Homy working. External apps stay hidden until phase 3 is done.
 
 ## 0. Trial of the frame (decides whether the rest holds)
-- [ ] 0.1 A page with a sealed frame, tried in Chrome, Safari and Firefox, and in the webviews of macOS, Windows, Linux, iOS and Android
-- [ ] 0.2 The same against a home server on plain HTTP and one behind the tunnel
-- [ ] 0.3 What still gets out: `fetch`, images, forms, navigation, WebRTC, prefetch; written down per platform
+- [x] 0.1 A page with a sealed frame, tried in Chromium, WebKit, the macOS webview and Safari on an iPhone
+- [ ] 0.1b The same in Firefox, on Android and in the iPhone app; Windows and Linux in CI
+- [x] 0.2 The same against a home server on plain HTTP
+- [ ] 0.2b The same behind the tunnel
+- [x] 0.3 What still gets out: `fetch`, images, forms, navigation, WebRTC, prefetch; written down per platform
 - [ ] 0.4 Keyboard, screen reader, touch scrolling and the on-screen keyboard inside the frame
-- [ ] 0.5 Update `design.md` with the results; stop here and ask when a platform fails
+- [x] 0.5 Update `design.md` with the results. Asked: accepted, with Homy's own packages only
 
 ## 1. Install, frame and records
 ### Server
 - [ ] 1.1 Tables: installations, members' answers, tickets, records
-- [ ] 1.2 Reading a package: limits, paths, manifest, digest; unit tests with hostile zips
-- [ ] 1.3 Install, update, turn on and off, per member, remove; the installation admin's switch
+- [ ] 1.2 Packages built into the server; their manifests, checked by unit tests
+- [ ] 1.3 Install, accept new permissions, turn on and off, per member, remove
 - [ ] 1.4 `/ext-frame/<ticket>/…` with its policy; app tokens and `AuthVia::App`
 - [ ] 1.5 `/api/ext/v1/me` and `/records`: spaces, roles, versions, limits, pages
 - [ ] 1.6 Logs
 ### App
 - [ ] 1.7 A content policy for the web and Tauri; file and HTML previews still work
 - [ ] 1.8 The frame and its bridge, in `apps/homy/src/external/`
-- [ ] 1.9 Household settings → Apps: install, consent, update, remove; each member's controls
+- [ ] 1.9 Household settings → Apps: the list, consent, remove; each member's controls
 - [ ] 1.10 Navigation, palette, Today cards; strings in English and French
 ### Tests
 - [ ] 1.11 Server: each refusal of the spec, for an admin, a member, a child, a guest and another household

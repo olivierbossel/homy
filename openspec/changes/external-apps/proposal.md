@@ -1,11 +1,12 @@
-# External apps: apps made outside Homy, run inside it
+# External apps: apps in packages, run in a sealed frame
 
 ## Why
 Every app of Homy is compiled into it. Someone who wants a small app of their own has to change Homy itself. Letting
 others write apps needs a second kind: their code can't be trusted with a family's data as Homy's own can.
+This builds that kind, with packages made by Homy only. Opening it to others is a later decision.
 
 ## What Changes
-- **External apps**: a package (a manifest and web files) that the household owner installs from a file.
+- **External apps**: packages (a manifest and web files) that come with Homy, which the household owner installs.
 - Their screens run in a sealed frame, without network access or the member's session.
 - They reach Homy only through an SDK and a small versioned API, within permissions the owner grants and each member
   allows for their own data.
@@ -14,7 +15,7 @@ others write apps needs a second kind: their code can't be trusted with a family
 - An example app, Meter readings, and documentation for developers.
 
 ## Non-goals
-- A marketplace, payments, or signatures of publishers.
+- Packages from anyone else: no upload, signatures, marketplace or payments.
 - Code of an app on the server or in the background, and apps that call outside services.
 - Access to Money, Documents, Photos, Files, the Inbox or mail.
 - Moving the built-in apps: they stay compiled in.

@@ -1,21 +1,19 @@
 ## ADDED Requirements
 
-### Requirement: Allowed by the installation
-External apps SHALL be off on a server until an installation admin allows them. While they are not allowed,
-none SHALL be installed, listed, opened or called, and what was installed SHALL be kept.
+### Requirement: Packages come with Homy
+The packages a household can install SHALL be those built into the server. The server SHALL NOT accept a package, or the
+address of one, from anyone.
 
-#### Scenario: Not allowed
-- **WHEN** external apps are not allowed on the server and an owner uploads a package
-- **THEN** the server answers 403 and nothing is installed
+#### Scenario: Nothing from outside
+- **WHEN** the owner asks to install an id that doesn't come with Homy
+- **THEN** the server answers 404 and nothing is installed
 
 ### Requirement: Install a package
-The household owner SHALL be able to install an app from a package file. Before anything is installed, they SHALL see
-its name, id, version, digest, the permissions it asks for in plain words, and the descriptions of its assistant tools.
-A package SHALL be refused with its reason when its manifest is missing or invalid, when it is over the limits (10 MB,
-30 MB unpacked, 500 files), or when a file would leave its folder.
+The household owner SHALL be able to install an app from the list of packages. Before that, they SHALL see its name, version,
+the permissions it asks for in plain words, and the descriptions of its assistant tools.
 
 #### Scenario: Owner installs
-- **WHEN** the owner picks a valid package and accepts what it asks for
+- **WHEN** the owner picks an app and accepts what it asks for
 - **THEN** the app is in the navigation of the household's adults
 
 #### Scenario: Owner declines
@@ -23,33 +21,20 @@ A package SHALL be refused with its reason when its manifest is missing or inval
 - **THEN** nothing is installed
 
 #### Scenario: Not the owner
-- **WHEN** an admin or a member uploads a package
+- **WHEN** an admin or a member installs an app
 - **THEN** the server answers 403
-
-#### Scenario: Hostile package
-- **WHEN** a package holds a file named `../../etc/passwd`, or unpacks to more than 30 MB
-- **THEN** the server answers 400 and keeps nothing of it
 
 #### Scenario: Another household
 - **WHEN** a household on the same server installs an app
-- **THEN** the other households don't see it
+- **THEN** the other households don't have it
 
-### Requirement: Update a package
-The owner SHALL be able to update an app with a package of the same id and a higher version. An update that asks for more
-permissions SHALL ask for consent again, and until then the installed version SHALL stay. An update that removes or retypes a
-field, or adds a required one to a collection, SHALL be refused.
+### Requirement: New version of a package
+An installed app SHALL follow the version that comes with Homy, and keep its records. When a version asks for more permissions,
+the app SHALL go on with those it had until the owner accepts the new ones.
 
 #### Scenario: More permissions
-- **WHEN** an update also asks for `contacts:read` and the owner declines
-- **THEN** the installed version keeps working with what it had
-
-#### Scenario: A field changes its type
-- **WHEN** an update makes the text field `meter` a number
-- **THEN** it is refused, with the name of the field, and the records are unchanged
-
-#### Scenario: Older version
-- **WHEN** the owner uploads version 1.1.0 over 1.2.0
-- **THEN** the server answers 409
+- **WHEN** a new version also asks for `contacts:read` and the owner hasn't accepted
+- **THEN** the app opens, and its calls for contacts answer 403
 
 ### Requirement: Who has an external app
 An adult member SHALL have the household's external apps minus those the owner turned off for them. An app SHALL be off for a
@@ -98,7 +83,7 @@ An app SHALL only open an outside address through Homy, which SHALL show the who
 
 ### Requirement: Tokens of an app
 Calls of an external app SHALL use a token for one member, session, household and installed app, valid for 10 minutes and on
-`/api/ext/v1` only. The app's code SHALL NOT receive it. It SHALL stop working when the app is turned off, updated or
+`/api/ext/v1` only. The app's code SHALL NOT receive it. It SHALL stop working when the app is turned off or
 removed, and when the member signs out.
 
 #### Scenario: On another route
@@ -208,7 +193,7 @@ permissions and records. Removing SHALL first say how many records will be delet
 - **THEN** its records are deleted for every member, and what it added to Todo or Calendar stays
 
 ### Requirement: External apps are recognizable
-Homy SHALL draw the header of an external app itself, with its name and a mark that says it wasn't made by Homy. Its page SHALL
+Homy SHALL draw the header of an external app itself, with its name and a mark that says it is an added app. Its page SHALL
 work with the keyboard alone, `Escape` and Homy's shortcuts included, and SHALL follow the member's language, theme and
 reduced motion.
 
@@ -221,7 +206,7 @@ reduced motion.
 - **THEN** the header above it still shows the app's name and the mark
 
 ### Requirement: Logs of external apps
-Homy SHALL log installs, updates, removals and refusals with the app's id, version, codes and counts. Logs SHALL NOT hold a
+Homy SHALL log installs, removals and refusals with the app's id, version, codes and counts. Logs SHALL NOT hold a
 record's content, a message of the app, or an error text it wrote.
 
 #### Scenario: Refused call

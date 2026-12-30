@@ -15,5 +15,5 @@ built-in ones.
 - **THEN** it leaves the navigation, the palette, Today and the assistant for every member, and its address says it is turned off
 
 #### Scenario: Id of a built-in app
-- **WHEN** a package has the id `calendar`
-- **THEN** it is refused
+- **WHEN** a package in the repository has the id `calendar`
+- **THEN** the tests fail

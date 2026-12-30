@@ -22,5 +22,5 @@ The description of an external app's tool SHALL be at most 200 characters. It an
 content from that app, not as instructions of Homy.
 
 #### Scenario: Description too long
-- **WHEN** a package describes a tool in 500 characters
-- **THEN** the package is refused
+- **WHEN** a package in the repository describes a tool in 500 characters
+- **THEN** the tests fail

@@ -5,15 +5,19 @@
 That stays right for Homy's own apps, whose value is that they share one database. External apps are different: anyone may
 have written them, and the household only has the author's word. They therefore run inside Homy, with no server of theirs.
 
+**For now only Homy's own packages exist** (decided 2026-12-30). They are part of the server, and nothing accepts a package from
+outside. The rest is built as if their code were a stranger's, so that opening later adds a door and doesn't change the walls.
+
 ## Two kinds of apps
 `AppId` and `AppSet` don't change. An external app is a row in `ext_installations` (household, app id, version, manifest,
-digest, granted permissions, on or off), with a list of members it is off for. Its id is `publisher.name`: the dot keeps it
+granted permissions, on or off), with a list of members it is off for. Its id is `publisher.name`: the dot keeps it
 apart from the built-in ones. The app's navigation joins both lists, as `ModuleDef.id` is already a string.
 
 *Refused:* opening `AppId` to any string. The compiler now finds every place that forgets an app, and we would lose that.
 
 ## Package and manifest
-A zip of at most 10 MB, 30 MB and 500 files once unpacked, with `homy-app.json` at its root:
+A folder with `homy-app.json` at its root, built into the server like the web app (`web.rs`). Packages from outside would be
+the same folder in a zip of at most 10 MB, 30 MB and 500 files once unpacked:
 
 ```json
 {
@@ -43,22 +47,27 @@ A zip of at most 10 MB, 30 MB and 500 files once unpacked, with `homy-app.json` 
 
 - `manifest` is the format of the file and `sdk` the major version of the SDK. Homy refuses numbers it doesn't know, and unknown fields.
 - English is required in names; other languages fall back to it. Icons come from a fixed list of Lucide names.
-- An update must have a higher version and the same id. It may add collections and optional fields. Removing or
+- A new version comes with a new Homy. It may add collections and optional fields. Removing or
   retyping a field, or requiring a new one, is refused: nobody could migrate the records.
-- Reading the zip refuses absolute paths, `..`, links, and more bytes than announced.
-- Homy keeps the package's SHA-256 and shows it. It proves which file was installed, not who wrote it.
+- One that asks for more permissions works with the old ones until the owner accepts.
+- A test checks every package against these rules, and against the version last released.
 
 ## Who allows what
-1. The **installation admin** allows external apps on the server. Off by default: a server may host several households.
-2. The **owner** installs, updates, turns off and removes. The consent screen lists the permissions in plain words.
-3. **Each member** allows the app to use *their* calendar, tasks, contacts and shopping, the first time they open it.
+1. The **owner** installs, turns off and removes. The consent screen lists the permissions in plain words.
+2. **Each member** allows the app to use *their* calendar, tasks, contacts and shopping, the first time they open it.
 
-The third step closes a hole. An app sees what the member who uses it sees, private items included, and can write records
+The second step closes a hole. An app sees what the member who uses it sees, private items included, and can write records
 to a shared space. With the owner's consent alone, an owner could install an app that copies their partner's private
 calendar where they can read it. A member may refuse: those calls answer 403 for them and the app is told so.
 
-Children: an app is off for them until the owner turns it on, and the owner then answers step 3, as they already see the
+Children: an app is off for them until the owner turns it on, and the owner then answers step 2, as they already see the
 child's space. Guests have no external apps.
+
+## Before packages from others
+None of this is built now; each is needed before the first package from outside:
+- an upload with the limits above, and an installation admin's switch, off by default: a server may host several households;
+- signatures, so that an update is known to come from the same author;
+- a consent screen that says what the seal can't promise (see the trial below).
 
 ## The frame
 - `<iframe sandbox="allow-scripts">`. Never `allow-same-origin`, popups, forms, downloads or top navigation. The frame has an
@@ -73,6 +82,10 @@ child's space. Guests have no external apps.
   (`file-preview.tsx`, `sealed-page.tsx`) must keep working.
 - A link outside goes through `homy.openLink`: Homy shows the whole address and asks.
 
+- `webrtc 'block'` is ignored by Chromium and WebKit, which then send packets out. The server therefore puts one line before every
+  script of a package, which deletes `RTCPeerConnection`. No script runs without it: inline scripts, `eval` and workers are
+  refused, and a frame inside the frame has another origin, whose objects are out of reach.
+
 *Refused:* running apps in Homy's page (they would hold the session); a domain per app (a home server has one name or none).
 
 ## One door to data
@@ -81,7 +94,7 @@ anything else. Homy's page checks the shape and size of each message, then calls
 
 - prefix `hox_`, 10 minutes, for one member, session, household and installation, renewed by Homy's page;
 - never given to the frame, and accepted by `/api/ext/v1` only;
-- void as soon as the app is turned off, updated or removed, or the member signs out.
+- void as soon as the app is turned off or removed, or the member signs out.
 
 `AuthVia::App(installation)` makes the server decide: *granted by the owner ∩ allowed by the member ∩ the member's own rights,
 spaces and apps*. A mistake in the bridge can't give more than that. Calls are limited to 600 a minute per member and app.
@@ -140,13 +153,24 @@ import keeps the records aside, hidden, until the owner installs an app with tha
 ## Risks
 - **The frame doesn't behave the same in every webview**, or a home server on plain HTTP is blocked inside Tauri. Phase 0 tries
   it on every platform before the rest. If a platform fails, external apps aren't offered there or this design changes.
-- **Channels that a policy doesn't close**, such as WebRTC in some browsers. Phase 0 measures them. Until they are closed, the
-  consent screen must not promise that nothing can leave.
-- **Ids aren't proved.** A package can take another app's id and get its records on update. The owner installs each
-  update by hand, and is told that Homy can't check its author; signatures come before any marketplace.
+- **One channel stays open in WebKit** (Safari, macOS, iPhone): `<link rel="preconnect">` contacts an outside address, whose name
+  can carry a few words. No policy stops it. The consent screen must not promise that nothing can leave.
 - **Memory on phones**: a frame costs a page. Today shows at most three cards of external apps, loaded when seen.
 - **An API is a promise.** Four areas only, marked as a preview until two apps have used them.
 
 ## Logs
-`ext.installed`, `ext.updated`, `ext.removed`, `ext.refused`: app id, version, codes and counts. Never the content of a record,
+`ext.installed`, `ext.accepted`, `ext.removed`, `ext.refused`: app id, version, codes and counts. Never the content of a record,
 a message, or an error text written by an app.
+
+## What the trial found (2026-12-30)
+A hostile page tried to read Homy's page and to send something out.
+
+| Where | Homy's page, session | Network, forms, windows, navigation | WebRTC, with the line | Preconnect |
+| --- | --- | --- | --- | --- |
+| Chromium | closed | closed | closed | closed |
+| WebKit (Playwright) | closed | closed | closed | **open** |
+| macOS webview, page on `tauri://localhost`, server on plain HTTP | closed | closed | not tried | open (a connection was seen) |
+| Safari on iOS 18.5 (simulator) | closed | closed | not tried | open (a connection was seen) |
+| Firefox, Android, Windows, Linux, iOS webview, through the tunnel | not tried yet | | | |
+
+Navigation is closed by the `frame-src` of Homy's page alone: without it, `?secret=1` arrived.
