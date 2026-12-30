@@ -116,7 +116,7 @@ pub fn write(path: &Path, o: &Options) -> Result<(), String> {
 }
 
 /// Readable by its owner only, since `[env]` may hold keys. Never half written.
-fn save(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn save(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

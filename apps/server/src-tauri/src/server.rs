@@ -2,15 +2,14 @@
 //! a line, events on its stdout, commands on its stdin, logs on its stderr. It stops when its
 //! stdin closes, so it never outlives this app.
 
+use crate::logs::Logs;
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const LOG_LINES: usize = 2000;
 /// Requests in progress end, then the database writes what it holds.
 const STOP: Duration = Duration::from_secs(60);
 /// After this long running, earlier crashes are forgotten.
@@ -62,6 +61,7 @@ pub struct Status {
     pub message: Option<String>,
     /// When it starts again by itself, in milliseconds since 1970.
     pub restart_at: Option<u64>,
+    pub backing_up: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,6 +85,9 @@ enum Event {
     Failed {
         reason: String,
         message: String,
+    },
+    Activity {
+        quiet_for: Option<u64>,
     },
     Stopping,
     /// Of a newer server.
@@ -115,21 +118,24 @@ struct Inner {
     /// In a row.
     crashes: u32,
     ready_at: Option<Instant>,
-    logs: VecDeque<String>,
+    /// The answer to `activity`, once it came: seconds since the last change.
+    activity: Option<Option<u64>>,
 }
 
 #[derive(Clone)]
 pub struct Server {
     inner: Arc<(Mutex<Inner>, Condvar)>,
     hear: Arc<Hear>,
+    logs: Arc<Mutex<Logs>>,
     backoff: fn(u32) -> Option<Duration>,
 }
 
 impl Server {
-    pub fn new(hear: impl Fn(News) + Send + Sync + 'static) -> Server {
+    pub fn new(logs: Logs, hear: impl Fn(News) + Send + Sync + 'static) -> Server {
         Server {
             inner: Arc::default(),
             hear: Arc::new(hear),
+            logs: Arc::new(Mutex::new(logs)),
             backoff,
         }
     }
@@ -143,7 +149,15 @@ impl Server {
     }
 
     pub fn logs(&self) -> Vec<String> {
-        self.lock().logs.iter().cloned().collect()
+        self.log().lines()
+    }
+
+    pub fn logs_folder(&self) -> Option<PathBuf> {
+        self.log().dir().map(Path::to_path_buf)
+    }
+
+    fn log(&self) -> MutexGuard<'_, Logs> {
+        self.logs.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn change(&self, run: u64, f: impl FnOnce(&mut Status)) {
@@ -178,7 +192,6 @@ impl Server {
         inner.ready_at = None;
         inner.run += 1;
         let run = inner.run;
-        inner.logs.clear();
         inner.status = Status {
             phase: Phase::Starting,
             ..Default::default()
@@ -221,11 +234,7 @@ impl Server {
         let me = self.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(err.unwrap()).lines().map_while(Result::ok) {
-                let mut inner = me.lock();
-                if inner.logs.len() == LOG_LINES {
-                    inner.logs.pop_front();
-                }
-                inner.logs.push_back(line);
+                me.log().add(line);
             }
         });
         let me = self.clone();
@@ -265,7 +274,14 @@ impl Server {
                 })
             }
             Event::Tunnel(t) => self.change(run, |s| s.tunnel = t),
-            Event::Backup { file, error } => (self.hear)(News::Backup { file, error }),
+            Event::Backup { file, error } => {
+                self.change(run, |s| s.backing_up = false);
+                (self.hear)(News::Backup { file, error });
+            }
+            Event::Activity { quiet_for } => {
+                self.lock().activity = Some(quiet_for);
+                self.inner.1.notify_all();
+            }
             Event::Failed { reason, message } => self.change(run, |s| {
                 s.reason = Some(reason);
                 s.message = Some(message);
@@ -350,8 +366,50 @@ impl Server {
         self.tell(serde_json::json!({"command": "tunnel", "on": on}))
     }
 
+    /// One at a time: the server prepares each in the same folder.
     pub fn backup(&self, file: &Path) -> Result<(), String> {
-        self.tell(serde_json::json!({"command": "backup", "file": file}))
+        let run = {
+            let inner = self.lock();
+            if inner.status.backing_up {
+                return Err("a backup is under way".into());
+            }
+            inner.run
+        };
+        self.change(run, |s| s.backing_up = true);
+        let told = self.tell(serde_json::json!({"command": "backup", "file": file}));
+        if told.is_err() {
+            self.change(run, |s| s.backing_up = false);
+        }
+        told
+    }
+
+    /// Whether it can stop for a moment without disturbing anyone: nothing changed for `seconds`, and no
+    /// backup is written. A server that doesn't say (an older one, a busy one) isn't quiet.
+    pub fn is_quiet(&self, seconds: u64) -> bool {
+        {
+            let mut inner = self.lock();
+            match inner.status.phase {
+                Phase::Running if !inner.status.backing_up => inner.activity = None,
+                Phase::Stopped | Phase::Failed => return true,
+                _ => return false,
+            }
+        }
+        if self
+            .tell(serde_json::json!({"command": "activity"}))
+            .is_err()
+        {
+            return false;
+        }
+        let (inner, _) = self
+            .inner
+            .1
+            .wait_timeout_while(self.lock(), Duration::from_secs(5), |i| {
+                i.activity.is_none()
+            })
+            .unwrap_or_else(|e| e.into_inner());
+        inner
+            .activity
+            .is_some_and(|quiet| quiet.is_none_or(|s| s >= seconds))
     }
 
     /// Stops it and waits until it has. A server that doesn't answer is ended: its database
@@ -422,7 +480,7 @@ mod tests {
     fn server() -> (Server, mpsc::Receiver<News>) {
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
-        let mut s = Server::new(move |n| drop(tx.lock().unwrap().send(n)));
+        let mut s = Server::new(Logs::open(None), move |n| drop(tx.lock().unwrap().send(n)));
         s.backoff = |_| None;
         (s, rx)
     }
@@ -448,6 +506,7 @@ echo a log >&2"#;
             r#"{READY}
 while read line; do case "$line" in
   *backup*) echo '{{"event":"backup","file":"/b.tar.gz","error":null}}';;
+  *activity*) echo '{{"event":"activity","quiet_for":90}}';;
   *stop*) echo '{{"event":"stopping"}}'; exit 0;;
 esac; done"#
         );
@@ -458,8 +517,12 @@ esac; done"#
         assert_eq!(ready.name.as_deref(), Some("Maison"));
         assert!(ready.first_run);
         s.backup(Path::new("/b.tar.gz")).unwrap();
+        assert!(until(&rx, Phase::Running).backing_up);
+        assert!(!until(&rx, Phase::Running).backing_up);
         let done = rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(matches!(done, News::Backup { error: None, .. }), "{done:?}");
+        // The last change was 90 seconds ago.
+        assert!(s.is_quiet(60) && !s.is_quiet(120));
         s.stop();
         assert_eq!(s.status().phase, Phase::Stopped);
         assert_eq!(s.logs(), ["a log"]);

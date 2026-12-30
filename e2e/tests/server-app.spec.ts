@@ -25,6 +25,13 @@ interface Played {
   /** What the system's dialogs answer. */
   picks?: { folder?: string; backup?: string; target?: string };
   restoreFails?: string;
+  logs?: string[];
+  backups?: Record<string, unknown>;
+  /** What checking a backup answers, by file: nothing when it is whole. */
+  damaged?: Record<string, string>;
+  update?: Record<string, unknown>;
+  /** The version that is found when asked. */
+  newer?: string;
 }
 
 declare global {
@@ -32,6 +39,7 @@ declare global {
     /** What the window asked its native side, in order. */
     asked?: [string, unknown?][];
     tell?: (news: Record<string, unknown>) => void;
+    tellUpdate?: (update: Record<string, unknown>) => void;
     accountMade?: boolean;
   }
 }
@@ -75,6 +83,8 @@ async function open(
       tunnel: { running: false, ticket: null, connected: false, error: null },
       reason: null,
       message: null,
+      restart_at: null,
+      backing_up: false,
       ...o.status,
     };
     const tell = (news: Record<string, unknown>) => {
@@ -84,11 +94,35 @@ async function open(
       } else hear(news);
     };
     window.tell = tell;
+    let backups = {
+      folder: "/home/zoe/homy/backups",
+      usual: true,
+      missing: false,
+      same_disk: true,
+      list: [] as { file: string }[],
+      ...o.backups,
+    };
+    let settings = { backup_folder: null as string | null, auto_update: false };
+    let update: Record<string, unknown> = {
+      on: true,
+      current: "0.1.0",
+      version: null,
+      in_place: true,
+      installing: false,
+      error: null,
+      ...o.update,
+    };
+    let hearUpdate: (update: Record<string, unknown>) => void = () => {};
+    window.tellUpdate = (news) => {
+      update = { ...update, ...news };
+      hearUpdate(update);
+    };
     const runs = () =>
       tell({
         kind: "status",
         phase: "running",
         reason: null,
+        restart_at: null,
         port: options?.port,
         addresses: [`http://localhost:${options?.port}`, `http://192.168.1.20:${options?.port}`],
       });
@@ -104,7 +138,40 @@ async function open(
         config: "/home/zoe/.config/homy/homy.toml",
       }),
       status: async () => status,
-      logs: async () => ["INFO starting", "INFO ready on port 8787"],
+      logs: async () => o.logs ?? ["INFO starting", "INFO ready on port 8787"],
+      openLogs: did("openLogs"),
+      settings: async () => settings,
+      setSettings: async (next: typeof settings) => {
+        asked.push(["setSettings", next]);
+        settings = next;
+        const folder = next.backup_folder;
+        backups = folder
+          ? { ...backups, folder, usual: false, same_disk: false }
+          : { ...backups, folder: "/home/zoe/homy/backups", usual: true, same_disk: true };
+      },
+      backups: async () => backups,
+      checkBackup: async (file: string) => {
+        asked.push(["checkBackup", file]);
+        if (o.damaged?.[file]) throw o.damaged[file];
+      },
+      deleteBackup: async (file: string) => {
+        asked.push(["deleteBackup", file]);
+        backups = { ...backups, list: backups.list.filter((b) => b.file !== file) };
+      },
+      backUpNow: did("backUpNow", () => tell({ kind: "status", backing_up: true })),
+      updateState: async () => update,
+      checkUpdate: async () => {
+        asked.push(["checkUpdate"]);
+        window.tellUpdate?.({ version: o.newer ?? null });
+        return update;
+      },
+      installUpdate: did("installUpdate", () => window.tellUpdate?.({ installing: true })),
+      onUpdate: (h: typeof hearUpdate) => {
+        hearUpdate = h;
+        return () => {
+          hearUpdate = () => {};
+        };
+      },
       inspectFolder: async (path: string) => ({
         homy: false,
         occupied: false,
@@ -339,45 +406,251 @@ test("a server that can't start says why, and what to do", async ({ browser }) =
   // A reason that this window doesn't know yet still says something.
   await tell(page, { kind: "status", reason: "moon" });
   await expect(page.getByText("It stopped by itself.")).toBeVisible();
-  await more(page, "Logs");
+  // The end of the logs is there without opening them.
   await expect(page.getByText("INFO ready on port 8787")).toBeVisible();
+  await more(page, "Logs");
+  await expect(page.getByRole("dialog").getByText("INFO ready on port 8787")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
   await button(page, "Try again").click();
   await expect(heading(page, "Homy is running")).toBeVisible();
 });
 
-test("back up to a file, and restore one after a confirmation", async ({ browser }) => {
+test("after a crash it says when it starts again, and can be stopped", async ({ browser }) => {
+  const crashed = () => ({
+    kind: "status",
+    phase: "restarting",
+    reason: "crashed",
+    restart_at: Date.now() + 60_000,
+  });
+  const page = await open(browser, { options: HOME, status: RUNNING });
+  await tell(page, crashed());
+  await expect(heading(page, "Homy stopped by itself")).toBeVisible();
+  await expect(page.getByText(/^It starts again in (60|5\d) s\.$/)).toBeVisible();
+  await button(page, "Start now").click();
+  await expect(heading(page, "Homy is running")).toBeVisible();
+  await tell(page, crashed());
+  await button(page, "Stop").click();
+  await expect(heading(page, "Homy is stopped")).toBeVisible();
+});
+
+test("the logs show only what is asked for", async ({ browser }) => {
+  const logs = ["INFO starting", "WARN a slow disk", "ERROR it broke", "  because of a cable"];
+  const page = await open(browser, { options: HOME, status: RUNNING, logs });
+  await more(page, "Logs");
+  const dialog = page.getByRole("dialog", { name: "Logs" });
+  await expect(dialog.getByText("INFO starting")).toBeVisible();
+  await dialog.getByRole("radio", { name: "Errors" }).click();
+  await expect(dialog.getByText("WARN a slow disk")).toHaveCount(0);
+  await expect(dialog.getByText("because of a cable")).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy the logs" }).click();
+  await expect(page.getByText("Copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "ERROR it broke\n  because of a cable",
+  );
+  await dialog.getByRole("button", { name: "Open the folder" }).click();
+  expect((await asked(page, "openLogs")).length).toBe(1);
+});
+
+const GOOD = {
+  file: "/b/homy-2.tar.gz",
+  kind: "whole",
+  bytes: 3 * 1024 ** 3,
+  created_at: "2026-12-29T09:00:00Z",
+  version: "0.1.0",
+};
+const CUT = { ...GOOD, file: "/b/homy-1.tar.gz", created_at: "2026-12-20T09:00:00Z" };
+const DUMP = {
+  ...GOOD,
+  file: "/b/pre-update-1.dump",
+  kind: "before_update",
+  created_at: "2026-12-10T09:00:00Z",
+  version: null,
+};
+const backupsOf = (page: Page) => page.getByRole("dialog", { name: "Backups", exact: true });
+const row = (page: Page, day: string) =>
+  backupsOf(page).getByRole("listitem").filter({ hasText: day });
+
+test("backups are made and checked, and one is deleted after a confirmation", async ({
+  browser,
+}) => {
   const page = await open(browser, {
     options: HOME,
     status: RUNNING,
-    picks: { target: "/mnt/nas/homy.tar.gz", backup: "/mnt/nas/old.tar.gz" },
+    backups: { list: [GOOD, CUT, DUMP] },
+    damaged: { [CUT.file]: "it was cut" },
+  });
+  await more(page, "Backups");
+  await expect(row(page, "December 29")).toContainText("3 GB · Homy 0.1.0");
+  await expect(row(page, "December 10")).toContainText("the data, without the files");
+
+  await button(page, "Back up now").click();
+  await expect(button(page, "Backing up…")).toBeDisabled();
+  expect(await asked(page, "backUpNow")).toEqual([
+    expect.stringMatching(/^homy-\d{4}-\d\d-\d\d-\d{6}\.tar\.gz$/),
+  ]);
+  await tell(page, { kind: "status", backing_up: false });
+  await expect(button(page, "Back up now")).toBeEnabled();
+
+  // The same actions behind the button and in the context menu.
+  await row(page, "December 29").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Check" }).click();
+  await expect(page.getByText(/is whole and can be restored/)).toBeVisible();
+  await row(page, "December 20").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Check" }).click();
+  await expect(page.getByText("This backup can't be restored: it was cut")).toBeVisible();
+
+  await row(page, "December 20").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete this backup?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect(await asked(page, "deleteBackup")).toEqual([]);
+  await row(page, "December 20").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "December 20")).toHaveCount(0);
+  expect(await asked(page, "deleteBackup")).toEqual([CUT.file]);
+});
+
+test("a backup is restored after a confirmation that says what it replaces", async ({
+  browser,
+}) => {
+  const page = await open(browser, {
+    options: HOME,
+    status: { phase: "stopped" },
+    backups: { list: [GOOD, DUMP] },
+    picks: { backup: "/mnt/nas/old.tar.gz" },
     restoreFails: "not a Homy backup",
   });
-  await more(page, "Back up to a file");
-  await expect(page.getByText("Backing up…")).toBeVisible();
-  await tell(page, { kind: "backup", file: "/mnt/nas/homy.tar.gz", error: null });
-  await expect(page.getByText("The backup is ready: /mnt/nas/homy.tar.gz")).toBeVisible();
-
-  await more(page, "Restore a backup");
-  const dialog = page.getByRole("dialog", { name: "Replace everything with this backup?" });
-  await expect(dialog.getByText("old.tar.gz")).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
+  // Also while the server is stopped, when no backup can be made.
+  await more(page, "Backups");
+  await expect(button(page, "Back up now")).toBeDisabled();
+  const confirm = page.getByRole("dialog", { name: "Replace everything with this backup?" });
+  await row(page, "December 10").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Restore…" }).click();
+  await expect(confirm.getByText("The files stay as they are now.")).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
   expect(await asked(page, "restore")).toEqual([]);
-  await more(page, "Restore a backup");
-  await dialog.getByRole("button", { name: "Replace everything" }).click();
+
+  await button(page, "Restore from a file…").click();
+  await expect(confirm.getByText("old.tar.gz")).toBeVisible();
+  await confirm.getByRole("button", { name: "Replace everything" }).click();
   await expect(page.getByText("could not be restored: not a Homy backup")).toBeVisible();
   expect(await asked(page, "restore")).toEqual(["/mnt/nas/old.tar.gz"]);
 });
 
+test("backups go to another disk, or to one file", async ({ browser }) => {
+  const page = await open(browser, {
+    options: HOME,
+    status: RUNNING,
+    picks: { folder: "/mnt/nas", target: "/mnt/usb/homy.tar.gz" },
+  });
+  await more(page, "Backups");
+  await expect(page.getByText("It is on the same disk as your data")).toBeVisible();
+  await button(page, "Choose another folder").click();
+  await expect(page.getByTestId("backup-folder")).toHaveText("/mnt/nas");
+  await expect(page.getByText("It is on the same disk as your data")).toHaveCount(0);
+  await button(page, "Use the usual folder").click();
+  await expect(page.getByTestId("backup-folder")).toHaveText("/home/zoe/homy/backups");
+
+  await button(page, "Save to a file…").click();
+  expect(await asked(page, "backup")).toEqual(["/mnt/usb/homy.tar.gz"]);
+  await tell(page, { kind: "backup", file: "/mnt/usb/homy.tar.gz", error: null });
+  await expect(page.getByText("The backup is ready: /mnt/usb/homy.tar.gz")).toBeVisible();
+});
+
+test("an update is found, installed when asked, and says when it fails", async ({ browser }) => {
+  const page = await open(browser, { options: HOME, status: RUNNING, newer: "0.2.0" });
+  await button(page, "Check for updates").click();
+  await expect(heading(page, "Homy 0.2.0 is ready")).toBeVisible();
+  // Not while a backup is written.
+  await tell(page, { kind: "status", backing_up: true });
+  await expect(button(page, "Install and restart")).toBeDisabled();
+  await tell(page, { kind: "status", backing_up: false });
+  await button(page, "Install and restart").click();
+  await expect(heading(page, "Installing Homy 0.2.0…")).toBeVisible();
+  expect((await asked(page, "installUpdate")).length).toBe(1);
+  await page.evaluate(() => window.tellUpdate?.({ installing: false, error: "wrong signature" }));
+  await expect(page.getByText("It could not be installed: wrong signature")).toBeVisible();
+  await expect(button(page, "Install and restart")).toBeEnabled();
+
+  await more(page, "Options");
+  const auto = page.getByRole("switch", { name: "Install updates by itself" });
+  await expect(auto).not.toBeChecked();
+  await auto.click();
+  expect(await asked(page, "setSettings")).toEqual([{ backup_folder: null, auto_update: true }]);
+});
+
+test("updates are left to the system, or left out, where the app can't install them", async ({
+  browser,
+}) => {
+  const page = await open(browser, {
+    options: HOME,
+    status: RUNNING,
+    update: { in_place: false, version: "0.2.0" },
+  });
+  await button(page, "Open the download page").click();
+  expect(await asked(page, "open")).toEqual([
+    "https://github.com/olivierbossel/homy/releases/latest",
+  ]);
+  await more(page, "Options");
+  await expect(page.getByRole("switch", { name: "Start with the computer" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Install updates by itself" })).toHaveCount(0);
+
+  const without = await open(browser, { options: HOME, status: RUNNING, update: { on: false } });
+  await expect(heading(without, "Homy is running")).toBeVisible();
+  await expect(button(without, "Check for updates")).toHaveCount(0);
+});
+
+test("a backup is made and checked with the keyboard alone", async ({ browser }) => {
+  const page = await open(browser, {
+    options: HOME,
+    status: RUNNING,
+    backups: { list: [GOOD] },
+  });
+  await tabTo(page, "More");
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Backups" }).focus();
+  await page.keyboard.press("Enter");
+  await tabTo(page, "Back up now");
+  await page.keyboard.press("Enter");
+  await tell(page, { kind: "status", backing_up: false });
+  const actions = row(page, "December 29").getByRole("button");
+  for (let i = 0; i < 12; i++) {
+    if (await actions.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(actions).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Check" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/is whole and can be restored/)).toBeVisible();
+  expect((await asked(page, "backUpNow")).length).toBe(1);
+});
+
 test("everything fits its smallest window, with comfortable controls", async ({ browser }) => {
   const small = { language: "fr", viewport: { width: 380, height: 560 } };
-  const page = await open(browser, { options: HOME, status: RUNNING }, small);
+  const page = await open(
+    browser,
+    {
+      options: HOME,
+      status: RUNNING,
+      backups: { list: [GOOD, DUMP] },
+      update: { version: "0.2.0" },
+    },
+    small,
+  );
   await expect(page.getByRole("heading", { name: "Homy fonctionne" })).toBeVisible();
   expect(await sideways(page)).toBe(0);
   expect(await smallControls(page)).toEqual([]);
-  await button(page, "Plus").click();
-  await page.getByRole("menuitem", { name: "Options" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  expect(await smallControls(page)).toEqual([]);
+  for (const item of ["Options", "Journal", "Sauvegardes"]) {
+    await button(page, "Plus").click();
+    await page.getByRole("menuitem", { name: item }).click();
+    const dialog = page.getByRole("dialog", { name: item });
+    await expect(dialog).toBeVisible();
+    expect(await smallControls(page)).toEqual([]);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
 });

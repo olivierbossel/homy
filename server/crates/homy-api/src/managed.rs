@@ -37,6 +37,11 @@ pub enum Event {
         file: PathBuf,
         error: Option<String>,
     },
+    /// The answer to `Command::Activity`: seconds since someone last changed something, `None` when
+    /// nobody did since the start.
+    Activity {
+        quiet_for: Option<u64>,
+    },
     /// A command that could not be read.
     Refused {
         error: String,
@@ -69,8 +74,14 @@ pub enum Reason {
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     Stop,
-    Tunnel { on: bool },
-    Backup { file: PathBuf },
+    Tunnel {
+        on: bool,
+    },
+    Backup {
+        file: PathBuf,
+    },
+    /// Whether someone is working: asked before an update.
+    Activity,
 }
 
 /// Say `event` to the program that runs this server.
@@ -116,6 +127,9 @@ pub async fn obey(mut commands: mpsc::UnboundedReceiver<Command>, state: AppStat
         tokio::select! {
             command = commands.recv() => match command {
                 None | Some(Command::Stop) => break,
+                Some(Command::Activity) => tell(&Event::Activity {
+                    quiet_for: crate::trace::quiet_for(),
+                }),
                 Some(Command::Tunnel { on }) => set_tunnel(&state, on).await,
                 Some(Command::Backup { file }) => {
                     let state = state.clone();

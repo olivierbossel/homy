@@ -1,4 +1,11 @@
-import { useEffect, useId, useState } from "react";
+import {
+  filterServerLog,
+  parseServerLog,
+  type ServerLogFilter,
+  type ServerLogLine,
+} from "@homy/core";
+import { FolderOpen } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Toggle } from "@/components/settings-fields";
@@ -14,22 +21,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import { attempt } from "./app";
 import { FolderField, ListenField, PortField, useFolder, usePort } from "./fields";
-import { native, type Options } from "./native";
+import { native, type Options, type Settings } from "./native";
 
 type Close = { open: boolean; onClose: () => void };
 
 export function OptionsDialog({
   open,
   options,
+  updates,
   onClose,
   onSaved,
-}: Close & { options: Options; onSaved: () => Promise<void> }) {
+}: Close & { options: Options; updates: boolean; onSaved: () => Promise<void> }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent size="md">
-        <OptionsForm options={options} onClose={onClose} onSaved={onSaved} />
+        <OptionsForm options={options} updates={updates} onClose={onClose} onSaved={onSaved} />
       </DialogContent>
     </Dialog>
   );
@@ -37,10 +47,13 @@ export function OptionsDialog({
 
 function OptionsForm({
   options,
+  updates,
   onClose,
   onSaved,
 }: {
   options: Options;
+  /** This app installs its own updates. */
+  updates: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -52,7 +65,9 @@ function OptionsForm({
   const port = usePort(options.port);
   const [login, setLogin] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
+    native.settings().then(setSettings, () => {});
     native.opensAtLogin().then(setLogin, () => {});
   }, []);
 
@@ -124,6 +139,19 @@ function OptionsForm({
             }}
           />
         )}
+        {updates && settings && (
+          // This app's own: it changes at once, and the server doesn't restart for it.
+          <Toggle
+            label={t("serverApp.autoUpdate")}
+            hint={t("serverApp.autoUpdateHint")}
+            checked={settings.auto_update}
+            disabled={pending}
+            onChange={async (auto_update) => {
+              const next = { ...settings, auto_update };
+              if (await attempt(t, () => native.setSettings(next))) setSettings(next);
+            }}
+          />
+        )}
         <FolderField
           path={draft.data_dir}
           folder={moved ? folder.folder : null}
@@ -143,16 +171,58 @@ function OptionsForm({
   );
 }
 
+/** The server's lines, warnings and errors marked. */
+export function LogLines({ lines }: { lines: ServerLogLine[] }) {
+  return (
+    <pre className="font-mono text-xs break-words whitespace-pre-wrap">
+      {lines.map(({ text, level }, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines have nothing else of their own
+          key={i}
+          className={cn(
+            "block",
+            level === "error" && "text-destructive",
+            level === "warn" && "font-semibold",
+          )}
+        >
+          {text}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+const FILTERS: ServerLogFilter[] = ["all", "warnings", "errors"];
+
 export function LogsDialog({ open, onClose }: Close) {
   const { t } = useTranslation();
   const [lines, setLines] = useState<string[]>([]);
+  const [filter, setFilter] = useState<ServerLogFilter>("all");
+  const end = useRef<HTMLDivElement>(null);
+  const follows = useRef(true);
   useEffect(() => {
     if (!open) return;
+    follows.current = true;
     const read = () => void native.logs().then(setLines);
     read();
     const timer = setInterval(read, 2000);
     return () => clearInterval(timer);
   }, [open]);
+  const shown = useMemo(() => filterServerLog(parseServerLog(lines), filter), [lines, filter]);
+  // New lines are followed while the end is in sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after each change of what is shown
+  useLayoutEffect(() => {
+    if (follows.current) end.current?.scrollIntoView({ block: "end" });
+  }, [shown]);
+  const watchEnd = (el: HTMLDivElement | null) => {
+    end.current = el;
+    if (!el) return;
+    const seen = new IntersectionObserver(([e]) => {
+      follows.current = !!e?.isIntersecting;
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent size="lg">
@@ -160,18 +230,45 @@ export function LogsDialog({ open, onClose }: Close) {
           <DialogTitle>{t("serverApp.logs")}</DialogTitle>
           <DialogDescription>{t("serverApp.logsHint")}</DialogDescription>
         </DialogHeader>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          aria-label={t("serverApp.logsShow")}
+          className="flex-wrap"
+          value={filter}
+          onValueChange={(v) => {
+            if (!v) return;
+            follows.current = true;
+            setFilter(v as ServerLogFilter);
+          }}
+        >
+          {FILTERS.map((f) => (
+            <ToggleGroupItem key={f} value={f}>
+              {t(`serverApp.logs_${f}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         <DialogBody>
-          <pre className="font-mono text-xs break-words whitespace-pre-wrap">
-            {lines.length ? lines.join("\n") : t("serverApp.logsEmpty")}
-          </pre>
+          {shown.length ? (
+            <LogLines lines={shown} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t(lines.length ? "serverApp.logsNone" : "serverApp.logsEmpty")}
+            </p>
+          )}
+          <div ref={watchEnd} className="h-px" />
         </DialogBody>
         <DialogFooter>
+          <Button variant="outline" onClick={() => attempt(t, native.openLogs)}>
+            <FolderOpen />
+            {t("serverApp.openFolder")}
+          </Button>
           <Button
             variant="outline"
-            disabled={!lines.length}
+            disabled={!shown.length}
             onClick={() =>
               attempt(t, async () => {
-                await navigator.clipboard.writeText(lines.join("\n"));
+                await navigator.clipboard.writeText(shown.map((l) => l.text).join("\n"));
                 toast.success(t("serverApp.copied"));
               })
             }
@@ -185,14 +282,26 @@ export function LogsDialog({ open, onClose }: Close) {
   );
 }
 
-export function RestoreDialog({ file, onClose }: { file: string | null; onClose: () => void }) {
+export function RestoreDialog({
+  file,
+  dataOnly,
+  onClose,
+}: {
+  file: string | null;
+  /** Made before an update: it holds the data without the files. */
+  dataOnly: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   // Its name stays while the dialog leaves.
   const [name, setName] = useState("");
+  const [body, setBody] = useState("serverApp.restoreBody");
   useEffect(() => {
-    if (file) setName(file.split(/[\\/]/).pop() ?? file);
-  }, [file]);
+    if (!file) return;
+    setName(file.split(/[\\/]/).pop() ?? file);
+    setBody(dataOnly ? "serverApp.restoreDataBody" : "serverApp.restoreBody");
+  }, [file, dataOnly]);
   const restore = async () => {
     if (!file) return;
     setPending(true);
@@ -211,7 +320,7 @@ export function RestoreDialog({ file, onClose }: { file: string | null; onClose:
         <DialogHeader>
           <DialogTitle>{t("serverApp.restoreTitle")}</DialogTitle>
           <DialogDescription className="break-words">
-            {pending ? t("serverApp.restoreRunning") : t("serverApp.restoreBody", { file: name })}
+            {pending ? t("serverApp.restoreRunning") : t(body, { file: name })}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -132,6 +132,21 @@ async fn a_program_runs_the_server(db: PgPool) {
     );
     assert_eq!(server.wait("tunnel")["running"], false);
 
+    // Whether someone is working: reading doesn't count, changing does, even when it is refused.
+    server.say(r#"{"command":"activity"}"#);
+    assert_eq!(
+        server.wait("activity")["quiet_for"],
+        serde_json::Value::Null
+    );
+    reqwest::Client::new()
+        .post(format!("{url}/api/auth/login"))
+        .json(&serde_json::json!({"email": "no@example.com", "password": "wrong"}))
+        .send()
+        .await
+        .unwrap();
+    server.say(r#"{"command":"activity"}"#);
+    assert!(server.wait("activity")["quiet_for"].as_u64().unwrap() < 60);
+
     // A command it doesn't know changes nothing.
     server.say(r#"{"command":"dance"}"#);
     server.wait("refused");

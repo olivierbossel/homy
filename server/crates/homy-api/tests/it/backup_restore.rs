@@ -71,6 +71,19 @@ async fn a_backup_restores_into_a_new_installation(db: PgPool) {
         homy_db::update::latest(&homy_db::MIGRATOR)
     );
 
+    // It is listed, whole, and refused once cut.
+    let listed = backup::list(archive.parent().unwrap()).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].version.as_deref(),
+        Some(&*manifest.server_version)
+    );
+    backup::check(&source, &archive).await.unwrap();
+    let cut = temp("cut").join("homy.tar.gz");
+    let bytes = std::fs::read(&archive).unwrap();
+    std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+    assert!(backup::check(&source, &cut).await.is_err());
+
     // A second, empty installation.
     let target_name = format!("homy_restore_{}", uuid::Uuid::now_v7().simple());
     sqlx::query(&format!("CREATE DATABASE {target_name}"))

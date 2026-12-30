@@ -35,6 +35,45 @@ export interface Status {
   message: string | null;
   /** When it starts again by itself after a crash, in milliseconds since 1970. */
   restart_at: number | null;
+  backing_up: boolean;
+}
+
+/** What the app keeps for itself (`src-tauri/src/settings.rs`). */
+export interface Settings {
+  /** Null: in the data folder. */
+  backup_folder: string | null;
+  auto_update: boolean;
+}
+
+export interface Backup {
+  file: string;
+  /** `before_update`: the data without the files. */
+  kind: "whole" | "before_update";
+  bytes: number;
+  created_at: string;
+  version: string | null;
+}
+
+export interface Backups {
+  folder: string;
+  usual: boolean;
+  /** Its disk isn't connected. */
+  missing: boolean;
+  same_disk: boolean;
+  /** Newest first. */
+  list: Backup[];
+}
+
+/** `src-tauri/src/updater.rs`. */
+export interface Update {
+  /** This build can look for updates. */
+  on: boolean;
+  current: string;
+  version: string | null;
+  /** The app can replace itself; a `.deb` is the system's to install. */
+  in_place: boolean;
+  installing: boolean;
+  error: string | null;
 }
 
 export interface Folder {
@@ -51,6 +90,19 @@ export interface Native {
   setup(): Promise<Setup>;
   status(): Promise<Status>;
   logs(): Promise<string[]>;
+  openLogs(): Promise<void>;
+  settings(): Promise<Settings>;
+  setSettings(settings: Settings): Promise<void>;
+  backups(): Promise<Backups>;
+  checkBackup(file: string): Promise<void>;
+  deleteBackup(file: string): Promise<void>;
+  /** In the folder of backups. Its end comes as news. */
+  backUpNow(name: string): Promise<void>;
+  updateState(): Promise<Update>;
+  checkUpdate(): Promise<Update>;
+  /** The app closes and opens again, unless it fails. */
+  installUpdate(): Promise<void>;
+  onUpdate(hear: (update: Update) => void): () => void;
   inspectFolder(path: string): Promise<Folder>;
   checkPort(port: number): Promise<{ free: boolean; next: number | null }>;
   /** Writes the options and starts the server with them. */
@@ -83,12 +135,30 @@ declare global {
   }
 }
 
-const archive = [{ name: "Homy", extensions: ["gz"] }];
+const archive = [{ name: "Homy", extensions: ["gz", "dump"] }];
+
+function listen<T>(event: string, hear: (payload: T) => void) {
+  const stop = import("@tauri-apps/api/event").then((m) =>
+    m.listen<T>(event, (e) => hear(e.payload)),
+  );
+  return () => void stop.then((f) => f());
+}
 
 const tauri: Native = {
   setup: () => invoke("setup"),
   status: () => invoke("status"),
   logs: () => invoke("logs"),
+  openLogs: () => invoke("open_logs"),
+  settings: () => invoke("settings"),
+  setSettings: (settings) => invoke("set_settings", { settings }),
+  backups: () => invoke("backups"),
+  checkBackup: (file) => invoke("check_backup", { file }),
+  deleteBackup: (file) => invoke("delete_backup", { file }),
+  backUpNow: (name) => invoke("back_up_now", { name }),
+  updateState: () => invoke("update_state"),
+  checkUpdate: () => invoke("check_update"),
+  installUpdate: () => invoke("install_update"),
+  onUpdate: (hear) => listen("update", hear),
   inspectFolder: (path) => invoke("inspect_folder", { path }),
   checkPort: (port) => invoke("check_port", { port }),
   save: (options) => invoke("save", { options }),
@@ -99,12 +169,7 @@ const tauri: Native = {
   backup: (file) => invoke("backup", { file }),
   restore: (file) => invoke("restore", { file }),
   trayWords: (words) => invoke("tray_words", { words }),
-  onNews(hear) {
-    const stop = import("@tauri-apps/api/event").then((m) =>
-      m.listen<News>("news", (e) => hear(e.payload)),
-    );
-    return () => void stop.then((f) => f());
-  },
+  onNews: (hear) => listen("news", hear),
   async pickFolder(defaultPath) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     return open({ directory: true, canCreateDirectories: true, defaultPath });

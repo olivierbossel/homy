@@ -1,4 +1,4 @@
-import { buildServerLink } from "@homy/core";
+import { buildServerLink, parseServerLog, type ServerLogLine } from "@homy/core";
 import {
   Copy,
   DatabaseBackup,
@@ -10,7 +10,6 @@ import {
   ScrollText,
   Settings2,
   Square,
-  Undo2,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { type ReactNode, useEffect, useState } from "react";
@@ -22,13 +21,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { attempt } from "./app";
-import { LogsDialog, OptionsDialog, RestoreDialog } from "./dialogs";
+import { BackupsDialog } from "./backups";
+import { LogLines, LogsDialog, OptionsDialog } from "./dialogs";
 import { native, type Setup, type Status } from "./native";
+import { UpdatePanel, useUpdate, VersionLine } from "./updates";
 
 /** Whether the server still waits for its first account, asked while it does. */
 function useFirstRun(status: Status) {
@@ -76,25 +76,14 @@ export function Home({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<"options" | "logs" | null>(null);
-  const [restoring, setRestoring] = useState<string | null>(null);
+  const [open, setOpen] = useState<"options" | "logs" | "backups" | null>(null);
+  const update = useUpdate();
   const firstRun = useFirstRun(status);
   const seconds = useSecondsTo(status.restart_at);
   const { phase } = status;
   const running = phase === "running";
   const moving = phase === "starting" || phase === "stopping";
   const url = `http://localhost:${status.port}`;
-
-  const backup = async () => {
-    // The local day, as the person sees it.
-    const day = new Date();
-    const two = (n: number) => String(n).padStart(2, "0");
-    const name = `homy-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.tar.gz`;
-    const file = await native.pickBackupTarget(name);
-    if (!file) return;
-    toast.loading(t("serverApp.backupRunning"), { id: "backup" });
-    if (!(await attempt(t, () => native.backup(file)))) toast.dismiss("backup");
-  };
 
   const reason = setup.error
     ? t("serverApp.reason_file", { file: setup.config })
@@ -122,17 +111,9 @@ export function Home({
               <ScrollText />
               {t("serverApp.logs")}
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={!running} onSelect={backup}>
+            <DropdownMenuItem disabled={!setup.options} onSelect={() => setOpen("backups")}>
               <DatabaseBackup />
-              {t("serverApp.backup")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={moving || !setup.options}
-              onSelect={async () => setRestoring(await native.pickBackup())}
-            >
-              <Undo2 />
-              {t("serverApp.restore")}
+              {t("serverApp.backups")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -228,20 +209,39 @@ export function Home({
             )}
           </div>
         </section>
+        {update && <UpdatePanel update={update} busy={status.backing_up} />}
+        {(phase === "failed" || phase === "restarting") && <LogsEnd />}
         {running && <Reach status={status} />}
       </main>
+      {update && <VersionLine update={update} />}
 
       {setup.options && (
         <OptionsDialog
           open={open === "options"}
           options={setup.options}
+          updates={!!update?.in_place}
           onClose={() => setOpen(null)}
           onSaved={onSaved}
         />
       )}
       <LogsDialog open={open === "logs"} onClose={() => setOpen(null)} />
-      <RestoreDialog file={restoring} onClose={() => setRestoring(null)} />
+      <BackupsDialog open={open === "backups"} status={status} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+/** The last lines of the logs, under a failure. */
+function LogsEnd() {
+  const { t } = useTranslation();
+  const [lines, setLines] = useState<ServerLogLine[]>([]);
+  useEffect(() => {
+    void native.logs().then((all) => setLines(parseServerLog(all).slice(-12)));
+  }, []);
+  if (!lines.length) return null;
+  return (
+    <Part title={t("serverApp.logsEnd")} hint={t("serverApp.logsEndHint")}>
+      <LogLines lines={lines} />
+    </Part>
   );
 }
 

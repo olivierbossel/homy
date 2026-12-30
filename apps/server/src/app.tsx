@@ -55,6 +55,7 @@ export function App() {
       ...Object.fromEntries(words.map((w) => [w, t(`serverApp.${w}`)])),
       show: t("serverApp.trayShow"),
       quit: t("serverApp.trayQuit"),
+      update: t("serverApp.trayUpdate"),
     });
   }, [t, i18n.language]);
 
