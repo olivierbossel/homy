@@ -487,7 +487,8 @@ export const en = {
     restoreFailed: "The backup could not be restored: {{message}}",
     problem: "That didn't work: {{message}}",
     backups: "Backups",
-    backupsHint: "A backup holds everything: accounts, documents, photos and settings.",
+    backupsHint:
+      "A backup holds accounts, documents, photos and settings. Files kept on connected storages aren't in it.",
     backUpNow: "Back up now",
     backingUp: "Backing up…",
     backupNeedsServer: "Start Homy to make a backup.",

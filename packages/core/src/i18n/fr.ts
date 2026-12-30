@@ -499,7 +499,8 @@ export const fr: Messages = {
     restoreFailed: "La sauvegarde n'a pas pu être restaurée : {{message}}",
     problem: "Cela n'a pas marché : {{message}}",
     backups: "Sauvegardes",
-    backupsHint: "Une sauvegarde contient tout : comptes, documents, photos et réglages.",
+    backupsHint:
+      "Une sauvegarde contient les comptes, les documents, les photos et les réglages. Les fichiers gardés sur des stockages connectés n'y sont pas.",
     backUpNow: "Sauvegarder maintenant",
     backingUp: "Sauvegarde en cours…",
     backupNeedsServer: "Démarrez Homy pour faire une sauvegarde.",
