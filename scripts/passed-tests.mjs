@@ -48,11 +48,6 @@ export function passedTests(
   };
   return {
     key,
-    /** Those of `names` that passed on this very code. */
-    same: (names) => {
-      const { passed } = read(key);
-      return names.filter((n) => passed.includes(n));
-    },
     /** Those of `names` that passed on a version that differs only by files they aren't about. */
     still(names, picks) {
       const left = new Set(names);

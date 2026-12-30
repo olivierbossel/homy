@@ -455,6 +455,15 @@ export function passedIn(report, specs) {
   return specs.filter((s) => ok.get(s));
 }
 
+/**
+ * What a whole run does again after these changes, or null for everything. A spec file is only about
+ * itself, so the repair of one leaves the passes of the others; any other file may reach every test.
+ */
+export function specsIn(changed) {
+  const names = changed.map((f) => f.match(/^e2e\/tests\/([\w-]+)\.spec\.ts$/)?.[1]);
+  return names.every(Boolean) ? new Set(names) : null;
+}
+
 /** Free ports, all held until every one is found. */
 async function freePorts(n) {
   const servers = await Promise.all(
@@ -508,8 +517,8 @@ async function main() {
   if (picked.size === 0) return console.log("Nothing this branch changes has end-to-end tests.");
   const store = passedTests("e2e", codeNow());
   if (!own.includes("--force") && extra.length === 0) {
-    // What was asked for by name, and the whole suite, only skip what passed on this very code: the
-    // whole suite is there to catch what the choice by file names misses.
+    // What was asked for by name, and the whole suite, only skip what passed on this very code, other
+    // spec files aside: the whole suite is there to catch what the choice by file names misses.
     const exact = own.includes("--all") || names.length > 0;
     const components = exact ? null : componentUsers();
     const picks = (changed) => {
@@ -519,7 +528,7 @@ async function main() {
       });
       return r.unknown.length > 0 ? null : new Set(r.specs.keys());
     };
-    const done = exact ? store.same([...picked.keys()]) : store.still([...picked.keys()], picks);
+    const done = store.still([...picked.keys()], exact ? specsIn : picks);
     for (const s of done) picked.delete(s);
     if (done.length > 0)
       console.log(`Passed already, and nothing they are about changed since: ${done.join(", ")}.`);

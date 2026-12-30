@@ -87,7 +87,7 @@ export function relatedServer(
     const shared = file.match(/^(?:scripts\/(fakes\/.+)|e2e\/(fixtures\/[^/]+)\/.+)$/);
     if (shared) add(users(shared[1] ?? shared[2]), why);
     if (!file.startsWith("server/") || /\.md$|\/audit\.toml$/.test(file)) return;
-    const area = file.match(/^server\/crates\/homy-api\/tests\/it\/(\w+)\.rs$/)?.[1];
+    const area = file.match(AREA)?.[1];
     if (area === "main") return; // a new area: its own file is there too
     if (area) return add([area], why);
     // The tests of another crate: the crate's.
@@ -157,6 +157,24 @@ export function relatedServer(
 }
 
 /** The areas of a cargo test output that didn't pass. */
+const AREA = /^server\/crates\/homy-api\/tests\/it\/(\w+)\.rs$/;
+
+/**
+ * What a whole run does again after these changes, or null for everything: when only areas of the
+ * integration tests changed, those and the areas that use them. `sources` is `{ area: its code }`.
+ */
+export function areasIn(changed, sources) {
+  const names = changed.map((f) => f.match(AREA)?.[1]);
+  if (!names.every((n) => n && n !== "main")) return null;
+  const out = new Set(names);
+  // A Set goes on with what is added while it is read.
+  for (const name of out) {
+    const uses = new RegExp(`\\b(?:crate|super)::(?:${name}\\b|\\{[^;]*\\b${name}\\b)`);
+    for (const [area, code] of Object.entries(sources)) if (uses.test(code)) out.add(area);
+  }
+  return out;
+}
+
 export const failedAreas = (output) =>
   new Set([...output.matchAll(/^test (\w+)::\S+.* \.\.\. FAILED/gm)].map((m) => m[1]));
 
@@ -219,10 +237,16 @@ async function main() {
   const store = passedTests("server", serverNow());
   if (!argv.includes("--force")) {
     const all = [...picked.keys()];
-    const done =
-      whole || names.length > 0
-        ? store.same(all)
-        : store.still(all, (c) => new Set(choose(c).keys()));
+    const code = Object.fromEntries(
+      its.map((a) => [
+        a,
+        readFileSync(join(ROOT, `server/crates/homy-api/tests/it/${a}.rs`), "utf8"),
+      ]),
+    );
+    const done = store.still(
+      all,
+      whole || names.length > 0 ? (c) => areasIn(c, code) : (c) => new Set(choose(c).keys()),
+    );
     for (const t of done) picked.delete(t);
     if (done.length > 0)
       console.log(`Passed already, and nothing they are about changed since: ${done.join(", ")}.`);

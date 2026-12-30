@@ -15,6 +15,9 @@ E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 
 - `pnpm e2e:related` and `pnpm server:related` wait for a place in the queue of `forklift` (two runs at once for
   every checkout, the shortest first), and end with how long they compiled and tested. `forklift progress` says how far they are.
+- A test that passed isn't run again until something it is about changes. The full run skips only what passed on the
+  same code, other test files aside: after the repair of one spec, it runs that one and what hadn't passed. A change of
+  the app, the server or a shared helper runs everything.
 - A component asks for the tests of the pages that use it. A part loaded on demand (`lazy(() => import(…))`, as
   the editors) asks for the specs that open it instead: those that name one of its `data-testid`. So give such a
   part a test id and name it in the spec, not in a helper; otherwise every page that holds it is asked.
