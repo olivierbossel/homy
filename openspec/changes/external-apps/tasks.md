@@ -1,0 +1,60 @@
+# Tasks
+
+Each phase lands by itself and leaves Homy working. External apps stay hidden until phase 3 is done.
+
+## 0. Trial of the frame (decides whether the rest holds)
+- [ ] 0.1 A page with a sealed frame, tried in Chrome, Safari and Firefox, and in the webviews of macOS, Windows, Linux, iOS and Android
+- [ ] 0.2 The same against a home server on plain HTTP and one behind the tunnel
+- [ ] 0.3 What still gets out: `fetch`, images, forms, navigation, WebRTC, prefetch; written down per platform
+- [ ] 0.4 Keyboard, screen reader, touch scrolling and the on-screen keyboard inside the frame
+- [ ] 0.5 Update `design.md` with the results; stop here and ask when a platform fails
+
+## 1. Install, frame and records
+### Server
+- [ ] 1.1 Tables: installations, members' answers, tickets, records
+- [ ] 1.2 Reading a package: limits, paths, manifest, digest; unit tests with hostile zips
+- [ ] 1.3 Install, update, turn on and off, per member, remove; the installation admin's switch
+- [ ] 1.4 `/ext-frame/<ticket>/…` with its policy; app tokens and `AuthVia::App`
+- [ ] 1.5 `/api/ext/v1/me` and `/records`: spaces, roles, versions, limits, pages
+- [ ] 1.6 Logs
+### App
+- [ ] 1.7 A content policy for the web and Tauri; file and HTML previews still work
+- [ ] 1.8 The frame and its bridge, in `apps/homy/src/external/`
+- [ ] 1.9 Household settings → Apps: install, consent, update, remove; each member's controls
+- [ ] 1.10 Navigation, palette, Today cards; strings in English and French
+### Tests
+- [ ] 1.11 Server: each refusal of the spec, for an admin, a member, a child, a guest and another household
+- [ ] 1.12 End to end: install, allow, add a record, second member, turn off, remove; with the keyboard alone; on a phone
+- [ ] 1.13 End to end: a hostile app that tries the network, Homy's page, navigation and another app's records
+- [ ] 1.14 The page joins `comfortable-ui`, `long-pages`, `keyboard` and `cursor`
+
+## 2. SDK and example
+### App
+- [ ] 2.1 `packages/app-sdk`: client, types, styles, pretend host
+- [ ] 2.2 `examples/meter-readings`: readings by meter, a chart, a Today card
+- [ ] 2.3 Development data installs the example (`dev/seed`)
+### Tests
+- [ ] 2.4 Unit tests of the SDK against the pretend host, and the same tests against Homy
+- [ ] 2.5 End to end: Meter readings, packaged and installed
+
+## 3. Homy's own data
+### Server
+- [ ] 3.1 `calendar`, `todo`, `contacts` and `shopping`: read, write, delete
+- [ ] 3.2 Each member's answer, and the owner's for a child
+- [ ] 3.3 `/api/ext` stays closed in the agents' catalog
+### App
+- [ ] 3.4 The member's question on first opening, and changing the answer in Settings
+- [ ] 3.5 Meter readings adds a task to read the meters
+### Tests
+- [ ] 3.6 Server: every permission granted, not granted, refused by the member, and with the built-in app off
+- [ ] 3.7 End to end: a member refuses and the app still opens
+
+## 4. Assistant, exports and documentation
+### Server
+- [ ] 4.1 Described tools in the assistant, MCP and chats
+- [ ] 4.2 Records in `.homy` archives; records kept aside until the app is installed
+### App
+- [ ] 4.3 Developer documentation on homy.space, and the reference of `/api/ext/v1`
+### Tests
+- [ ] 4.4 Server: tools for a read-only member and with the app off; export, import, install afterwards
+- [ ] 4.5 End to end: ask the assistant for a reading, export and import
