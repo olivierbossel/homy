@@ -34,21 +34,21 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 ### App
 - [ ] 2.1 `packages/app-sdk`: client, types, styles, pretend host
 - [ ] 2.2 `examples/meter-readings`: readings by meter, a chart, a Today card
-- [ ] 2.3 Development data installs the example (`dev/seed`)
+- [x] 2.3 Development data installs the example (`dev/seed`)
 ### Tests
 - [ ] 2.4 Unit tests of the SDK against the pretend host, and the same tests against Homy
 - [ ] 2.5 End to end: Meter readings, packaged and installed
 
 ## 3. Homy's own data
 ### Server
-- [ ] 3.1 `calendar`, `todo`, `contacts` and `shopping`: read, write, delete
-- [ ] 3.2 Each member's answer, and the owner's for a child
+- [x] 3.1 `calendar`, `todo`, `contacts` and `shopping`: read, write, delete
+- [x] 3.2 Each member's answer, and the owner's for a child
 - [ ] 3.3 `/api/ext` stays closed in the agents' catalog
 ### App
 - [x] 3.4 The member's question on first opening, and changing the answer in Settings
-- [ ] 3.5 Meter readings adds a task to read the meters
+- [x] 3.5 Meter readings adds a task to read the meters
 ### Tests
-- [ ] 3.6 Server: every permission granted, not granted, refused by the member, and with the built-in app off
+- [x] 3.6 Server: every permission granted, not granted, refused by the member, and with the built-in app off
 - [x] 3.7 End to end: a member refuses and the app still opens
 
 ## 4. Assistant, exports and documentation

@@ -189,7 +189,35 @@ pub fn all() -> &'static [Package] {
     &PACKAGES
 }
 
+/// Asks for everything, for the server's tests: no released server holds it, and no list shows it.
+#[cfg(debug_assertions)]
+static PROBE: LazyLock<Package> = LazyLock::new(|| {
+    let words = |en: &str| AppWords {
+        en: en.into(),
+        fr: None,
+    };
+    Package {
+        manifest: ExternalManifest {
+            manifest: MANIFEST,
+            id: "homy.probe".into(),
+            version: "1.0.0".into(),
+            sdk: SDK,
+            name: words("Probe"),
+            description: words("Asks for everything"),
+            icon: String::new(),
+            page: "index.html".into(),
+            permissions: PERMISSIONS.iter().map(|p| p.to_string()).collect(),
+            collections: BTreeMap::new(),
+        },
+        files: &[],
+    }
+});
+
 pub fn get(id: &str) -> Result<&'static Package> {
+    #[cfg(debug_assertions)]
+    if id == PROBE.manifest.id {
+        return Ok(&PROBE);
+    }
     PACKAGES
         .iter()
         .find(|p| p.manifest.id == id)

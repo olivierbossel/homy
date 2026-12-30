@@ -1,4 +1,4 @@
-import { externalApp, household, signedIn } from "./helpers";
+import { api, externalApp, household, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const PAGE = "/x/homy.meters";
@@ -68,6 +68,21 @@ test("a member sees what is shared with the family, not the owner's own records"
   await mine.click();
   await expect(mine).toBeChecked();
   await expect(ana.getByRole("dialog").getByRole("button", { name: "Remove…" })).toHaveCount(0);
+});
+
+test("an allowed app adds a reminder to the member's own tasks", async ({ browser }) => {
+  const { owner } = await household();
+  await externalApp(owner);
+  await api("POST", "/api/todo/lists", owner.token, { name: "House", space: "mine" });
+  const page = await signedIn(browser, owner);
+  await page.goto(PAGE);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await frame(page).getByLabel("Date").fill("2027-01-31");
+  await frame(page).getByLabel("To-do list").selectOption("House");
+  await frame(page).getByRole("button", { name: "Remind me in a month" }).click();
+  await expect(frame(page).getByText("Added to House, for Feb 28, 2027.")).toBeVisible();
+  await page.goto("/todo");
+  await expect(page.getByText("Read the meters").first()).toBeVisible();
 });
 
 test("with the keyboard alone, on a phone's width", async ({ browser }) => {

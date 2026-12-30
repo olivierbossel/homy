@@ -65,6 +65,43 @@ export const records = {
   remove: (collection, id) => call("records.remove", { collection, id }),
 };
 
+/**
+ * Homy's own data. Each call needs its permission (`calendar:read`…, see `permissions` of `ready`),
+ * and fails with a `HomyError`: 403 without it, 404 when the member doesn't have that app.
+ */
+export const calendar = {
+  /** The events between two days, such as `{ from: "2026-12-01", to: "2026-12-31", tz }`. */
+  list: (query) => call("calendar.list", { query }),
+  add: (event) => call("calendar.add", { data: event }),
+  update: (id, change) => call("calendar.update", { id, data: change }),
+  remove: (id) => call("calendar.remove", { id }),
+};
+export const todo = {
+  lists: () => call("todo.lists", {}),
+  /** The tasks of a list. */
+  list: (list) => call("todo.list", { query: { list } }),
+  /** `{ list_id, title, description, due_date, due_time }` */
+  add: (task) => call("todo.add", { data: task }),
+  update: (id, change) => call("todo.update", { id, data: change }),
+  remove: (id) => call("todo.remove", { id }),
+};
+export const contacts = {
+  /** All of them, or those that match `q`. */
+  list: (q) => call("contacts.list", { query: q ? { q } : {} }),
+  add: (contact) => call("contacts.add", { data: contact }),
+  update: (id, change) => call("contacts.update", { id, data: change }),
+  remove: (id) => call("contacts.remove", { id }),
+};
+export const shopping = {
+  lists: () => call("shopping.lists", {}),
+  /** The items of a list. */
+  list: (list) => call("shopping.list", { query: { list } }),
+  /** `text` as the member would write it: `milk, 2 kg apples`. */
+  add: (list, text) => call("shopping.add", { data: { list_id: list, text } }),
+  update: (id, change) => call("shopping.update", { id, data: change }),
+  remove: (id) => call("shopping.remove", { id }),
+};
+
 /** Asks the member, then opens an address outside Homy. Resolves with whether they agreed. */
 export const openLink = (url) => call("openLink", { url });
 

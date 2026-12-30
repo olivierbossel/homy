@@ -29,7 +29,8 @@ label {
   min-height: 44px;
   cursor: pointer;
 }
-input:not([type="checkbox"]) {
+input:not([type="checkbox"]),
+select {
   min-height: 44px;
   width: 100%;
   padding: 0 12px;
@@ -96,6 +97,11 @@ li button {
 }
 
 /* Until the form works: what is typed before would be lost. */
-body[hidden] {
+body[hidden],
+form[hidden] {
   display: none;
+}
+#remind {
+  margin-top: 24px;
+  max-width: 480px;
 }

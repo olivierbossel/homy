@@ -159,7 +159,7 @@ async fn open_external_app(
 // ---------------------------------------------------------------- what apps call
 
 /// An open app, by its own token. No other token opens these routes, and this one no other route.
-struct App(Caller);
+pub(super) struct App(pub(super) Caller);
 
 impl FromRequestParts<AppState> for App {
     type Rejection = Error;

@@ -393,3 +393,198 @@ async fn each_member_answers_for_their_own_data(db: PgPool) {
     let me = ok(&app, "GET", "/api/ext/v1/me", &hers, Value::Null).await;
     assert_eq!(me["permissions"], json!([]), "taken back at once");
 }
+
+const EXT: &str = "/api/ext/v1";
+
+/// The package that asks for everything (`packages.rs`).
+const PROBE: &str = "/api/external-apps/homy.probe";
+
+async fn install_probe(app: &Router, owner: &str) {
+    let every: Vec<String> = ["calendar", "todo", "contacts", "shopping"]
+        .iter()
+        .flat_map(|a| ["read", "write", "delete"].map(|v| format!("{a}:{v}")))
+        .collect();
+    ok(app, "PUT", PROBE, owner, json!({"permissions": every})).await;
+}
+
+/// Open it with what the member `user` allows.
+async fn open_with(app: &Router, t: &str, user: &Value, permissions: &[&str]) -> String {
+    let id = user.as_str().unwrap();
+    let body = json!({"permissions": permissions});
+    ok(app, "PUT", &format!("{PROBE}/allowed/{id}"), t, body).await;
+    let r = ok(app, "POST", &format!("{PROBE}/open"), t, Value::Null).await;
+    r["token"].as_str().unwrap().to_string()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn homys_data_opens_with_its_permission_only(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let me = ok(&app, "GET", "/api/me", &t, Value::Null).await["user"]["id"].clone();
+    install_probe(&app, &t).await;
+    let list = json!({"name": "House", "space": "mine"});
+    let todo = ok(&app, "POST", "/api/todo/lists", &t, list.clone()).await;
+    let shop = ok(&app, "POST", "/api/shopping/lists", &t, list).await;
+
+    let event = json!({"title": "Plumber", "starts_at": "2026-12-30T09:00:00Z"});
+    let day = "from=2026-12-30&to=2026-12-30";
+    // The app, what it adds, how it lists, a change, and how the change shows.
+    let cases = [
+        (
+            "calendar",
+            "calendar/events",
+            event,
+            day.to_string(),
+            json!({"title": "Painter"}),
+            "title",
+        ),
+        (
+            "todo",
+            "todo/tasks",
+            json!({"list_id": todo["id"], "title": "Read the meters", "due_date": "2027-01-31"}),
+            format!("list={}", todo["id"].as_str().unwrap()),
+            json!({"done": true}),
+            "done",
+        ),
+        (
+            "contacts",
+            "contacts",
+            json!({"given_name": "Claire"}),
+            String::new(),
+            json!({"organization": "Waterworks"}),
+            "organization",
+        ),
+        (
+            "shopping",
+            "shopping/items",
+            json!({"list_id": shop["id"], "text": "milk"}),
+            format!("list={}", shop["id"].as_str().unwrap()),
+            json!({"checked": true}),
+            "checked",
+        ),
+    ];
+    for (id, path, new, query, change, field) in cases {
+        let [read, write, delete] = ["read", "write", "delete"].map(|v| format!("{id}:{v}"));
+        let (all, one) = (format!("{EXT}/{path}?{query}"), format!("{EXT}/{path}"));
+        let status = async |token: &str, method: &str, uri: &str, body: &Value| {
+            call(&app, method, uri, token, body.clone()).await.status
+        };
+
+        let reader = open_with(&app, &t, &me, &[&read]).await;
+        assert_eq!(
+            status(&reader, "GET", &all, &Value::Null).await,
+            200,
+            "{id}"
+        );
+        assert_eq!(status(&reader, "POST", &one, &new).await, 403, "{id}");
+
+        let writer = open_with(&app, &t, &me, &[&write]).await;
+        let made = ok(&app, "POST", &one, &writer, new).await;
+        let made = if made.is_array() { &made[0] } else { &made };
+        let item = format!("{one}/{}", made["id"].as_str().unwrap());
+        assert_eq!(
+            status(&writer, "GET", &all, &Value::Null).await,
+            403,
+            "{id}"
+        );
+        ok(&app, "PATCH", &item, &writer, change.clone()).await;
+        assert_eq!(
+            status(&writer, "DELETE", &item, &Value::Null).await,
+            403,
+            "{id}"
+        );
+
+        let every = open_with(&app, &t, &me, &[&read, &write, &delete]).await;
+        let seen = ok(&app, "GET", &all, &every, Value::Null).await;
+        assert_eq!(seen.as_array().unwrap().len(), 1, "{id}: {seen}");
+        assert_eq!(seen[0][field], change[field], "{id}");
+        assert_eq!(
+            status(&every, "DELETE", &item, &Value::Null).await,
+            204,
+            "{id}"
+        );
+        let seen = ok(&app, "GET", &all, &every, Value::Null).await;
+        assert_eq!(seen, json!([]), "{id}");
+
+        // Off in the household: it isn't there, whatever was granted.
+        let enabled: Vec<&str> = ["calendar", "todo", "contacts", "shopping"]
+            .into_iter()
+            .filter(|a| *a != id)
+            .collect();
+        let apps = "/api/households/current/apps";
+        ok(&app, "PUT", apps, &t, json!({"enabled": enabled})).await;
+        assert_eq!(status(&every, "GET", &all, &Value::Null).await, 404, "{id}");
+        let enabled = json!({"enabled": ["calendar", "todo", "contacts", "shopping"]});
+        ok(&app, "PUT", apps, &t, enabled).await;
+    }
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn an_app_reaches_nobody_and_nothing_beside_what_it_asked(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let me = ok(&app, "GET", "/api/me", &t, Value::Null).await["user"]["id"].clone();
+    let (ana, _) = join(&app, &t, "ana@example.com", json!({"role": "member"})).await;
+    install_probe(&app, &t).await;
+    let all = [
+        "calendar:read",
+        "calendar:write",
+        "calendar:delete",
+        "todo:read",
+        "todo:write",
+    ];
+    let token = open_with(&app, &t, &me, &all).await;
+
+    // Someone else's own list and event.
+    let list = json!({"name": "Ana's", "space": "mine"});
+    let hers = ok(&app, "POST", "/api/todo/lists", &ana, list).await;
+    let task = json!({"list_id": hers["id"], "title": "x"});
+    let tasks = format!("{EXT}/todo/tasks");
+    assert_eq!(call(&app, "POST", &tasks, &token, task).await.status, 404);
+    let event = json!({"title": "Hers", "starts_at": "2026-12-30T09:00:00Z", "space": "mine"});
+    let hers = ok(&app, "POST", "/api/events", &ana, event).await;
+    let hers = format!("{EXT}/calendar/events/{}", hers["id"].as_str().unwrap());
+    let change = json!({"title": "Mine now"});
+    assert_eq!(
+        call(&app, "PATCH", &hers, &token, change.clone())
+            .await
+            .status,
+        404
+    );
+
+    // A birthday is on the calendar, but it is a contact.
+    let claire = json!({"given_name": "Claire", "birthday": "1990-12-30", "space": "family"});
+    ok(&app, "POST", "/api/contacts", &t, claire).await;
+    let events = format!("{EXT}/calendar/events");
+    let day = format!("{events}?from=2026-12-30&to=2026-12-30");
+    assert_eq!(ok(&app, "GET", &day, &token, Value::Null).await, json!([]));
+
+    // Guests get mail: no app writes to them, by adding, changing or deleting.
+    let guest = json!([{"email": "someone@example.com", "name": "Someone"}]);
+    let mut event = json!({"title": "Dinner", "starts_at": "2026-12-30T19:00:00Z"});
+    event["guests"] = guest;
+    let refused = call(&app, "POST", &events, &token, event.clone())
+        .await
+        .status;
+    assert!((400..500).contains(&refused), "{refused}");
+    let dinner = ok(&app, "POST", "/api/events", &t, event).await;
+    let dinner = format!("{events}/{}", dinner["id"].as_str().unwrap());
+    assert_eq!(
+        call(&app, "PATCH", &dinner, &token, change).await.status,
+        409
+    );
+    assert_eq!(
+        call(&app, "DELETE", &dinner, &token, Value::Null)
+            .await
+            .status,
+        409
+    );
+
+    // The ordinary routes stay closed to the app's token.
+    assert_eq!(
+        call(&app, "GET", "/api/todo/lists", &token, Value::Null)
+            .await
+            .status,
+        401
+    );
+}

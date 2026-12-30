@@ -2589,6 +2589,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ext/v1/calendar/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events between two days. Needs `calendar:read`. */
+        get: operations["ext_events"];
+        put?: never;
+        /** Add an event. Needs `calendar:write`. */
+        post: operations["ext_add_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/calendar/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an event; one with guests answers 409. Needs `calendar:delete`. */
+        delete: operations["ext_delete_event"];
+        options?: never;
+        head?: never;
+        /** Change an event; one with guests answers 409. Needs `calendar:write`. */
+        patch: operations["ext_update_event"];
+        trace?: never;
+    };
+    "/api/ext/v1/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The contacts. Needs `contacts:read`. */
+        get: operations["ext_contacts"];
+        put?: never;
+        /** Add a contact. Needs `contacts:write`. */
+        post: operations["ext_add_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a contact. Needs `contacts:delete`. */
+        delete: operations["ext_delete_contact"];
+        options?: never;
+        head?: never;
+        /** Change a contact. Needs `contacts:write`. */
+        patch: operations["ext_update_contact"];
+        trace?: never;
+    };
     "/api/ext/v1/me": {
         parameters: {
             query?: never;
@@ -2641,6 +2713,112 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/shopping/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The items of a list. Needs `shopping:read`. */
+        get: operations["ext_items"];
+        put?: never;
+        /** Add items to a list; those already on it are skipped. Needs `shopping:write`. */
+        post: operations["ext_add_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/shopping/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an item. Needs `shopping:delete`. */
+        delete: operations["ext_delete_item"];
+        options?: never;
+        head?: never;
+        /** Change an item, or tick it. Needs `shopping:write`. */
+        patch: operations["ext_update_item"];
+        trace?: never;
+    };
+    "/api/ext/v1/shopping/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shopping lists. Needs `shopping:read`. */
+        get: operations["ext_shopping_lists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/todo/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The to-do lists. Needs `todo:read`. */
+        get: operations["ext_todo_lists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/todo/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tasks of a list. Needs `todo:read`. */
+        get: operations["ext_tasks"];
+        put?: never;
+        /** Add a task to a list. Needs `todo:write`. */
+        post: operations["ext_add_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/todo/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a task. Needs `todo:delete`. */
+        delete: operations["ext_delete_task"];
+        options?: never;
+        head?: never;
+        /** Change a task, or tick it. Needs `todo:write`. */
+        patch: operations["ext_update_task"];
         trace?: never;
     };
     "/api/external-apps": {
@@ -9641,6 +9819,69 @@ export interface components {
             /** @description Its public half (`age1…`). */
             recipient: string;
         };
+        ExtContact: {
+            /**
+             * Format: date
+             * @description Year 1604 means the year is unknown.
+             */
+            birthday?: string | null;
+            emails: components["schemas"]["Labeled"][];
+            family_name: string;
+            given_name: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `person` or `organization`. */
+            kind: string;
+            name: string;
+            organization: string;
+            phones: components["schemas"]["Labeled"][];
+            /** Format: uuid */
+            space_id: string;
+        };
+        /** @description An event, or one occurrence of an event that repeats. */
+        ExtEvent: {
+            all_day: boolean;
+            /**
+             * Format: date-time
+             * @description For all-day events, the midnight after the last day.
+             */
+            ends_at: string;
+            /** Format: uuid */
+            id: string;
+            location: string;
+            repeats: boolean;
+            /**
+             * Format: uuid
+             * @description `null` for an event the member is only invited to.
+             */
+            space_id?: string | null;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+        };
+        ExtItem: {
+            checked: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            list_id: string;
+            name: string;
+            note: string;
+            quantity: string;
+        };
+        /** @description A to-do list or a shopping list. */
+        ExtList: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description What is left on it.
+             */
+            open_count: number;
+            /** Format: uuid */
+            space_id: string;
+        };
         ExtMe: {
             /** Format: uuid */
             id: string;
@@ -9649,6 +9890,101 @@ export interface components {
             /** @description What the app may do for this member. */
             permissions: string[];
             time_zone?: string | null;
+        };
+        ExtNewContact: {
+            /** Format: date */
+            birthday?: string | null;
+            emails?: components["schemas"]["Labeled"][];
+            family_name?: string;
+            given_name?: string;
+            /** @description `person` (default) or `organization`. */
+            kind?: string | null;
+            /** @description Built from the other names when empty. */
+            name?: string;
+            organization?: string;
+            phones?: components["schemas"]["Labeled"][];
+            space?: null | components["schemas"]["Space"];
+        };
+        ExtNewEvent: {
+            all_day?: boolean;
+            /** Format: date-time */
+            ends_at?: string | null;
+            location?: string;
+            notes?: string;
+            space?: null | components["schemas"]["Space"];
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+            /** @description IANA time zone (default UTC). */
+            tz?: string | null;
+        };
+        ExtNewItems: {
+            /** Format: uuid */
+            list_id: string;
+            /** @description Separated by commas, semicolons or new lines: `milk, 2 kg apples`. */
+            text: string;
+        };
+        ExtNewTask: {
+            description?: string;
+            /** Format: date */
+            due_date?: string | null;
+            due_time?: string | null;
+            /** Format: uuid */
+            list_id: string;
+            title: string;
+        };
+        ExtTask: {
+            description: string;
+            done: boolean;
+            /** Format: date */
+            due_date?: string | null;
+            due_time?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            list_id: string;
+            /**
+             * Format: uuid
+             * @description The task it is a sub-task of.
+             */
+            parent_id?: string | null;
+            title: string;
+        };
+        /** @description What to change; `null` empties the birthday. */
+        ExtUpdateContact: {
+            /** Format: date */
+            birthday?: string | null;
+            emails?: components["schemas"]["Labeled"][] | null;
+            family_name?: string | null;
+            given_name?: string | null;
+            name?: string | null;
+            organization?: string | null;
+            phones?: components["schemas"]["Labeled"][] | null;
+        };
+        ExtUpdateEvent: {
+            all_day?: boolean | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            location?: string | null;
+            notes?: string | null;
+            /** Format: date-time */
+            starts_at?: string | null;
+            title?: string | null;
+        };
+        ExtUpdateItem: {
+            checked?: boolean | null;
+            name?: string | null;
+            note?: string | null;
+            quantity?: string | null;
+        };
+        /** @description What to change; `null` empties the day and the time. */
+        ExtUpdateTask: {
+            description?: string | null;
+            done?: boolean | null;
+            /** Format: date */
+            due_date?: string | null;
+            due_time?: string | null;
+            title?: string | null;
         };
         /** @description A package, and what this household and this member made of it. */
         ExternalApp: {
@@ -20891,6 +21227,314 @@ export interface operations {
             };
         };
     };
+    ext_events: {
+        parameters: {
+            query: {
+                /** @description First day (inclusive), in `tz`. */
+                from: string;
+                /** @description Last day (inclusive), in `tz`. */
+                to: string;
+                /** @description IANA time zone (default UTC). */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtEvent"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_add_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtNewEvent"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtEvent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_delete_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_update_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtUpdateEvent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtEvent"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_contacts: {
+        parameters: {
+            query?: {
+                /** @description Matches names, organisation, emails and phones. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtContact"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_add_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtNewContact"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtContact"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_delete_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_update_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtUpdateContact"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtContact"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ext_me: {
         parameters: {
             query?: never;
@@ -21069,6 +21713,366 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_items: {
+        parameters: {
+            query: {
+                /** @description The list. */
+                list: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtItem"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_add_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtNewItems"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtItem"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_delete_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_update_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtUpdateItem"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtItem"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_shopping_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtList"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_todo_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtList"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_tasks: {
+        parameters: {
+            query: {
+                /** @description The list. */
+                list: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtTask"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_add_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtNewTask"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtTask"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_delete_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_update_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtUpdateTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtTask"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

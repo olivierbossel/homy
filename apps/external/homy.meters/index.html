@@ -16,6 +16,11 @@
       <label class="check"><input name="family" type="checkbox" /><span data-t="family">Share with the family</span></label>
       <button type="button" data-t="add">Add</button>
     </form>
+    <form id="remind" hidden>
+      <label><span data-t="list">To-do list</span><select name="list"></select></label>
+      <button type="button" data-t="remind">Remind me in a month</button>
+    </form>
+    <p id="reminded" role="status"></p>
     <p id="problem" role="alert"></p>
     <main id="readings" aria-live="polite"></main>
   </body>

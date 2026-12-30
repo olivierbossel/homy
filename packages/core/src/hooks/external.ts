@@ -131,6 +131,34 @@ export function createExternalCaller(
   let opened = first;
   const own = createApiClient({ baseUrl: server, getToken: () => opened.token });
 
+  // What each call of the SDK does. The server checks what is sent, so nothing is checked here.
+  const V1 = "/api/ext/v1";
+  const area = (path: string, lists: boolean) => ({
+    ...(lists && { lists: () => send("GET", `${path.split("/")[0]}/lists`) }),
+    list: (a: ExternalCall["args"]) => send("GET", path, { query: a.query }),
+    add: (a: ExternalCall["args"]) => send("POST", path, { body: a.data }),
+    update: (a: ExternalCall["args"]) => send("PATCH", `${path}/{id}`, { id: a.id, body: a.data }),
+    remove: (a: ExternalCall["args"]) => send("DELETE", `${path}/{id}`, { id: a.id }),
+  });
+  const send = async (
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    { id, query, body }: { id?: unknown; query?: unknown; body?: unknown } = {},
+  ) => {
+    // The paths are the four below: only what goes in them comes from the app.
+    const request = own[method] as unknown as (path: string, init: object) => never;
+    const params = { query, path: { id: String(id) } };
+    return unwrap(await request(`${V1}/${path}`, { params, body })) ?? null;
+  };
+  const areas = new Map<string, Record<string, (a: ExternalCall["args"]) => Promise<unknown>>>(
+    Object.entries({
+      calendar: area("calendar/events", false),
+      todo: area("todo/tasks", true),
+      contacts: area("contacts", false),
+      shopping: area("shopping/items", true),
+    }) as never,
+  );
+
   return async ({ call, args }: ExternalCall): Promise<unknown> => {
     if (Date.parse(opened.expires_at) - Date.now() < EARLY)
       opened = unwrap(
@@ -176,8 +204,12 @@ export function createExternalCaller(
           }),
         );
         return null;
-      default:
+      default: {
+        const [name = "", verb = ""] = call.split(".");
+        const known = areas.get(name);
+        if (known && Object.hasOwn(known, verb)) return known[verb]?.(args);
         throw new Error(`unknown call: ${call.slice(0, 40)}`);
+      }
     }
   };
 }

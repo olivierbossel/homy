@@ -1,4 +1,4 @@
-import { onChange, onSubmit, ready, records } from "./homy.js";
+import { onChange, onSubmit, ready, records, todo } from "./homy.js";
 
 const WORDS = {
   en: {
@@ -10,6 +10,10 @@ const WORDS = {
     remove: "Delete",
     none: "No reading yet. Add the first one above.",
     since: "{n} since the one before",
+    list: "To-do list",
+    remind: "Remind me in a month",
+    task: "Read the meters",
+    reminded: "Added to {list}, for {date}.",
   },
   fr: {
     meter: "Compteur",
@@ -20,6 +24,10 @@ const WORDS = {
     remove: "Supprimer",
     none: "Aucun relevé. Ajoutez le premier ci-dessus.",
     since: "{n} depuis le précédent",
+    list: "Liste de tâches",
+    remind: "Me le rappeler dans un mois",
+    task: "Relever les compteurs",
+    reminded: "Ajouté à {list}, pour le {date}.",
   },
 };
 
@@ -96,6 +104,35 @@ onSubmit(form, form.querySelector("button"), () => {
     await show();
   });
 });
+/** Only for a member who allows it, and who has a list to put the task on. */
+async function reminders() {
+  if (!["todo:read", "todo:write"].every((p) => home.permissions.includes(p))) return;
+  const lists = await todo.lists();
+  if (lists.length === 0) return;
+  const remind = document.querySelector("#remind");
+  remind.list.replaceChildren(...lists.map((l) => make("option", l.name, { value: l.id })));
+  onSubmit(remind, remind.querySelector("button"), () => {
+    void attempt(async () => {
+      const due = new Date(`${form.read_on.value}T00:00:00Z`);
+      const wanted = due.getUTCDate();
+      due.setUTCMonth(due.getUTCMonth() + 1);
+      // The 31st of a shorter month is its last day.
+      if (due.getUTCDate() !== wanted) due.setUTCDate(0);
+      const { due_date } = await todo.add({
+        list_id: remind.list.value,
+        title: t.task,
+        due_date: due.toISOString().slice(0, 10),
+      });
+      document.querySelector("#reminded").textContent = t.reminded
+        .replace("{list}", remind.list.selectedOptions[0].text)
+        .replace("{date}", day.format(new Date(due_date)));
+    });
+  });
+  remind.hidden = false;
+}
+
 onChange(() => void attempt(show));
 document.body.hidden = false;
 await attempt(show);
+// Todo may be off for this member: the readings work without it.
+await reminders().catch(() => {});
