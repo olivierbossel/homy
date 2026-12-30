@@ -1,6 +1,7 @@
 import {
   formatBytes,
   type LocalModel,
+  type ModelGroup,
   modelGroups,
   type Schemas,
   serverAdvice,
@@ -13,6 +14,7 @@ import { Download, Loader2, PlugZap, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { HardwareNote, ModelCompare, ModelRatings, useModelAdvice } from "@/components/model-guide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,47 +39,27 @@ export function ModelsPanel() {
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       {data && <ServerPanel data={data} />}
-      <section className="panel p-(--panel-pad)">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-medium">{t("models.title")}</h2>
-          {data && (
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {t("models.disk", { size: formatBytes(data.disk_bytes, i18n.language) })}
-            </span>
-          )}
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+        <div className="mt-4 px-(--panel-pad)">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-medium">{t("models.title")}</h2>
+            {data && (
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {t("models.disk", { size: formatBytes(data.disk_bytes, i18n.language) })}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("models.hint")}</p>
         </div>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("models.hint")}</p>
         {!data ? (
-          <div className="mt-6 grid gap-3">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-          </div>
+          <>
+            <Skeleton className="h-40" />
+            <Skeleton className="h-40" />
+          </>
         ) : (
-          <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10">
-            {modelGroups(data.models).map((g) => (
-              <section key={g.id} aria-label={t(`models.groups.${g.id}`)}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-medium">{t(`models.groups.${g.id}`)}</h3>
-                  <ModelCompare group={g.id} models={g.models} />
-                </div>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t(`models.groupHints.${g.id}`)}
-                </p>
-                <p className="mt-2 flex items-center gap-2 text-sm">
-                  <span
-                    aria-hidden
-                    className={`size-1.5 shrink-0 rounded-full ${g.state === "ready" ? "bg-success" : "bg-muted-foreground"}`}
-                  />
-                  {t(`models.states.${g.state}`)}
-                </p>
-                <ul className="mt-5 grid divide-y divide-border">
-                  {g.models.map((m) => (
-                    <ModelRow key={m.id} model={m} onDelete={() => setDeleting(m)} />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          modelGroups(data.models).map((g) => (
+            <GroupPanel key={g.id} group={g} onDelete={setDeleting} />
+          ))
         )}
         <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
           <DialogContent>
@@ -198,7 +180,54 @@ function ServerPanel({ data }: { data: Schemas["ModelsOverview"] }) {
   );
 }
 
-function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => void }) {
+/** What one use needs: whether something is left to do, and the models that can do it. */
+function GroupPanel({
+  group: g,
+  onDelete,
+}: {
+  group: ModelGroup<LocalModel>;
+  onDelete: (model: LocalModel) => void;
+}) {
+  const { t } = useTranslation();
+  // The line under the title says what they do; a model only repeats it when it does less or more.
+  const differ = new Set(g.models.map((m) => [...m.capabilities].sort().join())).size > 1;
+  return (
+    <section className="panel p-(--panel-pad)" aria-label={t(`models.groups.${g.id}`)}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h3 className="text-lg font-medium">{t(`models.groups.${g.id}`)}</h3>
+            <p className="flex items-center gap-2 text-sm">
+              <span
+                aria-hidden
+                className={`size-2 shrink-0 rounded-full ${g.state === "ready" ? "bg-success" : "bg-muted-foreground"}`}
+              />
+              {t(`models.states.${g.state}`)}
+            </p>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{t(`models.groupHints.${g.id}`)}</p>
+        </div>
+        <ModelCompare group={g.id} models={g.models} />
+      </div>
+      <ul className="mt-5 grid divide-y divide-border border-t border-border">
+        {g.models.map((m) => (
+          <ModelRow key={m.id} model={m} showUses={differ} onDelete={() => onDelete(m)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ModelRow({
+  model: m,
+  showUses,
+  onDelete,
+}: {
+  model: LocalModel;
+  /** Say what it does: the others of its group do something else. */
+  showUses: boolean;
+  onDelete: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const download = useDownloadModel();
   const cancel = useDeleteModel();
@@ -206,71 +235,94 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
   const about = useModelAdvice()(m.id);
   const bytes = (n: number) => formatBytes(n, i18n.language);
   const pct = m.size ? Math.round((m.bytes_done / m.size) * 100) : 0;
-  const start = () => download.mutate(m.id, { onError: (e) => toast.error(errorMessage(e, t)) });
+  const failed = (e: unknown) => toast.error(errorMessage(e, t));
+  const start = () => download.mutate(m.id, { onError: failed });
+  const stop = () => cancel.mutate(m.id, { onError: failed });
+  const tryIt = () => {
+    // The menu it starts from has closed: this says that it is under way.
+    const id = toast.loading(t("models.testing", { name: m.name }));
+    test.mutate(m.id, {
+      onSuccess: (r) =>
+        r.ok
+          ? toast.success(t("models.testOk", { target: r.target, ms: r.latency_ms }), { id })
+          : toast.error(t("models.testFailed", { target: r.target, error: r.error ?? "" }), { id }),
+      onError: (e) => toast.error(errorMessage(e, t), { id }),
+    });
+  };
+  const ready = m.status === "ready";
+  const busy = m.status === "downloading";
+  const again = m.status === "failed";
+  const tooBig = m.language?.fit === "too_big";
+  const actions: ItemActions = [
+    ready && {
+      label: t("models.test"),
+      icon: PlugZap,
+      disabled: test.isPending,
+      onSelect: tryIt,
+    },
+    ready && {
+      label: t("models.delete"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: onDelete,
+    },
+    busy && {
+      label: t("ai.language.cancel"),
+      icon: X,
+      disabled: cancel.isPending,
+      onSelect: stop,
+    },
+    !ready &&
+      !busy && {
+        label: again ? t("models.retry") : t("models.download"),
+        icon: again ? RotateCcw : Download,
+        disabled: download.isPending || tooBig,
+        onSelect: start,
+      },
+  ];
+  const facts = [
+    ...(ready ? [t("models.ready"), bytes(m.size)] : [t("models.size", { size: bytes(m.size) })]),
+    m.language && t("ai.language.uses", { size: bytes(m.language.memory) }),
+    m.households > 0 && t("models.usedBy", { count: m.households }),
+  ].filter(Boolean);
 
   return (
-    <li className="grid gap-3 py-5 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium">{m.name}</h4>
-            {m.language && (
-              <Badge
-                variant={m.language.fit === "recommended" ? "default" : "secondary"}
-                className="rounded-full"
-              >
-                {t(`ai.language.fit.${m.language.fit}`, { size: bytes(m.language.needs) })}
-              </Badge>
-            )}
-            {m.default_for.length > 0 && (
-              <Badge className="rounded-full">{t("models.byDefault")}</Badge>
-            )}
+    <ItemMenu actions={actions}>
+      <li className="grid gap-3 py-5 last:pb-0">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="font-medium">{m.name}</h4>
+              {m.language && (
+                <Badge
+                  variant={m.language.fit === "recommended" ? "default" : "secondary"}
+                  className="rounded-full"
+                >
+                  {t(`ai.language.fit.${m.language.fit}`, { size: bytes(m.language.needs) })}
+                </Badge>
+              )}
+              {m.default_for.length > 0 && (
+                <Badge className="rounded-full">{t("models.byDefault")}</Badge>
+              )}
+              {!m.commercial_use && (
+                <Badge variant="outline" className="rounded-full">
+                  {t("models.nonCommercial")}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+              {about ?? m.description}
+            </p>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">{about ?? m.description}</p>
-          <div className="mt-2 text-sm empty:hidden">
-            <ModelRatings model={m} />
-          </div>
-        </div>
-        <div className="flex shrink-0 gap-1">
-          {m.status === "ready" ? (
-            <>
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                disabled={test.isPending}
-                onClick={() =>
-                  test.mutate(m.id, {
-                    onSuccess: (r) =>
-                      r.ok
-                        ? toast.success(t("models.testOk", { target: r.target, ms: r.latency_ms }))
-                        : toast.error(
-                            t("models.testFailed", { target: r.target, error: r.error ?? "" }),
-                          ),
-                    onError: (e) => toast.error(errorMessage(e, t)),
-                  })
-                }
-              >
-                {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
-                {t("models.test")}
-              </Button>
-              <Button
-                variant="destructive-ghost"
-                size="icon"
-                className="rounded-full"
-                aria-label={`${t("models.delete")} ${m.name}`}
-                onClick={onDelete}
-              >
-                <Trash2 />
-              </Button>
-            </>
-          ) : m.status === "downloading" ? (
+          {ready ? (
+            <ItemMenuButton actions={actions} label={t("models.actions", { name: m.name })} />
+          ) : busy ? (
             <Button
               variant="ghost"
               className="rounded-full"
               disabled={cancel.isPending}
-              onClick={() =>
-                cancel.mutate(m.id, { onError: (e) => toast.error(errorMessage(e, t)) })
-              }
+              onClick={stop}
             >
               <X />
               {t("ai.language.cancel")}
@@ -279,70 +331,66 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
             <Button
               variant="outline"
               className="rounded-full"
-              disabled={download.isPending || m.language?.fit === "too_big"}
+              disabled={download.isPending || tooBig}
               onClick={start}
             >
               {download.isPending ? (
                 <Loader2 className="animate-spin" />
-              ) : m.status === "failed" ? (
+              ) : again ? (
                 <RotateCcw />
               ) : (
                 <Download />
               )}
-              {m.status === "failed" ? t("models.retry") : t("models.download")}
+              {again ? t("models.retry") : t("models.download")}
             </Button>
           )}
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {m.capabilities.length > 1 &&
-          m.capabilities.map((c) => (
-            <Badge key={c} variant="secondary" className="rounded-full">
-              {t(`models.capabilities.${c}`)}
-            </Badge>
-          ))}
-        {!m.commercial_use && (
-          <Badge variant="outline" className="rounded-full">
-            {t("models.nonCommercial")}
-          </Badge>
-        )}
-        <span className="tabular-nums">
-          {m.status === "ready" ? t("models.ready") : t("models.size", { size: bytes(m.size) })}
-        </span>
-        {m.language && <span>· {t("ai.language.uses", { size: bytes(m.language.memory) })}</span>}
-        {m.households > 0 && <span>· {t("models.usedBy", { count: m.households })}</span>}
-        <a
-          href={m.license_url || m.source}
-          target="_blank"
-          rel="noreferrer"
-          className="relative underline-offset-2 after:absolute after:-inset-3 hover:underline"
-        >
-          · {t("models.license", { license: m.license })}
-        </a>
-      </div>
-      {m.status === "downloading" && (
-        <div className="grid gap-1.5">
-          <div
-            role="progressbar"
-            aria-label={m.name}
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-1.5 overflow-hidden rounded-full bg-secondary"
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {t("models.downloading", { done: bytes(m.bytes_done), total: bytes(m.size) })}
-          </p>
+        <div className="text-sm empty:hidden">
+          <ModelRatings model={m} />
         </div>
-      )}
-      {m.status === "failed" && m.error && (
-        <p className="text-sm text-destructive">{t("models.failed", { error: m.error })}</p>
-      )}
-    </li>
+        {showUses && (
+          <p className="text-sm text-muted-foreground">
+            {t("models.does", {
+              uses: m.capabilities.map((c) => t(`models.capabilities.${c}`)).join(", "),
+            })}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {facts.join(" · ")}
+          {" · "}
+          <a
+            href={m.license_url || m.source}
+            target="_blank"
+            rel="noreferrer"
+            className="relative underline-offset-2 after:absolute after:-inset-3 hover:underline"
+          >
+            {t("models.license", { license: m.license })}
+          </a>
+        </p>
+        {m.status === "downloading" && (
+          <div className="grid gap-1.5">
+            <div
+              role="progressbar"
+              aria-label={m.name}
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 overflow-hidden rounded-full bg-secondary"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {t("models.downloading", { done: bytes(m.bytes_done), total: bytes(m.size) })}
+            </p>
+          </div>
+        )}
+        {m.status === "failed" && m.error && (
+          <p className="text-sm text-destructive">{t("models.failed", { error: m.error })}</p>
+        )}
+      </li>
+    </ItemMenu>
   );
 }

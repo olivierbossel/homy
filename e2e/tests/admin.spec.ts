@@ -151,7 +151,11 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   );
   await row.getByRole("button", { name: "Download" }).click();
   await expect(row).toContainText("Downloaded");
-  await row.getByRole("button", { name: "Test" }).click();
+  // What it can still do is in its menu, here with the keyboard.
+  const menu = row.getByRole("button", { name: "Actions for Tiny CLIP" });
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Test" }).press("Enter");
   await expect(page.getByText(/Tiny CLIP ran in \d+ ms/)).toBeVisible();
 
   // The admin's own household picks it for photos.
@@ -169,7 +173,8 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Models" }).click();
   await expect(row).toContainText("Used by one household");
-  await row.getByRole("button", { name: "Delete Tiny CLIP" }).click();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete Tiny CLIP?" });
   await expect(dialog).toContainText("One household uses it");
   await dialog.getByRole("button", { name: "Delete" }).click();

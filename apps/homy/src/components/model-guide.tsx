@@ -22,6 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 /** What the guide says of a model; both pages have it, one with more. */
 export type GuideModel = Pick<
@@ -85,6 +86,26 @@ export function useModelAdvice() {
     i18n.exists(`models.about.${id}`) ? t(`models.about.${id}`) : null;
 }
 
+const BARS = ["weak", "fair", "good", "excellent"] as const;
+
+/** A rating at a glance, beside its word: one bar for weak, four for excellent. */
+function RatingBars({ rating }: { rating: ReturnType<typeof modelRating> }) {
+  const level = BARS.indexOf(rating);
+  return (
+    <span aria-hidden className="flex gap-0.5">
+      {BARS.map((b, i) => (
+        <span
+          key={b}
+          className={cn(
+            "h-1.5 w-3 rounded-full",
+            i <= level ? "bg-foreground" : "bg-foreground/15",
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
 /** How a model did in Homy's tests, in words. Spans only: it also sits in a button. */
 export function ModelRatings({
   model,
@@ -98,15 +119,17 @@ export function ModelRatings({
   const { scores, scored } = scoresFor(model, capability);
   if (!scores.length && !capability) return null;
   return (
-    <span className="flex flex-wrap gap-x-4 gap-y-1">
+    <span className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-x-10 gap-y-1.5">
       {capability && !scored && (
         <span className="text-muted-foreground">{t("models.unscored")}</span>
       )}
       {scores.map((s) => (
-        <span key={s.task} className="text-muted-foreground">
-          {t(`models.tasks.${s.task}`)}{" "}
-          <span className="font-medium text-foreground">
-            {t(`models.rating.${modelRating(s)}`)}
+        <span key={s.task} className="flex items-start justify-between gap-3 text-muted-foreground">
+          <span>{t(`models.tasks.${s.task}`)}</span>{" "}
+          <span className="flex shrink-0 items-center gap-2 font-medium text-foreground">
+            <RatingBars rating={modelRating(s)} />
+            {/* As wide as the longest word, so that the bars stand in line. */}
+            <span className="w-18">{t(`models.rating.${modelRating(s)}`)}</span>
           </span>
         </span>
       ))}
