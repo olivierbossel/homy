@@ -46,6 +46,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }
