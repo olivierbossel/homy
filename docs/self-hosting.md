@@ -28,8 +28,17 @@ the browser to create your household.
 
 - **Closing the window leaves Homy running**, with an icon in the menu bar or tray. **Quit and stop
   Homy**, in that icon's menu, stops it.
-- The window shows a QR code and the addresses for the apps. **More** holds the options, the logs,
-  backups and restoring one.
+- The window shows a QR code and the addresses for the apps. **More** holds the options, the logs and
+  the backups.
+- If the server crashes, it starts again by itself, up to three times in a row. The window then shows
+  what it said last; **More → Logs** has the rest, also from before a restart.
+- **More → Backups** makes a backup, and lists those that are there: check one, restore it or delete
+  it. They go in `backups/` in the data folder until you choose another one. Choose a folder on another
+  disk: a backup on the same disk is lost with it. Backups are made when you ask, not on a schedule.
+- **Updates**: the window says when there is a new version, and installs it when you agree. In the
+  options, **Install updates by itself** does so once nobody has changed anything for 10 minutes. With
+  the `.deb`, download the new one and install it over the old one. The database is backed up before
+  an update changes it.
 - It runs while you are logged in, and the computer has to stay awake: turn its automatic sleep off.
   For a machine that nobody logs in to, use the single binary as a service instead.
 - It holds the same `homy-server` and uses the same `homy.toml` as below, so everything on this page

@@ -48,7 +48,23 @@ jobs:
           api-issuer: ${{ secrets.APPLE_API_ISSUER }}
           api-key: ${{ secrets.APPLE_API_KEY }}
           api-key-content: ${{ secrets.APPLE_API_KEY_CONTENT }}
-      - run: pnpm --filter @homy/server-app tauri build --ci --bundles ${{ matrix.bundles }}
+      # Update files need the update key: only main and releases have it (docs/releasing.md).
+      - name: build
+        env:
+          UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          signed=()
+          case "$GITHUB_REF" in
+            refs/heads/main | refs/tags/*)
+              if [ -n "$UPDATE_KEY" ]; then
+                export TAURI_SIGNING_PRIVATE_KEY="$UPDATE_KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$UPDATE_KEY_PASSWORD"
+                signed=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+              else
+                echo "::warning::No update key: installed apps won't find this version (docs/releasing.md)"
+              fi ;;
+          esac
+          pnpm --filter @homy/server-app tauri build --ci --bundles ${{ matrix.bundles }} ${signed[@]+"${signed[@]}"}
       - run: cargo test --release --manifest-path apps/server/src-tauri/Cargo.toml
       - if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

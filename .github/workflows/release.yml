@@ -55,11 +55,22 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           pattern: "{server-*,desktop-app-*,android-app}"
           merge-multiple: true
+      - name: the list that installed Homy Servers read
+        run: |
+          code=0
+          node scripts/update-feed.mjs "${GITHUB_REF_NAME#v}" dist > server-app.json || code=$?
+          case $code in
+            0) mv server-app.json dist/ ;;
+            3) echo "::warning::No update key: installed apps won't find this version (docs/releasing.md)" ;;
+            *) exit $code ;;
+          esac
+          rm -f dist/*.sig
       - run: cd dist && sha256sum * > SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes dist/*
         env:

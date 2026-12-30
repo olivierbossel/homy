@@ -23,6 +23,7 @@ data and doesn't ask for the local network.
 | `homy-<version>-…` `.deb` `.AppImage` `.dmg` `.exe` | The Homy app for computers; the macOS one is for Apple silicon and Intel |
 | `homy-<version>-android.apk` / `.aab` | The Android app, to install directly / for the Play Store |
 | TestFlight | The iPhone and iPad app |
+| `homy-server-app-<version>-aarch64-apple-darwin.app.tar.gz`, `server-app.json` | What installed Homy Servers read to update themselves; only with the update key |
 | `SHA256SUMS` | Checksums of all of them |
 
 ## Signing
@@ -56,6 +57,21 @@ TestFlight also needs the app to exist in App Store Connect, with the bundle ID 
 
 Without it, each APK carries a key made for that run: it installs, but the next one can't replace it without
 uninstalling the app first. Keep the real keystore safe: Android accepts no update signed with another.
+
+### Updates of Homy Server
+
+| Secret | What it is |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | The update key, made once with `pnpm --filter @homy/server-app tauri signer generate -w <file>` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password |
+
+Its public half is `plugins.updater.pubkey` in `apps/server/src-tauri/tauri.conf.json`. An installed app only
+accepts updates signed with this key, whatever Apple and Windows say of them. **Keep a copy outside GitHub**: it can't be
+read back from there, and apps that are installed can't be given another one. Without it the release comes with a warning,
+and nobody's app finds it. Without a public key in the configuration, the app doesn't look for updates at all.
+
+To try an update with a development build, give it a list and the public key that signed the file:
+`HOMY_UPDATE_FEED=http://localhost:…/server-app.json HOMY_UPDATE_KEY=… pnpm server-app dev`.
 
 ### Windows
 

@@ -10,12 +10,54 @@ use axum::{
 };
 use homy_core::error::ErrorCode;
 use homy_logs::{Ctx, Data, Entry, Level};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The answer's trace: quote it to find in the logs what a request did.
 pub const HEADER: &str = "x-trace-id";
 /// Requests that take longer are kept even when they only read.
 const SLOW: Duration = Duration::from_secs(2);
+
+/// Changes under way, and when the last one ended.
+static CHANGES: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
+
+fn changes() -> MutexGuard<'static, (u32, Option<Instant>)> {
+    CHANGES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A change under way: counted until it is dropped, also when the visitor hangs up.
+struct Change;
+
+impl Change {
+    fn begin() -> Change {
+        changes().0 += 1;
+        Change
+    }
+}
+
+impl Drop for Change {
+    fn drop(&mut self) {
+        let mut c = changes();
+        c.0 -= 1;
+        c.1 = Some(Instant::now());
+    }
+}
+
+/// Seconds since someone last changed something: 0 during a change, `None` when nobody did since the
+/// server started.
+pub fn quiet_for() -> Option<u64> {
+    match *changes() {
+        (0, last) => last.map(|t| t.elapsed().as_secs()),
+        _ => Some(0),
+    }
+}
+
+fn reads(method: &Method) -> bool {
+    matches!(
+        method.as_str(),
+        "GET" | "HEAD" | "OPTIONS" | "PROPFIND" | "REPORT"
+    )
+}
 
 pub async fn trace(State(s): State<AppState>, req: Request, next: Next) -> Response {
     let method = req.method().clone();
@@ -34,6 +76,7 @@ pub async fn trace(State(s): State<AppState>, req: Request, next: Next) -> Respo
     );
     let id = ctx.data().trace_id;
     let start = Instant::now();
+    let _change = (!reads(&method)).then(Change::begin);
     let mut res = homy_logs::scope(ctx.clone(), next.run(req)).await;
     let took = start.elapsed();
     if let Some(v) = id.and_then(|id| HeaderValue::from_str(&id.to_string()).ok()) {
@@ -56,7 +99,6 @@ fn entry(
     code: Option<&'static str>,
     took: Duration,
 ) -> Option<Entry> {
-    let reads = matches!(method.as_str(), "GET" | "HEAD" | "PROPFIND" | "REPORT");
     // Parts of a big upload: its start and end are enough.
     let part = method == Method::PATCH && route.ends_with("/uploads/{id}");
     if method == Method::OPTIONS {
@@ -65,7 +107,7 @@ fn entry(
     // The cause of a 500 is an error of its own, in the same trace.
     let level = if status.is_server_error() {
         Level::Warn
-    } else if status.is_client_error() || took > SLOW || !(reads || part) {
+    } else if status.is_client_error() || took > SLOW || !(reads(method) || part) {
         Level::Info
     } else {
         Level::Debug

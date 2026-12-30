@@ -17,6 +17,8 @@ usage: homy-server [command] [options]
   setup                      choose the settings, step by step
   backup <file>              back up the database and the files
   restore <file> [--replace] put a backup back
+  backups <folder>...        list the backups in folders, as JSON
+  check-backup <file>        whether a backup is whole and can be restored here
   healthcheck                whether the server of this computer answers
   version, openapi, help
 
@@ -100,8 +102,9 @@ async fn main() -> anyhow::Result<()> {
         .and_then(|v| EnvFilter::try_new(v).ok())
         .unwrap_or_else(|| "info,homy=debug".into());
     // A program reads stdout when it runs the server: logs go beside it.
+    let read_by_program = managed || command == "backups";
     let writer = move || -> Box<dyn std::io::Write> {
-        if managed {
+        if read_by_program {
             Box::new(std::io::stderr())
         } else {
             Box::new(std::io::stdout())
@@ -150,6 +153,27 @@ async fn main() -> anyhow::Result<()> {
                         println!("the files it replaced were moved to {}", aside.display());
                     }
                     println!("start the server: it applies any newer migrations");
+                    Ok(())
+                }
+                Err(e) => fail(&e.to_string()),
+            }
+        }
+        ("backups", Some(_)) => {
+            let mut found = Vec::new();
+            for folder in &args.words[1..] {
+                match homy_api::backup::list(std::path::Path::new(folder)) {
+                    Ok(list) => found.extend(list),
+                    Err(e) => return fail(&e.to_string()),
+                }
+            }
+            found.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+            println!("{}", serde_json::to_string(&found)?);
+            Ok(())
+        }
+        ("check-backup", Some(file)) => {
+            match homy_api::backup::check(&config, std::path::Path::new(file)).await {
+                Ok(()) => {
+                    println!("{file} is whole and can be restored");
                     Ok(())
                 }
                 Err(e) => fail(&e.to_string()),

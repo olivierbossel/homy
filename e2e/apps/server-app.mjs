@@ -1,5 +1,5 @@
 // Homy Server as a household installs it: it starts the server it holds on the folder and port of
-// its settings, keeps the data across a restart, and leaves nothing running once it is gone.
+// its settings, keeps the data across a restart and a crash, and leaves nothing running once it is gone.
 //   node e2e/apps/server-app.mjs <bundle folder>
 // Its first steps and window are tested in a browser (e2e/tests/server-app.spec.ts).
 import { execFileSync, spawn } from "node:child_process";
@@ -59,6 +59,17 @@ for (const { kind, program } of installed(process.argv[2], "homy-server-app")) {
     await until("the server stops with its app", async () => !(await answers(url)), 60);
     await until("Postgres stops with its app", () => !existsSync(died), 60);
   };
+  /** Kills the server alone, as a crash would: the app starts it again, with its own Postgres. */
+  const crash = async () => {
+    const before = readFileSync(died, "utf8").split("\n")[0];
+    if (process.platform === "win32") execFileSync("taskkill", ["/F", "/IM", "homy-server.exe"]);
+    // Its name alone: `homy-server-app` is the app.
+    else execFileSync("pkill", ["-KILL", "-f", "homy-server serve --managed"]);
+    await until("the server is gone", async () => !(await answers(url)), 30);
+    await until("the server starts again after a crash", () => answers(url), 120);
+    const now = readFileSync(died, "utf8").split("\n")[0];
+    if (now === before) throw new Error("the Postgres of the server that crashed is still used");
+  };
   let app = start();
   try {
     const health = await until("the first start", () => answers(url), 180);
@@ -78,6 +89,8 @@ for (const { kind, program } of installed(process.argv[2], "homy-server-app")) {
     app = start();
     const again = await until("the second start", () => answers(url), 120);
     if (again.first_run) throw new Error("the account is gone after a restart");
+    await crash();
+    if ((await answers(url))?.first_run) throw new Error("the account is gone after a crash");
     await kill(app);
     console.log(`${kind}: ok`);
   } catch (e) {
