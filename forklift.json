@@ -50,5 +50,33 @@
     "run": "node scripts/demo.mjs",
     "clean": "node scripts/demo.mjs --clean",
     "wait": 900
+  },
+  "transfer": {
+    "files": ["~/homy-update-key", "~/.appstoreconnect/private_keys/AuthKey_G46UYN8CMA.p8"],
+    "skip": [
+      "data-dev*",
+      "apps/homy/dist-maps",
+      "e2e/.data",
+      ".impeccable/review",
+      "~/.tauri/*",
+      "~/.impeccable"
+    ],
+    "secrets": {
+      "APPLE_API_KEY_CONTENT": "~/.appstoreconnect/private_keys/AuthKey_G46UYN8CMA.p8",
+      "APPLE_API_KEY": "the id in the name of that key's file",
+      "APPLE_API_ISSUER": "App Store Connect, Users and Access, Integrations",
+      "APPLE_TEAM_ID": "the Apple developer account, Membership",
+      "APPLE_CERTIFICATE": "not made yet (docs/releasing.md)",
+      "APPLE_CERTIFICATE_PASSWORD": "not made yet (docs/releasing.md)",
+      "IOS_CERTIFICATE": "not made yet (docs/releasing.md)",
+      "IOS_CERTIFICATE_PASSWORD": "not made yet (docs/releasing.md)",
+      "IOS_MOBILE_PROVISION": "not made yet (docs/releasing.md)",
+      "ANDROID_KEYSTORE": "not made yet (docs/releasing.md)",
+      "ANDROID_KEYSTORE_PASSWORD": "not made yet (docs/releasing.md)",
+      "TAURI_SIGNING_PRIVATE_KEY": "~/homy-update-key/homy-server-app.key",
+      "TAURI_SIGNING_PRIVATE_KEY_PASSWORD": "~/homy-update-key/password.txt",
+      "CLOUDFLARE_API_TOKEN": "made again in Cloudflare (apps/site/README.md)",
+      "CLOUDFLARE_ACCOUNT_ID": "Cloudflare's dashboard"
+    }
   }
 }
