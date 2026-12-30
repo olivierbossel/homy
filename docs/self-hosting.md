@@ -643,6 +643,9 @@ homy-server restore homy-2026-12-22.tar.gz --replace  # over the current data
 The files it replaces are moved to `HOMY_DATA_DIR/backups/before-restore-<date>/`, never deleted.
 A server refuses an archive made by a newer Homy: restore it with that version or a later one.
 
+`homy-server check-backup <file>` reads a backup whole and says whether this server could restore it,
+without changing anything. `homy-server backups <folder>` lists those in a folder, as JSON.
+
 **Moving from Docker to the binary:** make an archive with `deploy/backup.sh`, then run
 `homy-server restore <that archive>` with the binary. Restore reads both kinds of archive.
 Copy the settings from your `.env` (the binary doesn't need `POSTGRES_PASSWORD` or `DATABASE_URL`).
