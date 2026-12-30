@@ -276,7 +276,9 @@ fn make_tray(app: &AppHandle) -> tauri::Result<Tray> {
         app,
         &[&status, &line()?, &open, &toggle, &show, &line()?, &quit],
     )?;
-    let mut icon = TrayIconBuilder::with_id("homy")
+    let icon = TrayIconBuilder::with_id("homy")
+        // macOS draws it in the color of its menu bar: white on a dark one, black on a light one.
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .menu(&menu)
         .tooltip("Homy Server")
         // A click shows the menu on macOS and Linux, the window on Windows, as people expect.
@@ -314,9 +316,6 @@ fn make_tray(app: &AppHandle) -> tauri::Result<Tray> {
                 show_window(tray.app_handle());
             }
         });
-    if let Some(image) = app.default_window_icon() {
-        icon = icon.icon(image.clone());
-    }
     Ok(Tray {
         _icon: icon.build(app)?,
         status,
