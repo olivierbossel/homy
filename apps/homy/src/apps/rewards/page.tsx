@@ -267,7 +267,7 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="panel min-w-0 overflow-hidden" aria-label={title}>
+    <section className="panel @container min-w-0 overflow-hidden" aria-label={title}>
       <h2 className="px-5 pt-4 pb-1 text-sm font-medium text-muted-foreground sm:px-7">{title}</h2>
       {empty ? (
         <p className="px-5 pt-1 pb-5 text-sm text-muted-foreground sm:px-7">{empty}</p>
@@ -279,10 +279,10 @@ function Panel({
 }
 
 const ROW = "flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 sm:px-7";
-/** The prize and its button: beside the words, or below them on a phone, which leaves the menu on top. */
+/** The prize and its button: beside the words, or below them where the panel is narrow, which leaves the menu on top. */
 const SIDE =
-  "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 max-sm:order-last max-sm:basis-full";
-const PRIZE = "max-sm:max-w-full max-sm:shrink";
+  "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 @max-2xl:order-last @max-2xl:basis-full";
+const PRIZE = "@max-2xl:max-w-full @max-2xl:shrink";
 
 function ApproveRow({ win: w }: { win: RewardWin }) {
   const { t } = useTranslation();
@@ -312,7 +312,7 @@ function ApproveRow({ win: w }: { win: RewardWin }) {
           <span className="block font-medium break-words">{w.title}</span>
           <span className="text-sm text-muted-foreground">{w.user_name}</span>
         </span>
-        <span className={cn(SIDE, "max-sm:pl-9")}>
+        <span className={cn(SIDE, "@max-2xl:pl-9")}>
           <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} className={PRIZE} />
           <span className="flex gap-2">
             <Button
@@ -444,7 +444,7 @@ function OfferRow({
             </span>
           )}
         </span>
-        <span className={cn(SIDE, "max-sm:pl-12")}>
+        <span className={cn(SIDE, "@max-2xl:pl-12")}>
           <PrizeBadge amountMinor={o.amount_minor} prize={o.prize} className={PRIZE} />
           {challenge && !waiting && (
             <Button
@@ -536,7 +536,9 @@ function WonRow({
           <span className="block font-medium break-words">{w.title}</span>
           <span className="text-sm text-muted-foreground">{line.join(" · ")}</span>
         </span>
-        <span className={cn(SIDE, named && w.source !== "family" ? "max-sm:pl-9" : "max-sm:pl-7")}>
+        <span
+          className={cn(SIDE, named && w.source !== "family" ? "@max-2xl:pl-9" : "@max-2xl:pl-7")}
+        >
           <PrizeBadge amountMinor={w.amount_minor} prize={w.prize} className={PRIZE} />
           {mayHandle && toGive && (
             <Button

@@ -68,7 +68,10 @@ export function PocketCard({
     );
 
   return (
-    <section className="panel grid gap-5 p-(--panel-pad)" aria-label={pocket.name}>
+    <section
+      className="panel grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-(--panel-pad)"
+      aria-label={pocket.name}
+    >
       <div className="flex items-center gap-4">
         <span className="tile size-12 [&_svg]:size-5" style={tileStyle("rewards")}>
           <PiggyBank strokeWidth={1.75} />
@@ -134,7 +137,7 @@ export function PocketCard({
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("pocket.historyEmpty")}</p>
         ) : (
-          <ul className="grid gap-1.5 text-sm">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-sm">
             {history.slice(0, all ? undefined : SHOWN).map((e) => (
               <li key={e.id} className="flex items-baseline gap-3">
                 <span className="w-16 shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
@@ -143,7 +146,12 @@ export function PocketCard({
                 <span className="min-w-0 flex-1 truncate">
                   {e.note || t(`pocket.kinds.${e.kind}`)}
                 </span>
-                <span className={cn("tabular-nums", e.amount_minor < 0 && "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    "shrink-0 whitespace-nowrap tabular-nums",
+                    e.amount_minor < 0 && "text-muted-foreground",
+                  )}
+                >
                   {e.amount_minor > 0 ? "+" : ""}
                   {money(e.amount_minor)}
                 </span>
