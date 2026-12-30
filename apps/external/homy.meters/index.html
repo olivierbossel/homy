@@ -3,10 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    <title>Meter readings</title>
     <link rel="stylesheet" href="app.css" />
     <script type="module" src="app.js"></script>
   </head>
-  <body>
-    <main id="app"></main>
+  <body hidden>
+    <form id="add">
+      <label><span data-t="meter">Meter</span><input name="meter" list="meters" required maxlength="80" /></label>
+      <datalist id="meters"></datalist>
+      <label><span data-t="value">Reading</span><input name="value" type="number" step="any" min="0" required /></label>
+      <label><span data-t="read_on">Date</span><input name="read_on" type="date" required /></label>
+      <label class="check"><input name="family" type="checkbox" /><span data-t="family">Share with the family</span></label>
+      <button type="button" data-t="add">Add</button>
+    </form>
+    <p id="problem" role="alert"></p>
+    <main id="readings" aria-live="polite"></main>
   </body>
 </html>

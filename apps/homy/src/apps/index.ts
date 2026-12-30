@@ -1,5 +1,6 @@
 import { APP_IDS, type AppId, useEnabledApps, useIsGuest } from "@homy/core";
 import { useMemo } from "react";
+import { useExternalModules } from "@/external";
 import { type AppManifest, coreModules, type ModuleDef } from "@/lib/modules";
 import { manifest as calendar } from "./calendar/manifest";
 import { manifest as chores } from "./chores/manifest";
@@ -40,9 +41,10 @@ export function useCoreModules(): ModuleDef[] {
   );
 }
 
-/** The navigation: core modules, then the apps that are on. */
+/** The navigation: core modules, the apps that are on, then the external ones. */
 export function useModules(): ModuleDef[] {
   const apps = useApps();
   const core = useCoreModules();
-  return useMemo(() => [...core, ...apps], [core, apps]);
+  const external = useExternalModules();
+  return useMemo(() => [...core, ...apps, ...external], [core, apps, external]);
 }

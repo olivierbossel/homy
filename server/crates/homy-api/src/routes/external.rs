@@ -14,7 +14,7 @@ use axum::{
 use homy_core::{
     Error, Result,
     external::{
-        self, Allow, Caller, ExternalApp, Install, MemberApp, Opened,
+        self, AllowExternal, Caller, ExternalApp, InstallExternal, MemberApp, OpenedExternal,
         records::{self, ListQuery, NewRecord, Record, RecordPage, UpdateRecord},
     },
 };
@@ -49,13 +49,13 @@ async fn list_external_apps(State(s): State<AppState>, a: Auth) -> Result<Json<V
 }
 
 /// Install an app, or grant what its new version also asks for. Owner only.
-#[utoipa::path(put, path = "/external-apps/{app}", tag = "external-apps", request_body = Install,
+#[utoipa::path(put, path = "/external-apps/{app}", tag = "external-apps", request_body = InstallExternal,
     responses((status = 204), (status = 403), (status = 404), (status = 409)))]
 async fn install_external_app(
     State(s): State<AppState>,
     a: Auth,
     Path(app): Path<String>,
-    Json(i): Json<Install>,
+    Json(i): Json<InstallExternal>,
 ) -> Result<StatusCode> {
     external::install(&s.db, &a, &app, i).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -134,12 +134,12 @@ async fn set_external_app_member(
 
 /// What the app may do with a member's own data: each adult for themselves, the owner for a child.
 #[utoipa::path(put, path = "/external-apps/{app}/allowed/{user_id}", tag = "external-apps",
-    request_body = Allow, responses((status = 204), (status = 403), (status = 404)))]
+    request_body = AllowExternal, responses((status = 204), (status = 403), (status = 404)))]
 async fn allow_external_app(
     State(s): State<AppState>,
     a: Auth,
     Path((app, user)): Path<(String, Uuid)>,
-    Json(p): Json<Allow>,
+    Json(p): Json<AllowExternal>,
 ) -> Result<StatusCode> {
     external::allow(&s.db, &a, &app, user, p).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -147,12 +147,12 @@ async fn allow_external_app(
 
 /// Open an app: the address of its frame, and a token for Homy's page to call with.
 #[utoipa::path(post, path = "/external-apps/{app}/open", tag = "external-apps",
-    responses((status = 200, body = Opened), (status = 403), (status = 404)))]
+    responses((status = 200, body = OpenedExternal), (status = 403), (status = 404)))]
 async fn open_external_app(
     State(s): State<AppState>,
     a: Auth,
     Path(app): Path<String>,
-) -> Result<Json<Opened>> {
+) -> Result<Json<OpenedExternal>> {
     Ok(Json(external::open(&s.db, &a, &app).await?))
 }
 
@@ -276,7 +276,7 @@ fn policy(host: &str, ticket: &str) -> Option<HeaderValue> {
     HeaderValue::from_str(&format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own}; style-src {own} \
          'unsafe-inline'; img-src {own} data: blob:; font-src {own}; connect-src 'none'; \
-         worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'"
+         worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
     ))
     .ok()
 }

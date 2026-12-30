@@ -32,6 +32,7 @@ const COLUMNS: &str = "id, space_id, data, version, created_by, created_at, upda
 #[into_params(parameter_in = Query)]
 pub struct ListQuery {
     /// `all` (the selected spaces), `mine`, `family` or a space's id.
+    #[param(value_type = Option<String>)]
     pub space: Option<SpaceFilter>,
     /// A field to sort by, `-field` from the highest. The newest first without it.
     pub sort: Option<String>,

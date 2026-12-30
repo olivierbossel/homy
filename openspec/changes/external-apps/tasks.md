@@ -13,22 +13,22 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 
 ## 1. Install, frame and records
 ### Server
-- [ ] 1.1 Tables: installations, members' answers, tickets, records
-- [ ] 1.2 Packages built into the server; their manifests, checked by unit tests
-- [ ] 1.3 Install, accept new permissions, turn on and off, per member, remove
-- [ ] 1.4 `/ext-frame/<ticket>/…` with its policy; app tokens and `AuthVia::App`
-- [ ] 1.5 `/api/ext/v1/me` and `/records`: spaces, roles, versions, limits, pages
-- [ ] 1.6 Logs
+- [x] 1.1 Tables: installations, members' answers, tickets, records
+- [x] 1.2 Packages built into the server; their manifests, checked by unit tests
+- [x] 1.3 Install, accept new permissions, turn on and off, per member, remove
+- [x] 1.4 `/ext-frame/<ticket>/…` with its policy; app tokens and `AuthVia::App`
+- [x] 1.5 `/api/ext/v1/me` and `/records`: spaces, roles, versions, limits, pages
+- [x] 1.6 Logs
 ### App
-- [ ] 1.7 A content policy for the web and Tauri; file and HTML previews still work
-- [ ] 1.8 The frame and its bridge, in `apps/homy/src/external/`
-- [ ] 1.9 Household settings → Apps: the list, consent, remove; each member's controls
+- [ ] 1.7 A policy that Homy's page adds to itself before the first app; file and HTML previews still work
+- [x] 1.8 The frame and its bridge, in `apps/homy/src/external/`
+- [x] 1.9 Household settings → Apps: the list, consent, remove; each member's controls
 - [ ] 1.10 Navigation, palette, Today cards; strings in English and French
 ### Tests
 - [ ] 1.11 Server: each refusal of the spec, for an admin, a member, a child, a guest and another household
-- [ ] 1.12 End to end: install, allow, add a record, second member, turn off, remove; with the keyboard alone; on a phone
+- [x] 1.12 End to end: install, allow, add a record, second member, turn off, remove; with the keyboard alone; on a phone
 - [ ] 1.13 End to end: a hostile app that tries the network, Homy's page, navigation and another app's records
-- [ ] 1.14 The page joins `comfortable-ui`, `long-pages`, `keyboard` and `cursor`
+- [x] 1.14 The page joins `comfortable-ui`, `long-pages`, `keyboard` and `cursor`
 
 ## 2. SDK and example
 ### App
@@ -45,11 +45,11 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 - [ ] 3.2 Each member's answer, and the owner's for a child
 - [ ] 3.3 `/api/ext` stays closed in the agents' catalog
 ### App
-- [ ] 3.4 The member's question on first opening, and changing the answer in Settings
+- [x] 3.4 The member's question on first opening, and changing the answer in Settings
 - [ ] 3.5 Meter readings adds a task to read the meters
 ### Tests
 - [ ] 3.6 Server: every permission granted, not granted, refused by the member, and with the built-in app off
-- [ ] 3.7 End to end: a member refuses and the app still opens
+- [x] 3.7 End to end: a member refuses and the app still opens
 
 ## 4. Assistant, exports and documentation
 ### Server

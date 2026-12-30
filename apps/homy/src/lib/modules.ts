@@ -7,7 +7,10 @@ export interface ModuleDef {
   id: string;
   path: string;
   icon: LucideIcon;
-  /** The letter that jumps here after `g` (`g` then `t` opens Today). Unique across modules. */
+  /**
+   * The letter that jumps here after `g` (`g` then `t` opens Today). Unique across modules; empty
+   * for an external app, which has none.
+   */
   key: string;
   /** Preferred in the mobile dock. */
   dock?: boolean;
@@ -73,7 +76,10 @@ export interface AppManifest extends ModuleDef {
 }
 
 /** Painted tile background for a module (see `--tile-*` in index.css). */
-export const tileStyle = (id: string) => ({ background: `var(--tile-${id})` });
+export const tileStyle = (id: string) => ({
+  // An external app (`publisher.name`) has no colors of its own.
+  background: `var(--tile-${id.includes(".") ? "external" : id})`,
+});
 
 /** Always on, before the apps. */
 export const coreModules: ModuleDef[] = [

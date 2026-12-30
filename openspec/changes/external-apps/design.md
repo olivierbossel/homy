@@ -77,12 +77,14 @@ None of this is built now; each is needed before the first package from outside:
 - Each file is sent with `Referrer-Policy: no-referrer`, `nosniff`, and a policy: `sandbox allow-scripts; default-src 'none'`,
   then scripts, styles, images and fonts from this ticket's own path, `connect-src 'none'`, `form-action 'none'`,
   `base-uri 'none'`, `frame-src 'none'`. The `sandbox` in the header holds even when somebody opens the address by itself.
-- `connect-src` doesn't stop a frame from navigating itself to an address that carries data. Homy's own pages therefore get a
-  `frame-src` policy, on the web (`web.rs`) and in Tauri, whose `csp` is `null` today. Previews that use `blob:` and `srcdoc`
-  (`file-preview.tsx`, `sealed-page.tsx`) must keep working.
+- `connect-src` doesn't stop a frame from navigating itself to an address that carries data. Before it shows
+  the first app, Homy's page therefore adds to itself a policy that only lets frames load `<server>/ext-frame/` and `blob:`
+  (`seal.ts`). A policy added this way can't be loosened, so a page sealed for another server loads again. It is the same code
+  on the web and in Tauri, where the server's address is only known at run time. Previews that use `blob:` and `srcdoc`
+  (`file-preview.tsx`, `sealed-page.tsx`) keep working.
 - A link outside goes through `homy.openLink`: Homy shows the whole address and asks.
 
-- `webrtc 'block'` is ignored by Chromium and WebKit, which then send packets out. The server therefore puts one line before every
+- `webrtc 'block'` is ignored by Chromium and WebKit, which then send packets out, so the policy leaves it out. The server therefore puts one line before every
   script of a package, which deletes `RTCPeerConnection`. No script runs without it: inline scripts, `eval` and workers are
   refused, and a frame inside the frame has another origin, whose objects are out of reach.
 

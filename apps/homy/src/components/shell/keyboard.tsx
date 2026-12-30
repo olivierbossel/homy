@@ -273,7 +273,7 @@ export function KeyboardShortcuts() {
     [[["?"]], "keyboard.help"],
   ];
   const go: [string, string][] = [
-    ...modules.map((m) => [m.key, `nav.${m.id}`] as [string, string]),
+    ...modules.filter((m) => m.key).map((m) => [m.key, `nav.${m.id}`] as [string, string]),
     ...others.map((s) => [s.key, s.label] as [string, string]),
   ];
 

@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { useApps, useCoreModules } from "@/apps";
 import { reportProblem } from "@/components/report-problem";
 import { useSpaceName } from "@/components/spaces";
+import { useExternalModules } from "@/external";
 import { errorMessage } from "@/lib/errors";
 import { pageActions } from "@/lib/page-actions";
 import { CORE, sectionApp, useSettingsContext } from "@/routes/settings-sections";
@@ -55,6 +56,7 @@ export function useCommands(): Command[] {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const apps = useApps();
   const core = useCoreModules();
+  const external = useExternalModules();
   const guest = useIsGuest();
   const me = useMe().data;
   const household = useCurrentHousehold();
@@ -82,7 +84,7 @@ export function useCommands(): Command[] {
   }));
 
   const places: Command[] = [
-    ...core.map((m) => ({
+    ...[...core, ...external].map((m) => ({
       id: `go:${m.path}`,
       label: t(`nav.${m.id}`),
       keywords: keywords(m.id),

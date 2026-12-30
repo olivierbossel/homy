@@ -372,6 +372,14 @@ async fn each_member_answers_for_their_own_data(db: PgPool) {
 
     ok(&app, "PUT", &allowed(&ana_id), &ana, yes.clone()).await;
     ok(&app, "PUT", &allowed(&kid_id), &t, yes).await;
+    // The owner reads back what they answered for the child; Ana's answer is hers alone.
+    let list = ok(&app, "GET", &format!("{APP}/members"), &t, Value::Null).await;
+    let answer = |id: &str| {
+        let m = list.as_array().unwrap().iter().find(|m| m["user_id"] == id);
+        m.unwrap()["child_allows"].clone()
+    };
+    assert_eq!(answer(&kid_id), json!(true));
+    assert_eq!(answer(&ana_id), Value::Null);
     let me = ok(&app, "GET", "/api/ext/v1/me", &hers, Value::Null).await;
     assert_eq!(me["permissions"], json!(["todo:read"]));
     ok(

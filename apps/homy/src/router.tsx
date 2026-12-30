@@ -26,6 +26,7 @@ import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { CrashScreen } from "@/components/crash-screen";
 import { AppShell } from "@/components/shell/app-shell";
+import { ExternalPage } from "@/external/page";
 import { usePhoneOfferDue } from "@/lib/phone-offer";
 import { AdminPage, adminSearch } from "@/routes/admin";
 import { AuthorizePage } from "@/routes/authorize";
@@ -245,6 +246,8 @@ const routeTree = root.addChildren([
         ]);
       }),
     ),
+    // The app's id is in the address: the page says so when the member doesn't have it.
+    createRoute({ getParentRoute: () => app, path: "/x/$app", component: ExternalPage }),
     // The four apps Money replaced: old links and bookmarks land in Money.
     ...Object.entries(OLD_MONEY_PATHS).map(([path, to]) =>
       createRoute({

@@ -35,6 +35,7 @@ export * from "./hooks/auth";
 export * from "./hooks/channels";
 export * from "./hooks/connections";
 export * from "./hooks/digests";
+export * from "./hooks/external";
 export * from "./hooks/file-edit";
 export * from "./hooks/file-shares";
 export * from "./hooks/files";

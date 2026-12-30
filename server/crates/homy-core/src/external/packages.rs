@@ -31,7 +31,7 @@ pub const PERMISSIONS: &[&str] = &[
 /// A text in the languages of the app; English is always there.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Words {
+pub struct AppWords {
     pub en: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fr: Option<String>,
@@ -70,13 +70,13 @@ pub struct Collection {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Manifest {
+pub struct ExternalManifest {
     pub manifest: u32,
     pub id: String,
     pub version: String,
     pub sdk: u32,
-    pub name: Words,
-    pub description: Words,
+    pub name: AppWords,
+    pub description: AppWords,
     pub icon: String,
     pub page: String,
     #[serde(default)]
@@ -136,7 +136,7 @@ impl FieldType {
 }
 
 pub struct Package {
-    pub manifest: Manifest,
+    pub manifest: ExternalManifest,
     files: &'static [(&'static str, &'static [u8])],
 }
 
@@ -157,14 +157,19 @@ macro_rules! package {
     ($dir:literal: $($file:literal),+ $(,)?) => {
         (
             include_str!(concat!("../../../../../apps/external/", $dir, "/homy-app.json")),
-            &[$(($file, include_bytes!(concat!("../../../../../apps/external/", $dir, "/", $file)) as &[u8])),+] as &[_],
+            &[
+                ("homy.js", include_bytes!("../../../../../packages/app-sdk/homy.js") as &[u8]),
+                $(($file, include_bytes!(concat!("../../../../../apps/external/", $dir, "/", $file)) as &[u8])),+
+            ] as &[File],
         )
     };
 }
 
-/// Every package. A new one is a folder in `apps/external/` and its line here.
-const SOURCES: &[(&str, &[(&str, &[u8])])] =
-    &[package!("homy.meters": "index.html", "app.js", "app.css")];
+/// A file's name and its content.
+type File = (&'static str, &'static [u8]);
+
+/// Every package: its manifest and its files. A new one is a folder in `apps/external/` and its line here.
+const SOURCES: &[(&str, &[File])] = &[package!("homy.meters": "index.html", "app.js", "app.css")];
 
 static PACKAGES: LazyLock<Vec<Package>> = LazyLock::new(|| {
     SOURCES

@@ -7679,6 +7679,641 @@
         }
       }
     },
+    "/api/ext/v1/me": {
+      "get": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "The member who has the app open. No email address.",
+        "operationId": "ext_me",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtMe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ext/v1/records/{collection}": {
+      "get": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "Records of a collection, in the selected spaces.",
+        "operationId": "ext_records",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "`all` (the selected spaces), `mine`, `family` or a space's id.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "A field to sort by, `-field` from the highest. The newest first without it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "description": "Only the records whose `field` is `equals`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "equals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "Add a record.",
+        "operationId": "ext_add_record",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ext/v1/records/{collection}/{id}": {
+      "get": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "One record.",
+        "operationId": "ext_record",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "Change a record, from the version that was read.",
+        "operationId": "ext_update_record",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "Delete a record.",
+        "operationId": "ext_delete_record",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps": {
+      "get": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "The packages that come with Homy: all of them for the owner, for others those they have.",
+        "operationId": "list_external_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalApp"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}": {
+      "put": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Install an app, or grant what its new version also asks for. Owner only.",
+        "operationId": "install_external_app",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallExternal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Remove an app and its records, for every member. Owner only.",
+        "operationId": "remove_external_app",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Turn an app on or off for the household; its records stay. Owner only.",
+        "operationId": "update_external_app",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}/allowed/{user_id}": {
+      "put": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "What the app may do with a member's own data: each adult for themselves, the owner for a child.",
+        "operationId": "allow_external_app",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowExternal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}/members": {
+      "get": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Who has the app. Owner only.",
+        "operationId": "external_app_members",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberApp"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}/members/{user_id}": {
+      "put": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Turn the app on or off for one member. Owner only.",
+        "operationId": "set_external_app_member",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}/open": {
+      "post": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "Open an app: the address of its frame, and a token for Homy's page to call with.",
+        "operationId": "open_external_app",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedExternal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/external-apps/{app}/usage": {
+      "get": {
+        "tags": [
+          "external-apps"
+        ],
+        "summary": "How many records removing the app would delete. Owner only.",
+        "operationId": "external_app_usage",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalUsage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/files/app-passwords": {
       "get": {
         "tags": [
@@ -22855,6 +23490,21 @@
           }
         }
       },
+      "AllowExternal": {
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Among the granted ones. Empty refuses."
+          }
+        }
+      },
       "Allowance": {
         "type": "object",
         "required": [
@@ -23135,6 +23785,25 @@
             }
           }
         }
+      },
+      "AppWords": {
+        "type": "object",
+        "description": "A text in the languages of the app; English is always there.",
+        "required": [
+          "en"
+        ],
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "fr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Appointment": {
         "type": "object",
@@ -24505,6 +25174,24 @@
             "minimum": 0
           }
         }
+      },
+      "Collection": {
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "Completion": {
         "type": "object",
@@ -26470,6 +27157,17 @@
           "both"
         ]
       },
+      "Enabled": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "Encoders": {
         "type": "object",
         "description": "The encoders this server has (JPEG always; the others through ffmpeg).",
@@ -26915,6 +27613,154 @@
           }
         }
       },
+      "ExtMe": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "permissions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the app may do for this member."
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ExternalApp": {
+        "type": "object",
+        "description": "A package, and what this household and this member made of it.",
+        "required": [
+          "manifest",
+          "installed",
+          "enabled",
+          "mine",
+          "granted",
+          "wants"
+        ],
+        "properties": {
+          "allowed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What this member allows; `null` until they answered."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "On for the household."
+          },
+          "granted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the owner granted."
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "The household has it."
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ExternalManifest"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "This member has it."
+          },
+          "wants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the package asks for that the owner hasn't granted."
+          }
+        }
+      },
+      "ExternalManifest": {
+        "type": "object",
+        "required": [
+          "manifest",
+          "id",
+          "version",
+          "sdk",
+          "name",
+          "description",
+          "icon",
+          "page"
+        ],
+        "properties": {
+          "collections": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Collection"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "$ref": "#/components/schemas/AppWords"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/components/schemas/AppWords"
+          },
+          "page": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sdk": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExternalStorage": {
         "type": "string",
         "enum": [
@@ -26922,6 +27768,18 @@
           "admins",
           "owners"
         ]
+      },
+      "ExternalUsage": {
+        "type": "object",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Extraction": {
         "type": "object",
@@ -27117,6 +27975,33 @@
             "description": "Shown once; append to `/api/calendar/feed.ics?token=`."
           }
         }
+      },
+      "Field": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FieldType": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "boolean",
+          "date",
+          "datetime",
+          "money",
+          "texts"
+        ]
       },
       "FileKind": {
         "type": "string",
@@ -29100,6 +29985,21 @@
           }
         ],
         "description": "What an entry is about."
+      },
+      "InstallExternal": {
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The permissions the owner saw and grants: all that the package asks for."
+          }
+        }
       },
       "InstanceAbout": {
         "type": "object",
@@ -31324,6 +32224,33 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "MemberApp": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "enabled"
+        ],
+        "properties": {
+          "child_allows": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a child, whether the app may use their data: the owner answers. An adult's own answer\nis theirs alone, and `null` here."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
           },
           "user_id": {
             "type": "string",
@@ -33605,6 +34532,28 @@
           }
         }
       },
+      "NewRecord": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "The member's own space unless named (or Family, when they chose it for new items)."
+              }
+            ]
+          }
+        }
+      },
       "NewReport": {
         "type": "object",
         "required": [
@@ -34444,6 +35393,28 @@
               "$ref": "#/components/schemas/Service"
             },
             "description": "The services this member can turn on with it."
+          }
+        }
+      },
+      "OpenedExternal": {
+        "type": "object",
+        "description": "What Homy's page needs to open an app. The frame only gets its address.",
+        "required": [
+          "frame",
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "frame": {
+            "type": "string",
+            "description": "The address of the app's page, from the server's root."
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
@@ -35780,6 +36751,68 @@
               "null"
             ],
             "description": "The model to use there; the provider's own when absent."
+          }
+        }
+      },
+      "Record": {
+        "type": "object",
+        "required": [
+          "id",
+          "space_id",
+          "data",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "data": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RecordPage": {
+        "type": "object",
+        "required": [
+          "records",
+          "total"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -42012,6 +43045,34 @@
               "null"
             ],
             "description": "Only for children."
+          }
+        }
+      },
+      "UpdateRecord": {
+        "type": "object",
+        "required": [
+          "data",
+          "version"
+        ],
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to this space."
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version the change was made from."
           }
         }
       },

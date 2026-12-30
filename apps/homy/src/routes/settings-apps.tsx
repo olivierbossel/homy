@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { allApps } from "@/apps";
 import { Switch } from "@/components/ui/switch";
+import { ExternalApps } from "@/external/settings";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { Section } from "./settings-ui";
@@ -126,21 +127,24 @@ export function AppSettings() {
   // Shown until the household has been refetched, so the switches don't flicker back.
   const [pending, setPending] = useState<AppId[] | null>(null);
   return (
-    <Section title={t("apps.title")} hint={t("apps.hint")}>
-      <AppList
-        value={pending ?? enabled}
-        readOnly={!owner}
-        onChange={(next) => {
-          setPending(next);
-          save.mutate(next, {
-            onError: (err) => toast.error(errorMessage(err, t)),
-            onSettled: () => setPending(null),
-          });
-        }}
-      />
-      <p className="mt-4 text-sm text-muted-foreground">
-        {owner ? t("apps.core") : t("apps.ownerOnly")}
-      </p>
-    </Section>
+    <div className="grid gap-(--panel-gap,1.5rem)">
+      <Section title={t("apps.title")} hint={t("apps.hint")}>
+        <AppList
+          value={pending ?? enabled}
+          readOnly={!owner}
+          onChange={(next) => {
+            setPending(next);
+            save.mutate(next, {
+              onError: (err) => toast.error(errorMessage(err, t)),
+              onSettled: () => setPending(null),
+            });
+          }}
+        />
+        <p className="mt-4 text-sm text-muted-foreground">
+          {owner ? t("apps.core") : t("apps.ownerOnly")}
+        </p>
+      </Section>
+      <ExternalApps owner={owner} />
+    </div>
   );
 }

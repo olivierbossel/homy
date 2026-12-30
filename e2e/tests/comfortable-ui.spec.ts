@@ -1,5 +1,5 @@
 import { sideways, smallControls } from "./comfort";
-import { admin, api, household, type Member, signedIn, upload } from "./helpers";
+import { admin, api, externalApp, household, type Member, signedIn, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** Every module, settings and administration page a household owner opens. */
@@ -19,6 +19,7 @@ const PAGES = [
   "/photos",
   "/todo",
   "/chores",
+  "/x/homy.meters",
   "/money/accounts",
   "/money/budget",
   "/money/bills",
@@ -57,6 +58,7 @@ async function furnished() {
       name: "Garden",
     }),
     await api("POST", "/api/contacts", owner.token, { kind: "person", given_name: "Claire" }),
+    await externalApp(owner),
   ];
   for (const r of made) expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
   return { owner, members };

@@ -1,1 +1,101 @@
-body { margin: 0; }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 4px;
+  background: transparent;
+  color: var(--foreground);
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 140px;
+  font-size: 14px;
+}
+.check {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+input:not([type="checkbox"]) {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+button.remove {
+  background: transparent;
+  color: var(--destructive);
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+h2 {
+  margin: 28px 0 4px;
+  font-size: 18px;
+  font-weight: 500;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+}
+li strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+li span {
+  color: var(--muted-foreground);
+}
+li button {
+  margin-left: auto;
+}
+#problem {
+  color: var(--destructive);
+}
+#problem:empty {
+  display: none;
+}
+
+/* Until the form works: what is typed before would be lost. */
+body[hidden] {
+  display: none;
+}

@@ -1,5 +1,5 @@
 import { sideways, smallControls } from "./comfort";
-import { api, household, type Member, signedIn } from "./helpers";
+import { api, externalApp, household, type Member, signedIn } from "./helpers";
 import { expect, type Locator, type Page, test } from "./test";
 
 /** Every page with a bar: its title, and the main action it shows (nothing to add on some). */
@@ -11,6 +11,7 @@ const PAGES = [
   { path: "/shopping", title: "Shopping", main: "New list" },
   { path: "/todo", title: "Todo", main: "New to-do list" },
   { path: "/chores", title: "Chores", main: "New chore" },
+  { path: "/x/homy.meters", title: "Meter readings" },
   { path: "/inbox", title: "Inbox", main: "Upload" },
   { path: "/files?path=shared/Files", title: "Files", main: "Add" },
   { path: "/shared", title: "Shared" },
@@ -65,6 +66,7 @@ for (const part of [0, 1, 2]) {
   test(`the tools of every page follow the member (${part + 1}) @mobile`, async ({ browser }) => {
     test.setTimeout(90_000);
     const { owner } = await household();
+    await externalApp(owner);
     const page = await signedIn(browser, owner);
     for (const { path, title, main } of PAGES.filter((_, i) => i % 3 === part)) {
       await test.step(path, async () => {
@@ -91,6 +93,7 @@ for (const part of [0, 1, 2]) {
 test("the bar fits a small phone in French @mobile", async ({ browser }) => {
   test.setTimeout(90_000);
   const { owner } = await household();
+  await externalApp(owner);
   const page = await signedIn(browser, owner, {
     language: "fr",
     viewport: { width: 360, height: 740 },

@@ -282,6 +282,18 @@ export const FEATURES: { tag: string; name: string; blurb: string; group: Group 
     blurb: "The health check, to watch over the server.",
     group: "Running the server",
   },
+  {
+    tag: "external-apps",
+    name: "Added apps",
+    blurb: "Add a sealed app, choose who has it and what it may use.",
+    group: "Connections",
+  },
+  {
+    tag: "ext",
+    name: "For added apps",
+    blurb: "What an added app itself calls, with its own token.",
+    group: "Connections",
+  },
 ];
 
 const METHODS = ["get", "post", "put", "patch", "delete", "head", "options"];

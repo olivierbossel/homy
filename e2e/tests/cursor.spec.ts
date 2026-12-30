@@ -1,5 +1,5 @@
 import { withoutPointer } from "./comfort";
-import { household, signedIn, upload } from "./helpers";
+import { externalApp, household, signedIn, upload } from "./helpers";
 import { expect, test } from "./test";
 
 test("everything clickable shows the pointer cursor, on every page", async ({ browser }) => {
@@ -10,6 +10,7 @@ test("everything clickable shows the pointer cursor, on every page", async ({ br
     type: "text/plain",
     bytes: "The lease of the flat.",
   });
+  await externalApp(owner);
   const page = await signedIn(browser, owner);
   for (const path of [
     "/",
@@ -25,6 +26,7 @@ test("everything clickable shows the pointer cursor, on every page", async ({ br
     "/photos",
     "/todo",
     "/chores",
+    "/x/homy.meters",
     "/settings",
     "/household",
   ]) {

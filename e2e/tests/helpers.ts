@@ -112,6 +112,15 @@ export async function household(
   return { owner, members: out };
 }
 
+/** Meter readings, the external app that comes with Homy, for the owner's household. */
+export async function externalApp(owner: Member) {
+  const r = await api("PUT", "/api/external-apps/homy.meters", owner.token, {
+    permissions: ["todo:read", "todo:write"],
+  });
+  expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+  return r;
+}
+
 /** A page signed in as `member` (the session lives in localStorage), in English by default. */
 export async function signedIn(
   browser: Browser,

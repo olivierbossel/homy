@@ -1,4 +1,4 @@
-import { household, signedIn } from "./helpers";
+import { externalApp, household, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** What has focus: its accessible text, whether focus shows, and whether it can be seen. */
@@ -174,6 +174,7 @@ test("arrow keys move through a list; Home and End jump to its ends", async ({ b
 test("every page can be walked with Tab, focus always visible", async ({ browser }) => {
   test.setTimeout(120_000);
   const { owner } = await household();
+  await externalApp(owner);
   const page = await signedIn(browser, owner);
   const paths = [
     "/",
@@ -189,6 +190,7 @@ test("every page can be walked with Tab, focus always visible", async ({ browser
     "/todo",
     "/photos",
     "/chores",
+    "/x/homy.meters",
     "/settings",
     "/household",
     "/household/logs",

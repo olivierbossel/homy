@@ -11,6 +11,7 @@ import todo from "./apps/todo.ts";
 import type { Seed, Step } from "./context.ts";
 import channels from "./core/channels.ts";
 import connections from "./core/connections.ts";
+import external from "./core/external.ts";
 import files from "./core/files.ts";
 import inbox from "./core/inbox.ts";
 import reports from "./core/reports.ts";
@@ -31,6 +32,7 @@ const STEPS: [string, Step][] = [
   ["Chores", chores],
   ["Inbox", inbox],
   ["Files", files],
+  ["Added apps", external],
   ["Storage", storage],
   ["Connected accounts (fake mail)", connections],
   ["Channels (fake Telegram and WhatsApp)", channels],

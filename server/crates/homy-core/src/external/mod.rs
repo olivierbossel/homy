@@ -10,7 +10,7 @@ use crate::households::Role;
 use crate::members::Profile;
 use crate::{Error, Result, new_id};
 use chrono::{DateTime, Duration, Utc};
-use packages::{Manifest, Package};
+use packages::{ExternalManifest, Package};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
@@ -44,7 +44,7 @@ const ROW: &str = "SELECT i.id, i.app, i.granted, i.enabled, m.enabled AS member
 /// A package, and what this household and this member made of it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ExternalApp {
-    pub manifest: Manifest,
+    pub manifest: ExternalManifest,
     /// The household has it.
     pub installed: bool,
     /// On for the household.
@@ -60,13 +60,13 @@ pub struct ExternalApp {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-pub struct Install {
+pub struct InstallExternal {
     /// The permissions the owner saw and grants: all that the package asks for.
     pub permissions: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-pub struct Allow {
+pub struct AllowExternal {
     /// Among the granted ones. Empty refuses.
     pub permissions: Vec<String>,
 }
@@ -76,11 +76,14 @@ pub struct MemberApp {
     pub user_id: Uuid,
     pub name: String,
     pub enabled: bool,
+    /// For a child, whether the app may use their data: the owner answers. An adult's own answer
+    /// is theirs alone, and `null` here.
+    pub child_allows: Option<bool>,
 }
 
 /// What Homy's page needs to open an app. The frame only gets its address.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Opened {
+pub struct OpenedExternal {
     /// The address of the app's page, from the server's root.
     pub frame: String,
     pub token: String,
@@ -174,7 +177,7 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ExternalApp>> {
         .collect())
 }
 
-fn missing(m: &Manifest, granted: &[String]) -> Vec<String> {
+fn missing(m: &ExternalManifest, granted: &[String]) -> Vec<String> {
     m.permissions
         .iter()
         .filter(|p| !granted.contains(p))
@@ -184,7 +187,7 @@ fn missing(m: &Manifest, granted: &[String]) -> Vec<String> {
 
 /// Install a package, or grant what a new version also asks for. The owner sends back what they
 /// saw, so that a package that changed meanwhile asks again.
-pub async fn install(db: &PgPool, ctx: &AuthContext, app: &str, i: Install) -> Result<()> {
+pub async fn install(db: &PgPool, ctx: &AuthContext, app: &str, i: InstallExternal) -> Result<()> {
     ctx.require(Role::Owner)?;
     let m = &packages::get(app)?.manifest;
     if !missing(m, &i.permissions).is_empty() || i.permissions.len() != m.permissions.len() {
@@ -248,8 +251,9 @@ pub async fn remove(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<()> {
 pub async fn members(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<Vec<MemberApp>> {
     ctx.require(Role::Owner)?;
     let r = row(db, ctx, ctx.user_id, app).await?;
-    let rows: Vec<(Uuid, String, Profile, Option<bool>)> = sqlx::query_as(
-        "SELECT u.id, u.name, h.profile, m.enabled FROM household_members h
+    let rows: Vec<(Uuid, String, Profile, Option<bool>, bool)> = sqlx::query_as(
+        "SELECT u.id, u.name, h.profile, m.enabled,
+                COALESCE(cardinality(m.allowed) > 0, false) FROM household_members h
          JOIN users u ON u.id = h.user_id
          LEFT JOIN ext_members m ON m.installation_id = $2 AND m.user_id = u.id
          WHERE h.household_id = $1 AND h.profile <> 'guest' ORDER BY h.joined_at",
@@ -260,10 +264,11 @@ pub async fn members(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<Vec<Me
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(user_id, name, profile, enabled)| MemberApp {
+        .map(|(user_id, name, profile, enabled, allowed)| MemberApp {
             user_id,
             name,
             enabled: enabled.unwrap_or(profile == Profile::Adult),
+            child_allows: (profile == Profile::Child).then_some(allowed),
         })
         .collect())
 }
@@ -299,7 +304,13 @@ pub async fn set_member(
 
 /// What an app may do with the data of `user`: each adult answers for themselves, the owner for a
 /// child.
-pub async fn allow(db: &PgPool, ctx: &AuthContext, app: &str, user: Uuid, a: Allow) -> Result<()> {
+pub async fn allow(
+    db: &PgPool,
+    ctx: &AuthContext,
+    app: &str,
+    user: Uuid,
+    a: AllowExternal,
+) -> Result<()> {
     let profile = if user == ctx.user_id {
         ctx.policy.profile
     } else {
@@ -337,7 +348,7 @@ pub async fn allow(db: &PgPool, ctx: &AuthContext, app: &str, user: Uuid, a: All
 }
 
 /// Open an app, or give an open one a new token. Only for someone at Homy's page.
-pub async fn open(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<Opened> {
+pub async fn open(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<OpenedExternal> {
     let AuthVia::Session(session) = ctx.via else {
         return Err(Error::Forbidden("open this in Homy".into()));
     };
@@ -373,7 +384,7 @@ pub async fn open(db: &PgPool, ctx: &AuthContext, app: &str) -> Result<Opened> {
         .await?;
     }
     tx.commit().await?;
-    Ok(Opened {
+    Ok(OpenedExternal {
         frame: format!("/ext-frame/{ticket}/{}", package.manifest.page),
         token,
         expires_at,

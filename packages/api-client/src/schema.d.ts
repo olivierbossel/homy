@@ -2589,6 +2589,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ext/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member who has the app open. No email address. */
+        get: operations["ext_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/records/{collection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Records of a collection, in the selected spaces. */
+        get: operations["ext_records"];
+        put?: never;
+        /** Add a record. */
+        post: operations["ext_add_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ext/v1/records/{collection}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One record. */
+        get: operations["ext_record"];
+        /** Change a record, from the version that was read. */
+        put: operations["ext_update_record"];
+        post?: never;
+        /** Delete a record. */
+        delete: operations["ext_delete_record"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The packages that come with Homy: all of them for the owner, for others those they have. */
+        get: operations["list_external_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps/{app}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Install an app, or grant what its new version also asks for. Owner only. */
+        put: operations["install_external_app"];
+        post?: never;
+        /** Remove an app and its records, for every member. Owner only. */
+        delete: operations["remove_external_app"];
+        options?: never;
+        head?: never;
+        /** Turn an app on or off for the household; its records stay. Owner only. */
+        patch: operations["update_external_app"];
+        trace?: never;
+    };
+    "/api/external-apps/{app}/allowed/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** What the app may do with a member's own data: each adult for themselves, the owner for a child. */
+        put: operations["allow_external_app"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps/{app}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who has the app. Owner only. */
+        get: operations["external_app_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps/{app}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn the app on or off for one member. Owner only. */
+        put: operations["set_external_app_member"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps/{app}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open an app: the address of its frame, and a token for Homy's page to call with. */
+        post: operations["open_external_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-apps/{app}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many records removing the app would delete. Owner only. */
+        get: operations["external_app_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/app-passwords": {
         parameters: {
             query?: never;
@@ -7842,6 +8017,10 @@ export interface components {
             can_write: boolean;
             request: components["schemas"]["AuthorizeRequest"];
         };
+        AllowExternal: {
+            /** @description Among the granted ones. Empty refuses. */
+            permissions: string[];
+        };
         Allowance: {
             /** Format: int64 */
             amount_minor: number;
@@ -7951,6 +8130,11 @@ export interface components {
         AppInfo: {
             id: components["schemas"]["AppId"];
             requires: components["schemas"]["AppId"][];
+        };
+        /** @description A text in the languages of the app; English is always there. */
+        AppWords: {
+            en: string;
+            fr?: string | null;
         };
         /** @description An appointment or deadline a letter sets. */
         Appointment: {
@@ -8506,6 +8690,11 @@ export interface components {
         ClearResult: {
             /** Format: int64 */
             cleared: number;
+        };
+        Collection: {
+            fields: {
+                [key: string]: components["schemas"]["Field"];
+            };
         };
         Completion: {
             /** Format: date-time */
@@ -9256,6 +9445,9 @@ export interface components {
          * @enum {string}
          */
         EditedVersions: "original" | "edited" | "both";
+        Enabled: {
+            enabled: boolean;
+        };
         /** @description The encoders this server has (JPEG always; the others through ffmpeg). */
         Encoders: {
             avif: boolean;
@@ -9449,8 +9641,53 @@ export interface components {
             /** @description Its public half (`age1…`). */
             recipient: string;
         };
+        ExtMe: {
+            /** Format: uuid */
+            id: string;
+            language?: string | null;
+            name: string;
+            /** @description What the app may do for this member. */
+            permissions: string[];
+            time_zone?: string | null;
+        };
+        /** @description A package, and what this household and this member made of it. */
+        ExternalApp: {
+            /** @description What this member allows; `null` until they answered. */
+            allowed?: string[] | null;
+            /** @description On for the household. */
+            enabled: boolean;
+            /** @description What the owner granted. */
+            granted: string[];
+            /** @description The household has it. */
+            installed: boolean;
+            manifest: components["schemas"]["ExternalManifest"];
+            /** @description This member has it. */
+            mine: boolean;
+            /** @description What the package asks for that the owner hasn't granted. */
+            wants: string[];
+        };
+        ExternalManifest: {
+            collections?: {
+                [key: string]: components["schemas"]["Collection"];
+            };
+            description: components["schemas"]["AppWords"];
+            icon: string;
+            id: string;
+            /** Format: int32 */
+            manifest: number;
+            name: components["schemas"]["AppWords"];
+            page: string;
+            permissions?: string[];
+            /** Format: int32 */
+            sdk: number;
+            version: string;
+        };
         /** @enum {string} */
         ExternalStorage: "off" | "admins" | "owners";
+        ExternalUsage: {
+            /** Format: int64 */
+            records: number;
+        };
         /** @description What the reader found in a file. */
         Extraction: {
             /**
@@ -9524,6 +9761,12 @@ export interface components {
             /** @description Shown once; append to `/api/calendar/feed.ics?token=`. */
             token: string;
         };
+        Field: {
+            required?: boolean;
+            type: components["schemas"]["FieldType"];
+        };
+        /** @enum {string} */
+        FieldType: "text" | "number" | "boolean" | "date" | "datetime" | "money" | "texts";
         /**
          * @description What a file is in Homy.
          * @enum {string}
@@ -10235,6 +10478,10 @@ export interface components {
             /** @enum {string} */
             kind: "subscription";
             suggestion: components["schemas"]["SubscriptionSuggestion"];
+        };
+        InstallExternal: {
+            /** @description The permissions the owner saw and grants: all that the package asks for. */
+            permissions: string[];
         };
         /** @description The server's version, its database and the last backup made before an update. */
         InstanceAbout: {
@@ -11018,6 +11265,17 @@ export interface components {
             name: string;
             profile: components["schemas"]["Profile"];
             role: components["schemas"]["Role"];
+            /** Format: uuid */
+            user_id: string;
+        };
+        MemberApp: {
+            /**
+             * @description For a child, whether the app may use their data: the owner answers. An adult's own answer
+             *     is theirs alone, and `null` here.
+             */
+            child_allows?: boolean | null;
+            enabled: boolean;
+            name: string;
             /** Format: uuid */
             user_id: string;
         };
@@ -11847,6 +12105,10 @@ export interface components {
             starts_at?: string | null;
             title?: string;
         };
+        NewRecord: {
+            data: Record<string, never>;
+            space?: null | components["schemas"]["Space"];
+        };
         NewReport: {
             /** @description `web`, `desktop`, `ios` or `android`. */
             platform?: string | null;
@@ -12154,6 +12416,14 @@ export interface components {
             servers: components["schemas"]["Servers"];
             /** @description The services this member can turn on with it. */
             services: components["schemas"]["Service"][];
+        };
+        /** @description What Homy's page needs to open an app. The frame only gets its address. */
+        OpenedExternal: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The address of the app's page, from the server's root. */
+            frame: string;
+            token: string;
         };
         Organized: {
             /**
@@ -12705,6 +12975,26 @@ export interface components {
             kind: components["schemas"]["ProviderKind"];
             /** @description The model to use there; the provider's own when absent. */
             model?: string | null;
+        };
+        Record: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            data: Record<string, never>;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            space_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
+        RecordPage: {
+            records: components["schemas"]["Record"][];
+            /** Format: int64 */
+            total: number;
         };
         /** @description A regular payment a contract sets. */
         Recurring: {
@@ -14746,6 +15036,15 @@ export interface components {
             storage_quota_bytes?: number | null;
             /** @description Only for children. */
             uploads_need_approval?: boolean | null;
+        };
+        UpdateRecord: {
+            data: Record<string, never>;
+            space?: null | components["schemas"]["Space"];
+            /**
+             * Format: int32
+             * @description The version the change was made from.
+             */
+            version: number;
         };
         /** @description A partial change. `null` clears a value, which then follows the environment again. */
         UpdateRemoteSettings: {
@@ -20589,6 +20888,500 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Event"];
                 };
+            };
+        };
+    };
+    ext_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtMe"];
+                };
+            };
+        };
+    };
+    ext_records: {
+        parameters: {
+            query?: {
+                /** @description `all` (the selected spaces), `mine`, `family` or a space's id. */
+                space?: string;
+                /** @description A field to sort by, `-field` from the highest. The newest first without it. */
+                sort?: string;
+                /** @description Only the records whose `field` is `equals`. */
+                field?: string;
+                equals?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                collection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPage"];
+                };
+            };
+        };
+    };
+    ext_add_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRecord"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_update_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRecord"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ext_delete_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_external_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalApp"][];
+                };
+            };
+        };
+    };
+    install_external_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallExternal"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_external_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_external_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Enabled"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    allow_external_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowExternal"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    external_app_members: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberApp"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_external_app_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Enabled"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    open_external_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedExternal"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    external_app_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUsage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
