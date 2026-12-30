@@ -40,7 +40,17 @@ export function App() {
   // The icon's menu speaks the window's language.
   useEffect(() => {
     if (!i18n.language) return;
-    const words = ["running", "stopped", "starting", "stopping", "failed", "open", "start", "stop"];
+    const words = [
+      "running",
+      "stopped",
+      "starting",
+      "stopping",
+      "restarting",
+      "failed",
+      "open",
+      "start",
+      "stop",
+    ];
     void native.trayWords({
       ...Object.fromEntries(words.map((w) => [w, t(`serverApp.${w}`)])),
       show: t("serverApp.trayShow"),
