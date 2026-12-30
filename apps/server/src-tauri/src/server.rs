@@ -239,6 +239,7 @@ impl Server {
         });
         let me = self.clone();
         let (binary, config) = (binary.to_path_buf(), config.to_path_buf());
+        let (watcher, watched) = (self.clone(), (binary.clone(), config.clone()));
         std::thread::spawn(move || {
             for line in BufReader::new(out.unwrap()).lines().map_while(Result::ok) {
                 if let Ok(event) = serde_json::from_str(&line) {
@@ -248,6 +249,25 @@ impl Server {
             // Its stdout closes when it ends.
             me.ended(run, &binary, &config);
         });
+        // Unless a program it started holds it open (Postgres, a language model).
+        std::thread::spawn(move || {
+            while watcher.goes_on(run) {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            // Its last words are read first.
+            std::thread::sleep(Duration::from_secs(1));
+            watcher.ended(run, &watched.0, &watched.1);
+        });
+    }
+
+    /// Whether the process of this run is still there.
+    fn goes_on(&self, run: u64) -> bool {
+        let mut inner = self.lock();
+        inner.run == run
+            && inner
+                .child
+                .as_mut()
+                .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 
     fn on(&self, run: u64, event: Event) {
@@ -294,7 +314,8 @@ impl Server {
     fn ended(&self, run: u64, binary: &Path, config: &Path) {
         let child = {
             let mut inner = self.lock();
-            if inner.run != run {
+            // Seen twice: its stdout closed, and the process ended.
+            if inner.run != run || inner.child.is_none() {
                 return;
             }
             inner.stdin = None;
@@ -629,5 +650,17 @@ esac; done"#
         assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
         let runs = std::fs::read_to_string(config.with_file_name("runs")).unwrap();
         assert_eq!(runs.lines().count(), 1);
+    }
+
+    /// What the server started may outlive it, and hold its stdout open.
+    #[test]
+    fn a_crash_is_seen_while_a_program_it_started_goes_on() {
+        let _alone = alone();
+        let (bin, config) = stand_in("held", &format!("{READY}\nsleep 20 &\nexit 9"));
+        let (s, rx) = server();
+        let begun = Instant::now();
+        s.start(&bin, &config);
+        until(&rx, Phase::Failed);
+        assert!(begun.elapsed() < Duration::from_secs(8));
     }
 }
