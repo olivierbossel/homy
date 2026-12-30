@@ -48,6 +48,7 @@ function Consent() {
   const switchTo = useSwitchHousehold();
   const [read, setRead] = useState(true);
   const [write, setWrite] = useState(false);
+  const [remove, setRemove] = useState(false);
   const [logs, setLogs] = useState(false);
 
   if (stale || me.isPending) return null;
@@ -65,10 +66,12 @@ function Consent() {
   const a = agent.data;
   if (!a) return null;
   const canWrite = write && read && a.may_write;
+  const canDelete = remove && canWrite;
   const canLogs = logs && a.may_read_logs;
   const rights = [
     { id: "read", on: read, set: setRead, off: false },
     ...(a.may_write ? [{ id: "write", on: canWrite, set: setWrite, off: !read }] : []),
+    ...(a.may_write ? [{ id: "delete", on: canDelete, set: setRemove, off: !canWrite }] : []),
     ...(a.may_read_logs ? [{ id: "logs", on: canLogs, set: setLogs, off: false }] : []),
   ] as const;
   const busy = allow.isPending || allow.isSuccess;
@@ -80,7 +83,13 @@ function Consent() {
         onSubmit={(e) => {
           e.preventDefault();
           allow.mutate(
-            { request, can_read: read, can_write: canWrite, can_logs: canLogs },
+            {
+              request,
+              can_read: read,
+              can_write: canWrite,
+              can_delete: canDelete,
+              can_logs: canLogs,
+            },
             { onSuccess: (r) => window.location.assign(r.redirect_url) },
           );
         }}

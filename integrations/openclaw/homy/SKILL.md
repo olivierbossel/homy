@@ -47,7 +47,15 @@ environment and acts as the member who owns the token.
   naturally ("CHF 84.50 by Thursday 31 December").
 - Exit code 2 means the tool refused the input (the message says why); fix the arguments and try
   again once. Exit code 1 is a connection or token problem: tell the member what the script printed.
-- Homy cannot delete anything through this skill; point the member to the app for that.
+- When no tool does what the member asks (files, budgets, savings goals, chores, albums…), search the
+  rest of Homy, read the operation's arguments, then run it with the tool it names:
+
+  ```bash
+  {baseDir}/scripts/homy.sh call find_operations '{"query":"savings goal"}'
+  {baseDir}/scripts/homy.sh call find_operations '{"operation":"create_goal"}'
+  {baseDir}/scripts/homy.sh call operation_read '{"operation":"list_goals"}'
+  ```
+- Before `delete_event` or `operation_delete`, say exactly what will go and wait for the member's yes.
 
 ## Filing a photo or document
 

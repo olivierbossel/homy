@@ -5,6 +5,7 @@ pub mod config;
 pub mod discovery;
 pub mod extract;
 pub mod managed;
+pub mod mcp;
 pub mod options;
 pub mod remote;
 pub mod routes;
@@ -120,6 +121,12 @@ async fn not_found() -> Error {
 pub fn app(state: AppState) -> Router {
     let (router, doc) = build();
     let doc = Arc::new(doc);
+    // The routes as agents run them, inside a request to /mcp.
+    let platform = Arc::new(mcp::Platform::new(
+        router.clone(),
+        state.clone(),
+        doc.clone(),
+    ));
 
     let origins: Vec<HeaderValue> = state
         .config
@@ -157,9 +164,14 @@ pub fn app(state: AppState) -> Router {
             "/api/connections/oauth/callback",
             get(routes::connections::sign_in_callback),
         )
-        .route(
-            "/mcp",
-            get(routes::assistant::mcp_get).post(routes::assistant::mcp_post),
+        .merge(
+            Router::new()
+                .route(
+                    "/mcp",
+                    get(mcp::not_here).delete(mcp::not_here).post(mcp::post),
+                )
+                .layer(axum::extract::DefaultBodyLimit::max(mcp::MAX_REQUEST))
+                .layer(axum::Extension(platform)),
         )
         // Sign-in for AI agents: OAuth, for /mcp only.
         .merge(routes::oauth::public())

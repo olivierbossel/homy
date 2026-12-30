@@ -124,10 +124,25 @@ pub async fn never_framed(r: Request, next: Next) -> Response {
 /// one, the answer says where to sign in.
 pub struct Agent(pub AuthContext);
 
+/// Programs send no origin; a web page does, and must be one of Homy's own (against DNS rebinding).
+fn origin_allowed(s: &AppState, headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let own = s.public_url();
+    origin.to_str().is_ok_and(|o| {
+        s.config.allowed_origins.iter().any(|a| a == o)
+            || own.is_some_and(|u| u.trim_end_matches('/') == o)
+    })
+}
+
 impl FromRequestParts<AppState> for Agent {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, s: &AppState) -> Result<Self, Response> {
+        if !origin_allowed(s, &parts.headers) {
+            return Err(StatusCode::FORBIDDEN.into_response());
+        }
         let token = bearer(parts).unwrap_or_default();
         let ctx = if token.starts_with(oauth_server::ACCESS_PREFIX) {
             oauth_server::authenticate(&s.db, &token).await

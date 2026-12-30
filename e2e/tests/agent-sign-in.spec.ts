@@ -61,6 +61,13 @@ test("a member allows an agent with the keyboard, then disconnects it", async ({
   await expect(read).toBeChecked();
   await expect(write).not.toBeChecked();
   await expect(logs).not.toBeChecked();
+  // Deleting is a choice of its own, once it may change things.
+  const remove = page.getByRole("switch", { name: "Delete things" });
+  await expect(remove).toBeDisabled();
+  await write.focus();
+  await page.keyboard.press("Space");
+  await expect(remove).toBeEnabled();
+  await expect(remove).not.toBeChecked();
 
   await logs.focus();
   await page.keyboard.press("Space");
@@ -81,14 +88,17 @@ test("a member allows an agent with the keyboard, then disconnects it", async ({
   const names = list.json.result.tools.map((x: { name: string }) => x.name);
   expect(names).toContain("logs_overview");
   expect(names).toContain("overview");
-  expect(names).not.toContain("add_event");
+  expect(names).toContain("add_event");
+  expect(names).toContain("operation_change");
+  expect(names).not.toContain("delete_event");
+  expect(names).not.toContain("operation_delete");
 
   await page.goto("/settings/tokens");
   const row = page
     .getByRole("list", { name: "Connected agents" })
     .getByRole("listitem")
     .filter({ hasText: "Claude" });
-  await expect(row).toContainText("Look things up · Read logs");
+  await expect(row).toContainText("Look things up · Add and change things · Read logs");
   await row.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Disconnect" })).toBeVisible();
   await page.keyboard.press("Escape");

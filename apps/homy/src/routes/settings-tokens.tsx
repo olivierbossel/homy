@@ -61,6 +61,7 @@ function ConnectedAgents() {
           const may = [
             a.can_read && t("agents.read"),
             a.can_write && t("agents.write"),
+            a.can_delete && t("agents.delete"),
             a.can_logs && t("agents.logs"),
           ].filter(Boolean);
           return (

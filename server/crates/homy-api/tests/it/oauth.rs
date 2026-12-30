@@ -6,10 +6,10 @@ use homy_core::connections::oauth::challenge;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const VERIFIER: &str = "a-verifier-long-enough-to-be-accepted-0123456789";
+pub const VERIFIER: &str = "a-verifier-long-enough-to-be-accepted-0123456789";
 const BACK: &str = "https://claude.ai/api/mcp/auth_callback";
 const BASE: &str = "https://homy.example.ch";
-const ENV: &[(&str, &str)] = &[("HOMY_PUBLIC_URL", BASE), ("HOMY_ALLOW_SIGNUP", "true")];
+pub const ENV: &[(&str, &str)] = &[("HOMY_PUBLIC_URL", BASE), ("HOMY_ALLOW_SIGNUP", "true")];
 
 async fn form(app: &Router, path: &str, pairs: &[(&str, &str)]) -> (u16, Value) {
     let body = homy_core::connections::oauth::query(pairs);
@@ -24,7 +24,7 @@ async fn form(app: &Router, path: &str, pairs: &[(&str, &str)]) -> (u16, Value) 
     )
 }
 
-async fn client(app: &Router) -> String {
+pub async fn client(app: &Router) -> String {
     let r = send(
         app,
         "POST",
@@ -38,7 +38,7 @@ async fn client(app: &Router) -> String {
     r.json["client_id"].as_str().unwrap().to_string()
 }
 
-fn request(client: &str) -> Value {
+pub fn request(client: &str) -> Value {
     json!({
         "client_id": client, "redirect_uri": BACK, "response_type": "code",
         "code_challenge": challenge(VERIFIER), "code_challenge_method": "S256",
@@ -59,7 +59,7 @@ async fn allow(app: &Router, member: &str, client: &str, rights: [bool; 3]) -> T
     .await
 }
 
-fn code_of(r: &TestResponse) -> String {
+pub fn code_of(r: &TestResponse) -> String {
     assert_eq!(r.status, 200, "{:?}", r.json);
     let url = r.json["redirect_url"].as_str().unwrap();
     assert!(url.starts_with(BACK), "{url}");
@@ -71,7 +71,7 @@ fn code_of(r: &TestResponse) -> String {
     rest.split('&').next().unwrap().to_string()
 }
 
-async fn exchange(app: &Router, client: &str, code: &str, verifier: &str) -> (u16, Value) {
+pub async fn exchange(app: &Router, client: &str, code: &str, verifier: &str) -> (u16, Value) {
     form(
         app,
         "/oauth/token",
@@ -100,7 +100,12 @@ async fn refresh(app: &Router, client: &str, token: &str) -> (u16, Value) {
 }
 
 /// An agent the member allowed: its access and refresh tokens.
-async fn agent(app: &Router, member: &str, client: &str, rights: [bool; 3]) -> (String, String) {
+pub async fn agent(
+    app: &Router,
+    member: &str,
+    client: &str,
+    rights: [bool; 3],
+) -> (String, String) {
     let code = code_of(&allow(app, member, client, rights).await);
     let (status, t) = exchange(app, client, &code, VERIFIER).await;
     assert_eq!(status, 200, "{t}");
@@ -113,7 +118,7 @@ async fn rpc(app: &Router, token: Option<&str>, method: &str, params: Value) -> 
     send(app, "POST", "/mcp", token, Some(body)).await
 }
 
-async fn tools(app: &Router, token: &str) -> Vec<String> {
+pub async fn tools(app: &Router, token: &str) -> Vec<String> {
     let r = rpc(app, Some(token), "tools/list", json!({})).await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     r.json["result"]["tools"]
@@ -125,7 +130,7 @@ async fn tools(app: &Router, token: &str) -> Vec<String> {
 }
 
 /// What a tool answered, and whether it failed.
-async fn call(app: &Router, token: &str, name: &str, args: Value) -> (String, bool) {
+pub async fn call(app: &Router, token: &str, name: &str, args: Value) -> (String, bool) {
     let r = rpc(
         app,
         Some(token),
@@ -140,7 +145,7 @@ async fn call(app: &Router, token: &str, name: &str, args: Value) -> (String, bo
     )
 }
 
-async fn member_of(app: &Router, owner: &str, email: &str, role: &str) -> String {
+pub async fn member_of(app: &Router, owner: &str, email: &str, role: &str) -> String {
     let inv = send(
         app,
         "POST",

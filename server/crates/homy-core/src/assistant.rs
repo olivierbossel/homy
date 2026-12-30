@@ -10,8 +10,8 @@ use crate::members::Profile;
 use crate::{calendar, inbox, money, new_id};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
-pub use homy_ai::ToolCall;
-use homy_ai::{ChatMessage, ChatRequest, ToolResult, ToolSpec};
+use homy_ai::{ChatMessage, ChatRequest, ToolResult};
+pub use homy_ai::{ToolCall, ToolSpec};
 use homy_logs::{Entry, Level};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -404,11 +404,39 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
     }
 }
 
+/// Whether a tool adds or changes something: in Homy, or in the member's mail account.
+pub fn changes(name: &str) -> bool {
+    // Reading a message can save its attachments.
+    matches!(
+        name,
+        "share_item" | "mail_draft" | "mail_send" | "mail_read"
+    ) || apps::is_write(name)
+}
+
+/// Whether a tool deletes something.
+pub fn deletes(name: &str) -> bool {
+    name == "delete_event"
+}
+
+/// Run one tool, and keep in the logs which one and how it went: never what it was asked or what it
+/// found.
+pub async fn call_logged(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> {
+    let started = std::time::Instant::now();
+    let r = call(ctx, name, input).await;
+    let e = match &r {
+        Ok(_) => Entry::new(Level::Info, "tool.called", name),
+        Err(e) => Entry::new(Level::Info, "tool.failed", format!("{name} failed")).code(e.code()),
+    };
+    e.took(started.elapsed())
+        .with("tool", name)
+        .with("app", apps::tool_owner(name).map(AppId::as_str))
+        .record();
+    r
+}
+
 /// Run a tool call and turn the outcome into a result for the model.
 pub async fn run(ctx: &ToolCtx<'_>, c: &ToolCall) -> ToolResult {
-    let started = std::time::Instant::now();
-    let mut tool_failed = None;
-    let (content, is_error) = match call(ctx, &c.name, c.input.clone()).await {
+    let (content, is_error) = match call_logged(ctx, &c.name, c.input.clone()).await {
         Ok(v) => {
             let mut s = v.to_string();
             if s.len() > MAX_RESULT_CHARS {
@@ -421,26 +449,11 @@ pub async fn run(ctx: &ToolCtx<'_>, c: &ToolCall) -> ToolResult {
             (s, false)
         }
         Err(Error::Internal(e)) => {
-            tool_failed = Some("internal");
             tracing::error!(error = %e, tool = %c.name, "assistant tool failed");
             ("Error: internal error".into(), true)
         }
-        Err(e) => {
-            tool_failed = Some(e.code());
-            (format!("Error: {e}"), true)
-        }
+        Err(e) => (format!("Error: {e}"), true),
     };
-    // Which tool, never what it was asked or what it found.
-    let e = match tool_failed {
-        None => Entry::new(Level::Info, "tool.called", &c.name),
-        Some(code) => {
-            Entry::new(Level::Info, "tool.failed", format!("{} failed", c.name)).code(code)
-        }
-    };
-    e.took(started.elapsed())
-        .with("tool", c.name.as_str())
-        .with("app", apps::tool_owner(&c.name).map(AppId::as_str))
-        .record();
     ToolResult {
         id: c.id.clone(),
         name: c.name.clone(),

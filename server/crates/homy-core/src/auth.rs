@@ -55,6 +55,8 @@ pub struct AuthContext {
 pub struct AgentRights {
     /// The household's tools.
     pub tools: bool,
+    /// Deleting, for one that may change things.
+    pub delete: bool,
     /// The logs, for owners and installation admins.
     pub logs: bool,
 }
@@ -63,6 +65,7 @@ impl Default for AgentRights {
     fn default() -> Self {
         Self {
             tools: true,
+            delete: true,
             logs: false,
         }
     }

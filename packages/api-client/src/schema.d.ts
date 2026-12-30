@@ -7835,6 +7835,8 @@ export interface components {
             transaction_id?: string | null;
         };
         Allow: {
+            /** @description Delete, for one that may change things. */
+            can_delete?: boolean;
             can_logs: boolean;
             can_read: boolean;
             can_write: boolean;
@@ -8609,6 +8611,7 @@ export interface components {
             ticket?: string | null;
         };
         ConnectedAgent: {
+            can_delete: boolean;
             can_logs: boolean;
             can_read: boolean;
             can_write: boolean;

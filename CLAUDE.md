@@ -29,6 +29,11 @@ Calendar, Contacts, Shopping, Todo). Each app has one folder per layer:
   `homy-api/src/routes/apps/<id>.rs`; the registry is `homy-core/src/apps/mod.rs` (`AppId`).
 - client: `packages/core/src/apps/<id>.ts` (hooks) and `apps/homy/src/apps/<id>/` (`page.tsx`,
   `manifest.ts`, optional `today.tsx`); the registry is `apps/homy/src/apps/index.ts`.
+- AI agents (`/mcp`, `homy-api/src/mcp/`) reach a new route by themselves, through `find_operations`. `mcp/catalog.rs`
+  says which areas (API tags) are open to them and which routes stay with the member; its tests fail when a new area, or a
+  route that may reach people, secrets or delete, isn't decided on. Document each route (its `///` line is what agents
+  search), and write a tool in `tools.rs` only for what members ask for often. Data with a setting for agents of its own
+  (calendars, address books, mail) is only reached through tools that check it.
 - A turned-off app answers 404 (app routers carry their `AppId`), and its tools, Today cards and
   links to it disappear. Never reach into another app's data unless the app is on (`AppSet`).
 

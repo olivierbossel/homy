@@ -22837,6 +22837,10 @@
           "can_logs"
         ],
         "properties": {
+          "can_delete": {
+            "type": "boolean",
+            "description": "Delete, for one that may change things."
+          },
           "can_logs": {
             "type": "boolean"
           },
@@ -24717,10 +24721,14 @@
           "name",
           "can_read",
           "can_write",
+          "can_delete",
           "can_logs",
           "created_at"
         ],
         "properties": {
+          "can_delete": {
+            "type": "boolean"
+          },
           "can_logs": {
             "type": "boolean"
           },

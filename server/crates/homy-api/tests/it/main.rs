@@ -60,6 +60,7 @@ mod logs;
 mod mail_invitations;
 mod mailboxes;
 mod managed;
+mod mcp;
 mod members;
 mod merchants;
 mod mine_first;

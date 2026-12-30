@@ -199,6 +199,9 @@ pub struct Allow {
     pub request: AuthorizeRequest,
     pub can_read: bool,
     pub can_write: bool,
+    /// Delete, for one that may change things.
+    #[serde(default)]
+    pub can_delete: bool,
     pub can_logs: bool,
 }
 
@@ -296,6 +299,7 @@ pub async fn allow(db: &PgPool, ctx: &AuthContext, issuer: &str, a: Allow) -> Re
     in_person(ctx)?;
     check(db, issuer, &a.request).await?;
     let can_write = a.can_write && ctx.policy.assistant_can_write;
+    let can_delete = a.can_delete && can_write;
     let can_read = a.can_read || can_write;
     if !can_read && !a.can_logs {
         return Err(Error::validation("choose what the agent may do"));
@@ -309,8 +313,9 @@ pub async fn allow(db: &PgPool, ctx: &AuthContext, issuer: &str, a: Allow) -> Re
     let (code, hash) = generate_token(CODE_PREFIX);
     let mut tx = db.begin().await?;
     sqlx::query(
-        "INSERT INTO oauth_grants (id, client_id, user_id, household_id, can_read, can_write, can_logs)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO oauth_grants (id, client_id, user_id, household_id, can_read, can_write, can_delete,
+           can_logs)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(grant)
     .bind(&a.request.client_id)
@@ -318,6 +323,7 @@ pub async fn allow(db: &PgPool, ctx: &AuthContext, issuer: &str, a: Allow) -> Re
     .bind(ctx.household_id)
     .bind(can_read)
     .bind(can_write)
+    .bind(can_delete)
     .bind(a.can_logs)
     .execute(&mut *tx)
     .await?;
@@ -534,21 +540,26 @@ pub async fn revoke(db: &PgPool, token: &str) -> OAuthResult<()> {
 
 /// The member an agent acts for, from its access token. For the MCP endpoint only.
 pub async fn authenticate(db: &PgPool, token: &str) -> Result<AuthContext> {
-    let row: Option<(Uuid, Uuid, Uuid, bool, bool, bool)> = sqlx::query_as(
+    let row: Option<(Uuid, Uuid, Uuid, bool, bool, bool, bool)> = sqlx::query_as(
         "UPDATE oauth_grants g SET last_used_at = now()
          FROM oauth_tokens t
          WHERE t.token_hash = $1 AND t.kind = 'access' AND t.expires_at > now()
            AND g.id = t.grant_id AND g.revoked_at IS NULL
-         RETURNING g.id, g.user_id, g.household_id, g.can_read, g.can_write, g.can_logs",
+         RETURNING g.id, g.user_id, g.household_id, g.can_read, g.can_write, g.can_delete,
+           g.can_logs",
     )
     .bind(hash_token(token))
     .fetch_optional(db)
     .await?;
-    let (id, user, household, read, write, logs) =
+    let (id, user, household, read, write, delete, logs) =
         row.ok_or_else(|| Error::Unauthorized("invalid or expired token".into()))?;
     let mut ctx = crate::members::context_via(db, household, user, AuthVia::Agent(id)).await?;
     ctx.policy.assistant_can_write &= write;
-    ctx.rights = auth::AgentRights { tools: read, logs };
+    ctx.rights = auth::AgentRights {
+        tools: read,
+        delete,
+        logs,
+    };
     Ok(ctx)
 }
 
@@ -560,6 +571,7 @@ pub struct ConnectedAgent {
     pub name: String,
     pub can_read: bool,
     pub can_write: bool,
+    pub can_delete: bool,
     pub can_logs: bool,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
@@ -568,7 +580,7 @@ pub struct ConnectedAgent {
 /// The agents the member allowed in this household that finished connecting.
 pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ConnectedAgent>> {
     Ok(sqlx::query_as(
-        "SELECT g.id, c.name, g.can_read, g.can_write, g.can_logs, g.created_at, g.last_used_at
+        "SELECT g.id, c.name, g.can_read, g.can_write, g.can_delete, g.can_logs, g.created_at, g.last_used_at
          FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
          WHERE g.user_id = $1 AND g.household_id = $2 AND g.revoked_at IS NULL
            AND EXISTS (SELECT 1 FROM oauth_tokens t

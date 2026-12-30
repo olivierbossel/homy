@@ -613,7 +613,9 @@ export const fr: Messages = {
     read: "Consulter",
     readHint: "Tout ce que vous voyez dans les apps de ce foyer.",
     write: "Ajouter et modifier",
-    writeHint: "Par exemple des événements ou des articles de courses. Il ne peut rien supprimer.",
+    writeHint: "Dans les apps que vous utilisez, comme des événements, des budgets ou des albums.",
+    delete: "Supprimer",
+    deleteHint: "Certaines choses ne se récupèrent pas, comme ce qui est vidé de la corbeille.",
     logs: "Lire les journaux",
     logsHint: "Pour comprendre pourquoi quelque chose n'a pas marché dans Homy.",
     neverMore:

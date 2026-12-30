@@ -12,6 +12,11 @@ use uuid::Uuid;
 #[derive(Clone, Copy)]
 pub struct NoGuests;
 
+/// The member an agent on `/mcp` acts for, on a request made inside the server: it can't come from
+/// outside. Only [`Auth`] takes it, so what needs the member in person stays closed to agents.
+#[derive(Clone)]
+pub struct Acting(pub AuthContext);
+
 /// Authenticated request context. Rejects with 401/403, and 404 on a turned-off app's routes.
 pub struct Auth(pub AuthContext);
 
@@ -26,10 +31,15 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = Error;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Error> {
-        let token =
-            bearer(parts).ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
-        let household = household_header(parts)?;
-        let ctx = homy_core::auth::authenticate(&state.db, &token, household).await?;
+        let ctx = match parts.extensions.get::<Acting>() {
+            Some(Acting(ctx)) => ctx.clone(),
+            None => {
+                let token = bearer(parts)
+                    .ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
+                let household = household_header(parts)?;
+                homy_core::auth::authenticate(&state.db, &token, household).await?
+            }
+        };
         note_item(parts, state).await;
         // Routes of an app carry its id: a turned-off app answers as if it did not exist.
         if let Some(app) = parts.extensions.get::<AppId>() {
