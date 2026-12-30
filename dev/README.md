@@ -11,6 +11,9 @@ pnpm dev           # the app; sign in on http://127.0.0.1:8787
 pnpm server        # later: the same API on the same data, without reseeding
 ```
 
+In the worktree of a task, `forklift demo` does all of this at once (`scripts/demo.mjs`): the API and the app at an address of
+their own, on a database (`homy_dev_lane_…`) and a `data-dev/` that go away once the task is merged.
+
 | Member | Email | Password | |
 |---|---|---|---|
 | Olivier Bossel | olivier.bossel@gmail.com | 0l1v13r | owner, installation admin, English |

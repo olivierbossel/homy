@@ -117,7 +117,9 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 The rules at the end of this file ("Working with others in this repository") hold here. What is particular to Homy:
 - `forklift check` and `forklift land` run lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`;
   `forklift full` runs every test of both on the open release, else on `main` (settings in `forklift.json`, details in `e2e/README.md`).
-- Check by yourself, show the work, then ask before merging and into which branch. Once the person agreed: land, give the
+- Check by yourself, show the work, then ask before merging and into which branch. Show it with `forklift demo`
+  (`scripts/demo.mjs`): the app on the Bossel data at an address of its own. Give that address, the page and a member to sign in as
+  (`dev/README.md`), never commands. The first start loads the data for about 6 minutes: start it in the background before the checks. `pnpm server` in a worktree would share the ports of the person's own. Once the person agreed: land, give the
   worktree back, then start `forklift full --due` in the background and go on. It doesn't hold back `**TASK COMPLETED**`: the next session reads its result with `forklift status`.
 - A quick change of looks or words (corners, colors, a label) goes straight in the main checkout, with lint, types and a
   look in the app. What can hide, move or cover something, and any change of behavior, data or server, takes a worktree.

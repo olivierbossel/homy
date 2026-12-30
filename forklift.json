@@ -45,5 +45,10 @@
   },
   "check": ["lint", "typecheck", "unit", "server", "browser"],
   "full": ["lint", "typecheck", "unit", "server-all", "browser-all"],
-  "prepare": ["server-build"]
+  "prepare": ["server-build"],
+  "demo": {
+    "run": "node scripts/demo.mjs",
+    "clean": "node scripts/demo.mjs --clean",
+    "wait": 900
+  }
 }
