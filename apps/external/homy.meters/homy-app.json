@@ -1,0 +1,23 @@
+{
+  "manifest": 1,
+  "id": "homy.meters",
+  "version": "1.0.0",
+  "sdk": 1,
+  "name": { "en": "Meter readings", "fr": "Relevés de compteurs" },
+  "description": {
+    "en": "Electricity, water and heating, reading after reading",
+    "fr": "Électricité, eau et chauffage, relevé après relevé"
+  },
+  "icon": "gauge",
+  "page": "index.html",
+  "permissions": ["todo:read", "todo:write"],
+  "collections": {
+    "readings": {
+      "fields": {
+        "meter": { "type": "text", "required": true },
+        "value": { "type": "number", "required": true },
+        "read_on": { "type": "date", "required": true }
+      }
+    }
+  }
+}

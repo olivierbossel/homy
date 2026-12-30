@@ -41,6 +41,7 @@ mod documents_entries;
 mod documents_ocr;
 mod documents_organize;
 mod documents_search;
+mod external_apps;
 mod file_shares;
 mod file_versions;
 mod files_find;

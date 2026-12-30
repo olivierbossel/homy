@@ -64,7 +64,7 @@ async fn receive(
 ) -> Result<(StatusCode, Json<InboxItem>)> {
     let up = super::upload::read(form, s.config.max_upload_bytes).await?;
     let default_source = match a.via {
-        AuthVia::ApiToken(_) | AuthVia::Agent(_) | AuthVia::Internal => "agent",
+        AuthVia::ApiToken(_) | AuthVia::Agent(_) | AuthVia::App(_) | AuthVia::Internal => "agent",
         AuthVia::Session(_) => "app",
     };
     let input = Incoming {

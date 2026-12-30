@@ -75,6 +75,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::digests::router())
         .merge(routes::storage::router())
         .merge(routes::files::router())
+        .merge(routes::external::router())
         .merge(routes::share::router())
         .merge(routes::signatures::router())
         .merge(routes::uploads::router())
@@ -175,6 +176,11 @@ pub fn app(state: AppState) -> Router {
         )
         // Sign-in for AI agents: OAuth, for /mcp only.
         .merge(routes::oauth::public())
+        // The files of an external app, for its sealed frame.
+        .route(
+            "/ext-frame/{ticket}/{*path}",
+            get(routes::external::frame_file),
+        )
         // CalDAV for calendar apps (Basic auth with an app password).
         .route("/.well-known/caldav", any(routes::dav::well_known))
         .route("/.well-known/carddav", any(routes::dav::well_known))

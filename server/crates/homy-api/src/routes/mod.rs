@@ -8,6 +8,7 @@ pub mod connections;
 pub mod dav;
 pub mod dav_files;
 pub mod digests;
+pub mod external;
 pub mod files;
 pub mod health;
 pub mod households;

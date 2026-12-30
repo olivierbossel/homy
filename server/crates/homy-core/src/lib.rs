@@ -12,6 +12,7 @@ pub mod compress;
 pub mod connections;
 pub mod digests;
 pub mod error;
+pub mod external;
 pub mod files;
 pub mod files_edit;
 pub mod files_find;

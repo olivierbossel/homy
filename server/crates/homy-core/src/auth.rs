@@ -77,6 +77,8 @@ pub enum AuthVia {
     ApiToken(Uuid),
     /// An agent the member allowed (its grant), on the MCP endpoint only.
     Agent(Uuid),
+    /// An external app the member has open (its installation), on `/api/ext/v1` only.
+    App(Uuid),
     /// A chat channel or a background job acting for the member.
     Internal,
 }

@@ -744,6 +744,7 @@ pub const ITEM_TABLES: &[&str] = &[
     "invoices",
     "subscriptions",
     "storage_imports",
+    "ext_records",
 ];
 
 async fn item_count(db: &PgPool, space: Uuid) -> Result<i64> {
