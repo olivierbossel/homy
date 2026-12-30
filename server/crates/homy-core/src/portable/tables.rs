@@ -345,6 +345,10 @@ pub const TABLES: &[Table] = &[
     },
 ];
 
+/// The records of external apps, in an archive: they name their app, so they aren't rows of a
+/// [`Table`].
+pub const EXTERNAL: &str = "ext_records";
+
 pub fn table(name: &str) -> Option<&'static Table> {
     TABLES.iter().find(|t| t.name == name)
 }

@@ -19,6 +19,7 @@ use homy_core::{
     },
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -37,6 +38,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(allow_external_app))
         .routes(routes!(open_external_app))
         .routes(routes!(ext_me))
+        .routes(routes!(ext_marks))
         .routes(routes!(ext_records, ext_add_record))
         .routes(routes!(ext_record, ext_update_record, ext_delete_record))
 }
@@ -198,6 +200,16 @@ async fn ext_me(State(s): State<AppState>, App(c): App) -> Result<Json<ExtMe>> {
     }))
 }
 
+/// A mark for each collection, which is another one once a record that the member sees changed.
+#[utoipa::path(get, path = "/ext/v1/marks", tag = "ext",
+    responses((status = 200, body = BTreeMap<String, String>)))]
+async fn ext_marks(
+    State(s): State<AppState>,
+    App(c): App,
+) -> Result<Json<BTreeMap<String, String>>> {
+    Ok(Json(records::marks(&s.db, &c.reach()).await?))
+}
+
 /// Records of a collection, in the selected spaces.
 #[utoipa::path(get, path = "/ext/v1/records/{collection}", tag = "ext", params(ListQuery),
     responses((status = 200, body = RecordPage)))]
@@ -207,7 +219,9 @@ async fn ext_records(
     Path(collection): Path<String>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<RecordPage>> {
-    Ok(Json(records::list(&s.db, &c, &collection, q).await?))
+    Ok(Json(
+        records::list(&s.db, &c.reach(), &collection, q).await?,
+    ))
 }
 
 /// Add a record.
@@ -219,7 +233,7 @@ async fn ext_add_record(
     Path(collection): Path<String>,
     Json(n): Json<NewRecord>,
 ) -> Result<(StatusCode, Json<Record>)> {
-    let r = records::create(&s.db, &c, &collection, n).await?;
+    let r = records::create(&s.db, &c.reach(), &collection, n).await?;
     Ok((StatusCode::CREATED, Json(r)))
 }
 
@@ -231,7 +245,9 @@ async fn ext_record(
     App(c): App,
     Path((collection, id)): Path<(String, Uuid)>,
 ) -> Result<Json<Record>> {
-    Ok(Json(records::get(&s.db, &c, &collection, id).await?))
+    Ok(Json(
+        records::get(&s.db, &c.reach(), &collection, id).await?,
+    ))
 }
 
 /// Change a record, from the version that was read.
@@ -244,7 +260,9 @@ async fn ext_update_record(
     Path((collection, id)): Path<(String, Uuid)>,
     Json(u): Json<UpdateRecord>,
 ) -> Result<Json<Record>> {
-    Ok(Json(records::update(&s.db, &c, &collection, id, u).await?))
+    Ok(Json(
+        records::update(&s.db, &c.reach(), &collection, id, u).await?,
+    ))
 }
 
 /// Delete a record.
@@ -255,7 +273,7 @@ async fn ext_delete_record(
     App(c): App,
     Path((collection, id)): Path<(String, Uuid)>,
 ) -> Result<StatusCode> {
-    records::delete(&s.db, &c, &collection, id).await?;
+    records::delete(&s.db, &c.reach(), &collection, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

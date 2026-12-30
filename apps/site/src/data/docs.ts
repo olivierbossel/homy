@@ -161,6 +161,13 @@ export const pages: DocPage[] = [
     sources: own("new-app"),
   },
   {
+    id: "added-apps",
+    group: "Contribute",
+    title: "Write an added app",
+    description: "Small sealed apps beside Homy’s own: what they can do, and how to write one.",
+    sources: [{ file: "docs/added-apps.md" }],
+  },
+  {
     id: "tests",
     group: "Contribute",
     title: "Tests",

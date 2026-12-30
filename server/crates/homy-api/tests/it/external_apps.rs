@@ -588,3 +588,105 @@ async fn an_app_reaches_nobody_and_nothing_beside_what_it_asked(db: PgPool) {
         401
     );
 }
+
+async fn rpc(app: &Router, agent: &str, method: &str, params: Value) -> Value {
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+    send(app, "POST", "/mcp", Some(agent), Some(body))
+        .await
+        .json
+}
+
+async fn agent(app: &Router, t: &str) -> String {
+    let made = ok(app, "POST", "/api/tokens", t, json!({"name": "agent"})).await;
+    made["secret"].as_str().unwrap().to_string()
+}
+
+async fn tool_names(app: &Router, agent: &str) -> Vec<String> {
+    let r = rpc(app, agent, "tools/list", json!({})).await;
+    let all = r["result"]["tools"].as_array().unwrap().iter();
+    let names = all.map(|t| t["name"].as_str().unwrap().to_string());
+    names.filter(|n| n.starts_with("ext_")).collect()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_assistant_runs_the_tools_of_an_app(db: PgPool) {
+    const LIST: &str = "ext_homy-meters__list_readings";
+    const ADD: &str = "ext_homy-meters__add_reading";
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let (ana, ana_id) = join(&app, &t, "ana@example.com", json!({"role": "member"})).await;
+    let (mine, hers) = (agent(&app, &t).await, agent(&app, &ana).await);
+    assert!(tool_names(&app, &mine).await.is_empty(), "nobody added it");
+    install(&app, &t).await;
+    assert_eq!(tool_names(&app, &mine).await, [LIST, ADD]);
+
+    let run = async |agent: &str, name: &str, arguments: Value| {
+        let params = json!({"name": name, "arguments": arguments});
+        rpc(&app, agent, "tools/call", params).await["result"].clone()
+    };
+    let text = |r: &Value| {
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let r = run(&mine, ADD, json!({"record": reading(4711.0)})).await;
+    assert_eq!(r["isError"], false, "{r}");
+    let r = run(
+        &mine,
+        ADD,
+        json!({"record": {"meter": "Water", "value": "a lot"}}),
+    )
+    .await;
+    assert_eq!(r["isError"], true, "the fields are checked");
+    // It says whose words these are, and each member finds what they see.
+    let found = text(
+        &run(
+            &mine,
+            LIST,
+            json!({"sort": "read_on", "highest_first": true}),
+        )
+        .await,
+    );
+    assert!(
+        found.contains("4711") && found.contains("from_the_added_app"),
+        "{found}"
+    );
+    assert!(!text(&run(&hers, LIST, json!({})).await).contains("4711"));
+
+    // An assistant that only looks things up.
+    let policy = format!("/api/households/current/members/{ana_id}/policy");
+    ok(
+        &app,
+        "PATCH",
+        &policy,
+        &t,
+        json!({"assistant_can_write": false}),
+    )
+    .await;
+    assert_eq!(tool_names(&app, &hers).await, [LIST]);
+    // Off for her, then for all.
+    let member = format!("{APP}/members/{ana_id}");
+    ok(&app, "PUT", &member, &t, json!({"enabled": false})).await;
+    assert!(tool_names(&app, &hers).await.is_empty());
+    ok(&app, "PATCH", APP, &t, json!({"enabled": false})).await;
+    let params = json!({"name": LIST, "arguments": {}});
+    let r = rpc(&app, &mine, "tools/call", params).await;
+    assert!(r["error"].is_object(), "{r}");
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn an_open_app_learns_what_changed_and_only_that(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let (ana, _) = join(&app, &t, "ana@example.com", json!({"role": "member"})).await;
+    install(&app, &t).await;
+    let (mine, hers) = (open(&app, &t).await.0, open(&app, &ana).await.0);
+    let marks = async |token: &str| ok(&app, "GET", "/api/ext/v1/marks", token, Value::Null).await;
+    let before = marks(&mine).await;
+    ok(&app, "POST", READINGS, &hers, json!({"data": reading(1.0)})).await;
+    assert_eq!(marks(&mine).await, before, "her own record");
+    let shared = json!({"data": reading(2.0), "space": "family"});
+    ok(&app, "POST", READINGS, &hers, shared).await;
+    assert_ne!(marks(&mine).await, before);
+}

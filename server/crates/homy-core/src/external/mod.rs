@@ -4,10 +4,12 @@
 
 pub mod packages;
 pub mod records;
+pub mod tools;
 
 use crate::auth::{AuthContext, AuthVia, generate_token, hash_token};
 use crate::households::Role;
 use crate::members::Profile;
+use crate::spaces::Viewer;
 use crate::{Error, Result, new_id};
 use chrono::{DateTime, Duration, Utc};
 use packages::{ExternalManifest, Package};
@@ -116,6 +118,16 @@ impl Caller {
         Err(Error::Forbidden(format!("not allowed: {permission}")))
     }
 
+    /// Its own records, with the member's eyes.
+    pub fn reach(&self) -> records::Reach {
+        records::Reach {
+            installation: self.installation,
+            package: self.package,
+            user_id: self.auth.user_id,
+            viewer: Viewer::of(&self.auth),
+        }
+    }
+
     pub fn permissions(&self) -> &[String] {
         &self.permissions
     }
@@ -123,12 +135,16 @@ impl Caller {
 
 /// Adults have what the household has, children what the owner turned on for them, guests nothing.
 fn has(profile: Profile, row: &Row) -> bool {
-    row.enabled
-        && match profile {
-            Profile::Guest => false,
-            Profile::Child => row.member_enabled == Some(true),
-            Profile::Adult => row.member_enabled != Some(false),
-        }
+    row.enabled && has_it(profile, row.member_enabled)
+}
+
+/// Whether a member has an app that is on, from what the owner chose for them.
+fn has_it(profile: Profile, chosen: Option<bool>) -> bool {
+    match profile {
+        Profile::Guest => false,
+        Profile::Child => chosen == Some(true),
+        Profile::Adult => chosen != Some(false),
+    }
 }
 
 fn log(event: &'static str, app: &str) {
@@ -208,6 +224,7 @@ pub async fn install(db: &PgPool, ctx: &AuthContext, app: &str, i: InstallExtern
     .execute(db)
     .await?;
     log("ext.installed", app);
+    records::receive(db, ctx.household_id, app).await?;
     Ok(())
 }
 

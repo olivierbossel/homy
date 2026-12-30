@@ -8020,6 +8020,33 @@
         }
       }
     },
+    "/api/ext/v1/marks": {
+      "get": {
+        "tags": [
+          "ext"
+        ],
+        "summary": "A mark for each collection, which is another one once a record that the member sees changed.",
+        "operationId": "ext_marks",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ext/v1/me": {
       "get": {
         "tags": [
@@ -24510,6 +24537,31 @@
           }
         }
       },
+      "AppTool": {
+        "type": "object",
+        "required": [
+          "name",
+          "does",
+          "collection",
+          "description"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "For the model, in the words of the app: at most 200 characters."
+          },
+          "does": {
+            "$ref": "#/components/schemas/ToolKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AppWords": {
         "type": "object",
         "description": "A text in the languages of the app; English is always there.",
@@ -27053,7 +27105,7 @@
           },
           "summary": {
             "type": "object",
-            "description": "`{ \"imported\": {table: n}, \"skipped\": {table: {reason: n}} }`."
+            "description": "`{ \"imported\": {table: n}, \"skipped\": {table: {reason: n}}, \"waiting\": n }`: records of external\napps wait until the owner adds their app."
           },
           "target": {
             "type": "string",
@@ -29023,6 +29075,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppTool"
+            },
+            "description": "What the assistant can do with the records. Homy runs them, no code of the app does."
           },
           "version": {
             "type": "string"
@@ -42261,6 +42320,14 @@
             "type": "string"
           }
         }
+      },
+      "ToolKind": {
+        "type": "string",
+        "enum": [
+          "list",
+          "add",
+          "update"
+        ]
       },
       "ToolResultView": {
         "type": "object",

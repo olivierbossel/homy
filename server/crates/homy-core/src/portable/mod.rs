@@ -69,7 +69,8 @@ pub struct DataImport {
     pub filename: String,
     /// `queued`, `running`, `done` or `failed`.
     pub status: String,
-    /// `{ "imported": {table: n}, "skipped": {table: {reason: n}} }`.
+    /// `{ "imported": {table: n}, "skipped": {table: {reason: n}}, "waiting": n }`: records of external
+    /// apps wait until the owner adds their app.
     #[schema(value_type = Object)]
     pub summary: Value,
     pub error: Option<String>,

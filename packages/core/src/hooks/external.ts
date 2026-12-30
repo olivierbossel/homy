@@ -169,6 +169,8 @@ export function createExternalCaller(
     const data = args.data as Record<string, never>;
     const space = args.space as string | undefined;
     switch (call) {
+      case "marks":
+        return unwrap(await own.GET("/api/ext/v1/marks"));
       case "me":
         return unwrap(await own.GET("/api/ext/v1/me"));
       case "records.list":

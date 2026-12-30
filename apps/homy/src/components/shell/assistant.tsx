@@ -36,6 +36,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useToolApp } from "@/external";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
@@ -173,6 +174,7 @@ function LinkChips({ links }: { links: ItemLink[] }) {
 
 function Bubble({ m, links }: { m: AssistantMessage; links: ItemLink[] }) {
   const { t } = useTranslation();
+  const toolApp = useToolApp();
   if (m.role === "tool") return null;
   if (m.role === "user")
     return (
@@ -185,9 +187,11 @@ function Bubble({ m, links }: { m: AssistantMessage; links: ItemLink[] }) {
       {m.tool_calls.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Wrench className="size-3" />
-          {[...new Set(m.tool_calls.map((c) => t(`assistant.tools.${c.name}`, c.name)))].join(
-            " · ",
-          )}
+          {[
+            ...new Set(
+              m.tool_calls.map((c) => toolApp(c.name) ?? t(`assistant.tools.${c.name}`, c.name)),
+            ),
+          ].join(" · ")}
         </p>
       )}
       {m.text && <Prose text={m.text} />}

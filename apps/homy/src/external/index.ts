@@ -15,6 +15,16 @@ export const words = (w: ExternalApp["manifest"]["name"], language: string) =>
 
 export const externalPath = (id: string) => `/x/${id}`;
 
+/** What the assistant used, when it is a tool of an external app: the app's name. */
+export function useToolApp() {
+  const { data } = useExternalApps();
+  const { i18n } = useTranslation();
+  return (tool: string) => {
+    const app = data?.find((a) => tool.startsWith(`ext_${a.manifest.id.replace(".", "-")}__`));
+    return app && words(app.manifest.name, i18n.language);
+  };
+}
+
 /** The external apps this member has, as places of the navigation. */
 export function useExternalModules(): ModuleDef[] {
   const { data } = useExternalApps();

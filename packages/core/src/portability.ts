@@ -17,6 +17,8 @@ export type ImportTarget = "mine" | "family";
 
 /** What an import brought in, and what it left out (per table, then per reason), per table. */
 export interface ImportSummary {
+  /** Records of added apps that wait until the owner adds their app. */
+  waiting?: number;
   imported?: Record<string, number>;
   skipped?: Record<string, Record<string, number>>;
 }

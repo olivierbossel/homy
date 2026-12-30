@@ -1,6 +1,6 @@
 # The SDK of external apps
 
-`homy.js` is the only file. A package in `apps/external/<id>/` imports it as `./homy.js`: the server adds it.
+`homy.js` is the only file of the SDK. `pretend.js` stands in for Homy while writing or testing an app. A package in `apps/external/<id>/` imports it as `./homy.js`: the server adds it.
 
 - `homy-app.json`: name, page, collections and permissions (`server/crates/homy-core/src/external/packages.rs`).
 - Scripts are files, never written in a page. No request leaves the frame: use `records`.

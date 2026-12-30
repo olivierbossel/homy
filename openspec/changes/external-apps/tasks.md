@@ -32,11 +32,11 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 
 ## 2. SDK and example
 ### App
-- [ ] 2.1 `packages/app-sdk`: client, types, styles, pretend host
+- [x] 2.1 `packages/app-sdk`: client, types, styles, pretend host
 - [ ] 2.2 `examples/meter-readings`: readings by meter, a chart, a Today card
 - [x] 2.3 Development data installs the example (`dev/seed`)
 ### Tests
-- [ ] 2.4 Unit tests of the SDK against the pretend host, and the same tests against Homy
+- [x] 2.4 Unit tests of the SDK against the pretend host, and the same tests against Homy
 - [ ] 2.5 End to end: Meter readings, packaged and installed
 
 ## 3. Homy's own data
@@ -53,10 +53,10 @@ Each phase lands by itself and leaves Homy working. External apps stay hidden un
 
 ## 4. Assistant, exports and documentation
 ### Server
-- [ ] 4.1 Described tools in the assistant, MCP and chats
-- [ ] 4.2 Records in `.homy` archives; records kept aside until the app is installed
+- [x] 4.1 Described tools in the assistant, MCP and chats
+- [x] 4.2 Records in `.homy` archives; records kept aside until the app is installed
 ### App
-- [ ] 4.3 Developer documentation on homy.space, and the reference of `/api/ext/v1`
+- [x] 4.3 Developer documentation on homy.space, and the reference of `/api/ext/v1`
 ### Tests
-- [ ] 4.4 Server: tools for a read-only member and with the app off; export, import, install afterwards
+- [x] 4.4 Server: tools for a read-only member and with the app off; export, import, install afterwards
 - [ ] 4.5 End to end: ask the assistant for a reading, export and import

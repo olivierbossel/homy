@@ -37,6 +37,7 @@ test("the owner adds an app, uses it, turns it off and removes it", async ({ bro
   await expect(page.getByRole("link", { name: "Meter readings" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Remove…" }).click();
   await expect(dialog.getByText("1 record is deleted")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Export my data first" })).toBeVisible();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add… Meter readings" })).toBeVisible();
 });
@@ -59,6 +60,9 @@ test("a member sees what is shared with the family, not the owner's own records"
   await ana.getByRole("button", { name: "Don't allow" }).click();
   await expect(frame(ana).getByText("135")).toBeVisible();
   await expect(frame(ana).getByRole("listitem")).toHaveCount(1);
+  // While she has it open, what others share arrives by itself.
+  await add(page, "150", true);
+  await expect(frame(ana).getByText("150")).toBeVisible({ timeout: 15_000 });
   // Only the owner adds, turns off or removes.
   await ana.getByRole("button", { name: "Options", exact: true }).click();
   await ana.getByRole("menuitem", { name: "Manage…" }).click();

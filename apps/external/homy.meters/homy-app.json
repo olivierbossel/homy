@@ -19,5 +19,19 @@
         "read_on": { "type": "date", "required": true }
       }
     }
-  }
+  },
+  "tools": [
+    {
+      "name": "list_readings",
+      "does": "list",
+      "collection": "readings",
+      "description": "Readings of the household's electricity, water and heating meters: the meter, its value and the day."
+    },
+    {
+      "name": "add_reading",
+      "does": "add",
+      "collection": "readings",
+      "description": "Note what a meter shows on a day. Use the name of a meter that already has readings."
+    }
+  ]
 }

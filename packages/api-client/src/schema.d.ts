@@ -2661,6 +2661,23 @@ export interface paths {
         patch: operations["ext_update_contact"];
         trace?: never;
     };
+    "/api/ext/v1/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A mark for each collection, which is another one once a record that the member sees changed. */
+        get: operations["ext_marks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ext/v1/me": {
         parameters: {
             query?: never;
@@ -8309,6 +8326,13 @@ export interface components {
             id: components["schemas"]["AppId"];
             requires: components["schemas"]["AppId"][];
         };
+        AppTool: {
+            collection: string;
+            /** @description For the model, in the words of the app: at most 200 characters. */
+            description: string;
+            does: components["schemas"]["ToolKind"];
+            name: string;
+        };
         /** @description A text in the languages of the app; English is always there. */
         AppWords: {
             en: string;
@@ -9288,7 +9312,10 @@ export interface components {
             id: string;
             /** @description `queued`, `running`, `done` or `failed`. */
             status: string;
-            /** @description `{ "imported": {table: n}, "skipped": {table: {reason: n}} }`. */
+            /**
+             * @description `{ "imported": {table: n}, "skipped": {table: {reason: n}}, "waiting": n }`: records of external
+             *     apps wait until the owner adds their app.
+             */
             summary: Record<string, never>;
             /** @description `mine` or `family`. */
             target: string;
@@ -10016,6 +10043,8 @@ export interface components {
             permissions?: string[];
             /** Format: int32 */
             sdk: number;
+            /** @description What the assistant can do with the records. Homy runs them, no code of the app does. */
+            tools?: components["schemas"]["AppTool"][];
             version: string;
         };
         /** @enum {string} */
@@ -14809,6 +14838,8 @@ export interface components {
             input: Record<string, never>;
             name: string;
         };
+        /** @enum {string} */
+        ToolKind: "list" | "add" | "update";
         ToolResultView: {
             content: string;
             id: string;
@@ -21532,6 +21563,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ext_marks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
             };
         };
     };

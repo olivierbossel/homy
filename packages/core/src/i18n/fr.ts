@@ -1607,6 +1607,10 @@ export const fr: Messages = {
     importing: "Import en cours…",
     importFailed: "Import impossible : {{error}}",
     importedNothing: "Rien à importer.",
+    waiting_one:
+      "{{count}} donnée attend son app : elle apparaîtra quand le propriétaire l’ajoutera.",
+    waiting_other:
+      "{{count}} données attendent leur app : elles apparaîtront quand le propriétaire l’ajoutera.",
     skipped_one: "{{count}} élément a été laissé de côté.",
     skipped_other: "{{count}} éléments ont été laissés de côté.",
     tables: {
@@ -1640,6 +1644,8 @@ export const fr: Messages = {
       photos_other: "{{count}} photos",
       albums_one: "{{count}} album",
       albums_other: "{{count}} albums",
+      ext_records_one: "{{count}} donnée d’une app ajoutée",
+      ext_records_other: "{{count}} données d’apps ajoutées",
       accounts_one: "{{count}} compte",
       accounts_other: "{{count}} comptes",
       transactions_one: "{{count}} transaction",
@@ -1868,6 +1874,7 @@ export const fr: Messages = {
         "{{count}} donnée est supprimée, pour tous les membres. Elle ne pourra pas être récupérée.",
       body_other:
         "{{count}} données sont supprimées, pour tous les membres. Elles ne pourront pas être récupérées.",
+      export: "Exporter mes données d’abord",
       confirm: "Supprimer",
     },
     link: { title: "Ouvrir cette adresse pour {{app}} ?", open: "Ouvrir" },

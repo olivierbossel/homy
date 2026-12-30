@@ -83,6 +83,28 @@ pub struct ExternalManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub collections: BTreeMap<String, Collection>,
+    /// What the assistant can do with the records. Homy runs them, no code of the app does.
+    #[serde(default)]
+    pub tools: Vec<AppTool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolKind {
+    List,
+    Add,
+    Update,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppTool {
+    pub name: String,
+    #[serde(rename = "does")]
+    pub kind: ToolKind,
+    pub collection: String,
+    /// For the model, in the words of the app: at most 200 characters.
+    pub description: String,
 }
 
 impl Collection {
@@ -208,6 +230,7 @@ static PROBE: LazyLock<Package> = LazyLock::new(|| {
             page: "index.html".into(),
             permissions: PERMISSIONS.iter().map(|p| p.to_string()).collect(),
             collections: BTreeMap::new(),
+            tools: vec![],
         },
         files: &[],
     }
@@ -255,6 +278,15 @@ mod tests {
             for (c, fields) in &m.collections {
                 assert!(name(c) && fields.fields.keys().all(|f| name(f)), "{c}");
             }
+            for t in &m.tools {
+                assert!(name(&t.name), "{}", t.name);
+                assert!(m.collections.contains_key(&t.collection), "{}", t.name);
+                assert!(t.description.chars().count() <= 200, "{}: too long", t.name);
+                // What models accept as a name.
+                assert!(crate::external::tools::name(&m.id, t).len() <= 64);
+            }
+            let tools: std::collections::BTreeSet<_> = m.tools.iter().map(|t| &t.name).collect();
+            assert_eq!(tools.len(), m.tools.len(), "{}: a tool twice", m.id);
             // Scripts written in a page would run without the line that shuts WebRTC.
             let page = String::from_utf8_lossy(p.file(&m.page).unwrap()).to_lowercase();
             assert_eq!(

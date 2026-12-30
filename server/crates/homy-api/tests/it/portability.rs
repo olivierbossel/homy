@@ -538,3 +538,63 @@ async fn the_owner_exports_what_a_former_member_left(db: PgPool) {
     let text = String::from_utf8_lossy(&files["data/shopping_lists.ndjson"]).to_string();
     assert!(text.contains("Dad's tools"), "{text}");
 }
+
+/// Records of an external app leave with their member, and wait where the app isn't.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_records_of_an_external_app_travel(db: PgPool) {
+    const APP: &str = "/api/external-apps/homy.meters";
+    let (app, state) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
+    let ok = async |method: &str, uri: &str, t: &str, body: Value| {
+        let r = send(&app, method, uri, Some(t), Some(body)).await;
+        assert!(r.status < 300, "{method} {uri}: {} {:?}", r.status, r.json);
+        r.json
+    };
+    let open = async |t: &str| {
+        let r = ok("POST", &format!("{APP}/open"), t, json!({})).await;
+        r["token"].as_str().unwrap().to_string()
+    };
+    const READINGS: &str = "/api/ext/v1/records/readings";
+    let add = async |token: &str, value: i64| {
+        let data = json!({"meter": "Water", "value": value, "read_on": "2026-12-30"});
+        ok("POST", READINGS, token, json!({"data": data})).await
+    };
+    let accept = json!({"permissions": ["todo:read", "todo:write"]});
+    let t = owner(&app).await;
+    ok("PUT", APP, &t, accept.clone()).await;
+    let (lea, _) = invite(&app, &t, "lea@example.com").await;
+    add(&open(&t).await, 1).await;
+    let hers = open(&lea).await;
+    add(&hers, 2).await;
+    add(&hers, 3).await;
+
+    let e = export(&app, &state, &lea, "everything").await;
+    let (_, zip) = get_bytes(&app, &lea, &link(&e)).await;
+    let inside = entries(zip.clone()).await;
+    let records = String::from_utf8(inside["data/ext_records.ndjson"].clone()).unwrap();
+    assert_eq!(records.lines().count(), 2, "not the owner's own: {records}");
+    assert!(inside.contains_key("data/ext_apps.ndjson"));
+
+    // Into a household that has the app: they are there at once, in her own space.
+    let i = import(&app, &state, &t, &zip, "mine").await;
+    assert_eq!(i["summary"]["imported"]["ext_records"], 2, "{i}");
+    let all = ok("GET", READINGS, &open(&t).await, Value::Null).await;
+    assert_eq!(all["total"], 3);
+
+    // Into one that doesn't: nothing is installed, and they come with the app.
+    let new = json!({"email": "new@example.com", "name": "New", "password": "correct horse battery",
+        "household_name": "New"});
+    let new = send(&app, "POST", "/api/auth/register", None, Some(new))
+        .await
+        .json;
+    let new = new["token"].as_str().unwrap();
+    let i = import(&app, &state, new, &zip, "mine").await;
+    assert_eq!(i["summary"]["waiting"], 2, "{i}");
+    let apps = ok("GET", "/api/external-apps", new, Value::Null).await;
+    assert_eq!(apps[0]["installed"], false);
+    // They leave again with an export made meanwhile.
+    let e = export(&app, &state, new, "mine").await;
+    assert_eq!(e["counts"]["ext_records"], 2, "{e}");
+    ok("PUT", APP, new, accept).await;
+    let all = ok("GET", READINGS, &open(new).await, Value::Null).await;
+    assert_eq!(all["total"], 2);
+}

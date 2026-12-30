@@ -262,6 +262,7 @@ function ImportRow({ imp }: { imp: DataImport }) {
   const summary = imp.summary as ImportSummary;
   const counts = Object.entries(summary.imported ?? {}).filter(([, n]) => n > 0);
   const skipped = skippedCount(summary);
+  const waiting = summary.waiting ?? 0;
   return (
     <li className="grid gap-1 py-3">
       <p className="truncate">
@@ -275,7 +276,7 @@ function ImportRow({ imp }: { imp: DataImport }) {
         {imp.status === "failed"
           ? t("portability.importFailed", { error: imp.error ?? "" })
           : imp.status === "done"
-            ? counts.length === 0
+            ? counts.length === 0 && waiting === 0
               ? t("portability.importedNothing")
               : counts
                   .map(([table, n]) =>
@@ -284,6 +285,11 @@ function ImportRow({ imp }: { imp: DataImport }) {
                   .join(", ")
             : t("portability.importing")}
       </p>
+      {waiting > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("portability.waiting", { count: waiting })}
+        </p>
+      )}
       {skipped > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("portability.skipped", { count: skipped })}

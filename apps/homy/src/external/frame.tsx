@@ -30,6 +30,8 @@ const COLORS = [
 ];
 
 const MAX_MESSAGE = 100_000;
+/** How often an open app is told what changed. */
+const LOOK_MS = 10_000;
 
 function look(language: string) {
   const root = document.documentElement;
@@ -75,16 +77,26 @@ export function ExternalFrame({ app, name }: { app: ExternalApp; name: string })
     return () => watch.disconnect();
   }, [i18n]);
 
-  // Someone else may have changed what the app shows, while the member was elsewhere.
+  // The app hears which of its collections changed: someone else may use it at the same time.
   useEffect(() => {
-    const back = () => {
-      if (document.visibilityState !== "visible") return;
-      for (const changed of Object.keys(app.manifest.collections ?? {}))
-        port.current?.postMessage({ changed });
+    if (!call) return;
+    let last: Record<string, string> | null = null;
+    const look = async () => {
+      if (document.visibilityState !== "visible" || !port.current) return;
+      // Offline or closed meanwhile: the next look says.
+      const marks = (await call({ call: "marks", args: {} }).catch(() => null)) as typeof last;
+      if (!marks) return;
+      for (const [changed, mark] of Object.entries(marks))
+        if (last && last[changed] !== mark) port.current?.postMessage({ changed });
+      last = marks;
     };
-    document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
-  }, [app]);
+    const timer = setInterval(look, LOOK_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [call]);
 
   const answer = useCallback(
     async (message: ExternalCall) => {

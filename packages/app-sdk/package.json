@@ -1,0 +1,13 @@
+{
+  "name": "@homy/app-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./homy.js",
+    "./pretend": "./pretend.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -11,6 +11,7 @@ import {
   useSetExternal,
   useSetExternalMember,
 } from "@homy/core";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -294,6 +295,17 @@ function Remove({
           {usage.data && t("external.removing.body", { count: usage.data.records })}
         </DialogDescription>
       </DialogHeader>
+      {!!usage.data?.records && (
+        <DialogBody>
+          <Link
+            to="/settings/$section"
+            params={{ section: "data" }}
+            className="text-primary underline-offset-4 hover:underline"
+          >
+            {t("external.removing.export")}
+          </Link>
+        </DialogBody>
+      )}
       <DialogFooter>
         <Button variant="ghost" onClick={onBack}>
           {t("households.cancel")}

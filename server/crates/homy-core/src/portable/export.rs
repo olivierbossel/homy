@@ -1,6 +1,6 @@
 //! Build a `.homy` archive: choose the rows, write them and their files to a zip on disk.
 
-use super::tables::{Pick, TABLES, Table};
+use super::tables::{EXTERNAL, Pick, TABLES, Table};
 use super::{FORMAT, Manifest, ManifestMember, ManifestSpace, export_path};
 use crate::error::{Error, Result};
 use crate::spaces::Viewer;
@@ -139,6 +139,26 @@ async fn build(
         }
         counts.insert(t.name.to_string(), rows.len() as i64);
         write(&mut zip, &format!("data/{}.ndjson", t.name), &ndjson(&rows)).await?;
+    }
+
+    let records = external_records(db, household_id, &filter).await?;
+    if !records.is_empty() {
+        spaces.extend(records.iter().filter_map(|r| uuid_of(r, "space_id")));
+        counts.insert(EXTERNAL.into(), records.len() as i64);
+        write(
+            &mut zip,
+            &format!("data/{EXTERNAL}.ndjson"),
+            &ndjson(&records),
+        )
+        .await?;
+        // What each app is and what its fields mean, for whoever reads the archive without Homy.
+        let apps: HashSet<&str> = records.iter().filter_map(|r| r["app"].as_str()).collect();
+        let apps: Vec<Value> = apps
+            .into_iter()
+            .filter_map(|a| crate::external::packages::get(a).ok())
+            .map(|p| json!(p.manifest))
+            .collect();
+        write(&mut zip, "data/ext_apps.ndjson", &ndjson(&apps)).await?;
     }
 
     // The files: their rows, then each blob once.
@@ -338,6 +358,28 @@ async fn by_space(
     Ok(sqlx::query_scalar(&format!(
         "SELECT id FROM {table} WHERE household_id = $1 AND space_id = ANY($2)
            AND ($3::uuid IS NULL OR space_id = $3 OR created_by = $4)"
+    ))
+    .bind(household_id)
+    .bind(&filter.spaces)
+    .bind(personal)
+    .bind(user)
+    .fetch_all(db)
+    .await?)
+}
+
+/// The records of external apps, those that wait for their app included. A record names its app
+/// instead of its installation, which means nothing elsewhere.
+async fn external_records(db: &PgPool, household_id: Uuid, filter: &Filter) -> Result<Vec<Value>> {
+    let (personal, user) = filter.own.unzip();
+    let chosen = "r.household_id = $1 AND r.space_id = ANY($2)
+        AND ($3::uuid IS NULL OR r.space_id = $3 OR r.created_by = $4)";
+    let row = "'space_id', r.space_id, 'collection', r.collection, 'data', r.data,
+        'created_at', r.created_at";
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT jsonb_build_object('app', i.app, {row}) FROM ext_records r
+         JOIN ext_installations i ON i.id = r.installation_id WHERE {chosen}
+         UNION ALL
+         SELECT jsonb_build_object('app', r.app, {row}) FROM ext_waiting r WHERE {chosen}"
     ))
     .bind(household_id)
     .bind(&filter.spaces)

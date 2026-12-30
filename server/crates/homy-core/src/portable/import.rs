@@ -1,6 +1,6 @@
 //! Read a `.homy` archive into a household: new ids, references kept, files stored again.
 
-use super::tables::{Fixed, Pick, TABLES, Table};
+use super::tables::{EXTERNAL, Fixed, Pick, TABLES, Table};
 use super::{FORMAT, Manifest, import_path};
 use crate::error::{Error, Result};
 use crate::palette::check_space_icon;
@@ -17,11 +17,23 @@ use uuid::Uuid;
 struct Summary {
     imported: BTreeMap<String, i64>,
     skipped: BTreeMap<String, BTreeMap<String, i64>>,
+    /// Records of external apps that wait until the owner adds their app.
+    waiting: i64,
 }
 
 impl Summary {
     fn add(&mut self, table: &str) {
         *self.imported.entry(table.to_string()).or_default() += 1;
+    }
+    fn add_many(&mut self, table: &str, n: i64) {
+        if n > 0 {
+            *self.imported.entry(table.into()).or_default() += n;
+        }
+    }
+    fn skip_many(&mut self, table: &str, why: &str, n: i64) {
+        for _ in 0..n {
+            self.skip(table, why);
+        }
     }
     fn skip(&mut self, table: &str, why: impl Into<String>) {
         *self
@@ -32,7 +44,7 @@ impl Summary {
             .or_default() += 1;
     }
     fn json(&self) -> Value {
-        json!({ "imported": self.imported, "skipped": self.skipped })
+        json!({ "imported": self.imported, "skipped": self.skipped, "waiting": self.waiting })
     }
 }
 
@@ -172,6 +184,7 @@ async fn apply(
     for t in TABLES {
         data.insert(t.name, archive.rows(t.name).await?);
     }
+    data.insert(EXTERNAL, archive.rows(EXTERNAL).await?);
 
     // Thumbnails and previews are stored outside the quota.
     let mut derived: HashSet<Uuid> = HashSet::new();
@@ -346,6 +359,24 @@ async fn apply(
         return Err(e);
     }
 
+    // The records of external apps wait for their app, or go straight to the one that is there.
+    let mut apps: HashMap<&str, i64> = HashMap::new();
+    for app in data[EXTERNAL].iter().filter_map(|r| r.get("app")?.as_str()) {
+        *apps.entry(app).or_default() += 1;
+    }
+    for (app, n) in apps {
+        // An app that this server doesn't know can't be installed yet: its records wait too.
+        let (came, refused) = match crate::external::packages::get(app) {
+            Ok(_) => crate::external::records::receive(db, household_id, app).await?,
+            Err(_) => (0, 0),
+        };
+        summary.add_many(EXTERNAL, came);
+        summary.skip_many(EXTERNAL, "don't fit the app", refused);
+        if came + refused == 0 {
+            summary.waiting += n;
+        }
+    }
+
     // Index documents and analyse photos again, as on upload.
     for (table, old) in [
         ("documents", &data["documents"]),
@@ -463,6 +494,31 @@ async fn insert_rows(
                 }
             }
         }
+    }
+    for row in &data[EXTERNAL] {
+        let text = |k: &str| row.get(k).and_then(Value::as_str);
+        let (Some(app), Some(collection), Some(record)) =
+            (text("app"), text("collection"), row.get("data"))
+        else {
+            summary.skip(EXTERNAL, "unreadable");
+            continue;
+        };
+        let made = text("created_at").and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok());
+        sqlx::query(
+            "INSERT INTO ext_waiting (id, household_id, app, space_id, collection, data, created_by,
+                                      created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8, now()))",
+        )
+        .bind(crate::new_id())
+        .bind(household_id)
+        .bind(app)
+        .bind(space_for(uuid_of_map(row, "space_id")))
+        .bind(collection)
+        .bind(record)
+        .bind(user_id)
+        .bind(made)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     Ok(())
