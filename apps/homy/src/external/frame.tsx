@@ -184,6 +184,8 @@ export function ExternalFrame({
         ref={element}
         src={frame}
         title={name}
+        // A card is only read: the link above it opens the app.
+        tabIndex={card ? -1 : undefined}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         onLoad={() => void loaded()}
