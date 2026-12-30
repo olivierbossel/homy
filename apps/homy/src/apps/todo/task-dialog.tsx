@@ -48,6 +48,7 @@ import { Files } from "./files";
 import { AddTask, TaskRow, Tick, useDraft, useTicking } from "./parts";
 import { PriorityField } from "./priority";
 import { RepeatField } from "./repeat";
+import { TaskReward } from "./reward";
 
 const NOBODY = "nobody";
 
@@ -260,6 +261,13 @@ function Detail({
           locked={locked}
           onChange={(priority) => change({ priority })}
         />
+        {!parent && (
+          <TaskReward
+            task={task}
+            locked={locked}
+            onChange={(reward, back) => change({ reward }, back)}
+          />
+        )}
         {(!locked || task.description) && (
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-text`}>{t("todo.description")}</Label>

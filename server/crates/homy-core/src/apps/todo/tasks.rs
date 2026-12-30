@@ -7,6 +7,8 @@ use super::{
     people, renumber, seen,
 };
 use crate::invoices::double_option;
+use crate::rewards::wins::{self, Done, Source};
+use crate::rewards::{self, Prize};
 use crate::spaces::Viewer;
 use crate::storage::{Stores, place};
 use crate::{Error, Result, digests, new_id};
@@ -60,6 +62,10 @@ pub struct TodoTask {
     pub completed_by_name: Option<String>,
     pub comment_count: i64,
     pub attachment_count: i64,
+    /// What doing it wins (the Rewards app): money, in the household's currency.
+    pub reward_minor: Option<i64>,
+    /// Or something else, in words.
+    pub reward_prize: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -108,6 +114,9 @@ pub struct NewTodoTask {
     pub due_time: Option<NaiveTime>,
     /// Needs a day; a sub-task doesn't repeat.
     pub repeat: Option<TodoRepeat>,
+    /// What doing it wins. Parents offer it to anyone, other adults on their own tasks; a sub-task has
+    /// none.
+    pub reward: Option<Prize>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -115,7 +124,8 @@ pub struct NewTodoTasks {
     pub tasks: Vec<NewTodoTask>,
 }
 
-/// What to change; `null` empties the priority, the person, the day, the time and the repeat.
+/// What to change; `null` empties the priority, the person, the day, the time, the repeat and the
+/// reward.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct UpdateTodoTask {
     pub title: Option<String>,
@@ -136,6 +146,9 @@ pub struct UpdateTodoTask {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<TodoRepeat>)]
     pub repeat: Option<Option<TodoRepeat>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Prize>)]
+    pub reward: Option<Option<Prize>>,
 }
 
 /// Where a task goes. A sub-task only moves among those of its task.
@@ -156,7 +169,8 @@ pub struct TodoDone {
 
 const SELECT: &str = "SELECT t.id, t.list_id, t.section_id, t.parent_id, t.title, t.description,
         t.priority, t.assignee_id, a.name AS assignee_name, t.due_date, t.due_time, t.repeat,
-        t.position, t.completed_at, d.name AS completed_by_name, t.created_at,
+        t.position, t.completed_at, d.name AS completed_by_name, t.created_at, t.reward_minor,
+        t.reward_prize,
         (SELECT count(*) FROM todo_comments c WHERE c.task_id = t.id) AS comment_count,
         (SELECT count(*) FROM todo_attachments f WHERE f.task_id = t.id) AS attachment_count";
 const FROM: &str = "FROM todo_tasks t
@@ -335,6 +349,22 @@ fn check_repeat(
     r.check()
 }
 
+/// The reward of a task, once it is sure that `by` may offer it to `to`.
+async fn check_reward(
+    db: &PgPool,
+    v: &Viewer,
+    reward: Option<Prize>,
+    to: Option<Uuid>,
+    parent: Option<Uuid>,
+) -> Result<Prize> {
+    if parent.is_some() {
+        return Err(Error::validation("a sub-task has no reward of its own"));
+    }
+    let mut conn = db.acquire().await?;
+    rewards::check_offer(&mut conn, v.household_id, v.user_id, to).await?;
+    reward.map_or(Ok(Prize::default()), Prize::clean)
+}
+
 /// Add tasks at the end of their section, or of the sub-tasks of their task.
 pub async fn add(
     db: &PgPool,
@@ -368,6 +398,9 @@ pub(super) async fn add_by(
             return Err(template_only());
         }
         check_repeat(t.repeat.as_ref(), t.due_date, t.parent_id)?;
+        if t.reward.is_some() {
+            check_reward(db, v, t.reward.clone(), t.assignee_id, t.parent_id).await?;
+        }
         clean_title(&t.title)?;
         clean_description(&t.description)?;
         check_assignee(db, space, t.assignee_id).await?;
@@ -396,6 +429,7 @@ pub(super) async fn add_by(
     }
     let mut ids = Vec::with_capacity(input.tasks.len());
     for t in &input.tasks {
+        let reward = t.reward.clone().map(Prize::clean).transpose()?;
         let id = new_id();
         let section = t.section_id.filter(|_| t.parent_id.is_none());
         // Something is left to do in it again.
@@ -405,9 +439,9 @@ pub(super) async fn add_by(
         sqlx::query(
             "INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
                  description, priority, assignee_id, due_date, due_time, created_by, repeat,
-                 repeat_day, position)
+                 repeat_day, reward_minor, reward_prize, reward_by, position)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-                 CASE WHEN $13 IS NOT NULL THEN extract(day FROM $10)::smallint END,
+                 CASE WHEN $13 IS NOT NULL THEN extract(day FROM $10)::smallint END, $14, $15, $16,
                  (SELECT coalesce(max(position) + 1, 0) FROM todo_tasks
                   WHERE list_id = $3 AND section_id IS NOT DISTINCT FROM $4
                     AND parent_id IS NOT DISTINCT FROM $5))",
@@ -425,6 +459,9 @@ pub(super) async fn add_by(
         .bind(t.due_time)
         .bind(by)
         .bind(t.repeat.map(Json))
+        .bind(reward.as_ref().and_then(|r| r.amount_minor))
+        .bind(reward.as_ref().and_then(|r| r.prize.clone()))
+        .bind(by.filter(|_| reward.is_some()))
         .execute(&mut *tx)
         .await?;
         notices::given(&mut tx, v, id, t.assignee_id).await?;
@@ -459,12 +496,30 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
     {
         return Err(template_only());
     }
+    // An app that sends the whole task back changes no reward.
+    let same = |r: &Option<Prize>| {
+        r.clone().unwrap_or_default()
+            == Prize {
+                amount_minor: cur.reward_minor,
+                prize: cur.reward_prize.clone(),
+            }
+    };
+    let reward = match input.reward.filter(|r| !same(r)) {
+        Some(r) => {
+            let to = input.assignee_id.unwrap_or(cur.assignee_id);
+            Some(check_reward(db, v, r, to, cur.parent_id).await?)
+        }
+        None => None,
+    };
     let mut tx = db.begin().await?;
     sqlx::query(
         "UPDATE todo_tasks SET title = coalesce($2, title), description = coalesce($3, description),
                 priority = CASE WHEN $10 THEN $4 ELSE priority END,
                 assignee_id = CASE WHEN $5 THEN $6 ELSE assignee_id END,
                 due_date = $7, due_time = $8, repeat = $9,
+                reward_minor = CASE WHEN $11 THEN $12 ELSE reward_minor END,
+                reward_prize = CASE WHEN $11 THEN $13 ELSE reward_prize END,
+                reward_by = CASE WHEN $11 THEN $14 ELSE reward_by END,
                 -- The 31st stays the 31st after a shorter month, until another day is picked.
                 repeat_day = CASE WHEN $9 IS NULL THEN NULL
                                   WHEN repeat_day IS NULL OR due_date IS DISTINCT FROM $7
@@ -488,6 +543,10 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateTodoTask) ->
     .bind(due_time)
     .bind(repeat.map(Json))
     .bind(input.priority.is_some())
+    .bind(reward.is_some())
+    .bind(reward.as_ref().and_then(|r| r.amount_minor))
+    .bind(reward.as_ref().and_then(|r| r.prize.clone()))
+    .bind(v.user_id)
     .execute(&mut *tx)
     .await?;
     if let Some(who) = input.assignee_id.filter(|who| *who != cur.assignee_id) {
@@ -626,8 +685,10 @@ pub(super) async fn done_by(
         if task.completed_at.is_none() {
             let today = Utc::now().with_timezone(&tz).date_naive();
             repeat::make_next(&mut tx, &task, today).await?;
+            won(&mut tx, v.household_id, &task, by, today).await?;
         }
     } else if task.completed_at.is_some() {
+        wins::undo(&mut tx, Source::Todo, id).await?;
         sqlx::query(
             "UPDATE todo_tasks s SET completed_at = NULL, completed_by = NULL FROM todo_tasks t
              WHERE t.id = $1 AND s.parent_id = t.id AND s.completed_at = t.completed_at",
@@ -642,6 +703,40 @@ pub(super) async fn done_by(
     }
     tx.commit().await?;
     row(db, id).await
+}
+
+/// A task with a reward was done: who it is given to wins it, else who did it. The visitor of a link
+/// wins nothing.
+async fn won(
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    task: &TodoTask,
+    by: Option<Uuid>,
+    today: NaiveDate,
+) -> Result<()> {
+    let Some(winner) = task.assignee_id.or(by) else {
+        return Ok(());
+    };
+    let offered_by: Option<Uuid> =
+        sqlx::query_scalar("SELECT reward_by FROM todo_tasks WHERE id = $1")
+            .bind(task.id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let done = Done {
+        household_id,
+        winner,
+        source: Source::Todo,
+        source_id: task.id,
+        occurrence: String::new(),
+        title: &task.title,
+        amount_minor: task.reward_minor,
+        prize: task.reward_prize.as_deref(),
+        offered_by,
+        by,
+        approved: false,
+        on: today,
+    };
+    wins::win(tx, done).await
 }
 
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {

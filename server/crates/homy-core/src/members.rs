@@ -294,7 +294,7 @@ pub async fn purge_space(
 }
 
 /// Take a member out of a household: delete their membership, chat links, tokens,
-/// conversations and pocket money there, unassign their chores, take them out of shared spaces,
+/// conversations, rewards and pocket money there, unassign their chores, take them out of shared spaces,
 /// and keep their personal space, archived, for the owner to move or delete. Returns the files
 /// to [`crate::files::release`] once the transaction is committed (none today: their items stay).
 pub async fn detach(
@@ -315,6 +315,9 @@ pub async fn detach(
         "oauth_grants",
         "assistant_conversations",
         "pocket_entries",
+        "reward_progress",
+        "reward_wins",
+        "rewards",
         "allowances",
         "ai_usage",
         "household_members",

@@ -411,7 +411,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Opening another module moves focus to its page, so Tab continues there, not back in the sidebar.
 - `g` then a letter opens a module (`key` in its manifest: `g t` Today, `g i` Inbox, `g f` Files,
   `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g k` Todo, `g p` Photos,
-  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘K (Ctrl+K elsewhere) opens the
+  `g r` Chores, `g w` Rewards), `g ,` Settings and `g h` Household settings. ⌘K (Ctrl+K elsewhere) opens the
   command palette.
 - `?` lists the shortcuts. A page with shortcuts of its own (Files) marks its root
   `data-page-shortcuts` and shows its own list instead.

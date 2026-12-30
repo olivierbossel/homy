@@ -185,8 +185,17 @@ pub const TABLES: &[Table] = &[
             ("section_id", "todo_sections"),
             ("parent_id", "todo_tasks"),
         ],
-        // Who they were given to and who did them are members of the other household.
-        drop: &["assignee_id", "completed_by", "next_id", "next_due"],
+        // Who they were given to, who did them and who offered a reward are members of the other
+        // household.
+        drop: &[
+            "assignee_id",
+            "completed_by",
+            "next_id",
+            "next_due",
+            "reward_minor",
+            "reward_prize",
+            "reward_by",
+        ],
         ..T
     },
     Table {

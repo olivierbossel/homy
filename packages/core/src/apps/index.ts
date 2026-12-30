@@ -16,6 +16,7 @@ export const APP_IDS: readonly AppId[] = [
   "photos",
   "chores",
   "todo",
+  "rewards",
 ];
 
 /** Apps that must be on for an app to work. */

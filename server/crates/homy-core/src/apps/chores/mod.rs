@@ -1,40 +1,24 @@
-//! Chores and pocket money.
+//! Chores.
 //!
 //! Guardians (the owner and admins) set chores, with an optional reward, for one member or anyone.
-//! A child ticking a chore waits for a guardian's OK, which pays the reward into their pocket money.
-//! Pocket money is a list of entries per child (allowance, rewards, gifts, spending); allowances are
-//! paid when the balance is next read, for every week or month that has come.
+//! A child ticking a chore waits for a guardian's OK, which wins the reward (the Rewards app).
 
 pub mod tools;
 
 use crate::auth::AuthContext;
-use crate::households::Role;
 use crate::members::Profile;
+use crate::rewards::wins::{self, Done, Source};
+use crate::rewards::{MAX_AMOUNT, Prize, currency, guardian, require_guardian};
 use crate::{Error, Result, new_id};
-use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 const REPEATS: [&str; 3] = ["once", "daily", "weekly"];
 /// The period of one-off chores.
 const ONCE: NaiveDate = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
-const MAX_REWARD: i64 = 1_000_000;
-
-fn guardian(ctx: &AuthContext) -> bool {
-    ctx.role >= Role::Admin
-}
-
-fn require_guardian(ctx: &AuthContext) -> Result<()> {
-    if guardian(ctx) {
-        Ok(())
-    } else {
-        Err(Error::Forbidden(
-            "only parents (the owner and admins) can do this".into(),
-        ))
-    }
-}
 
 /// The period a chore done on `today` counts for.
 pub fn period(repeats: &str, today: NaiveDate) -> NaiveDate {
@@ -57,8 +41,6 @@ impl DayQuery {
     }
 }
 
-// ---------------------------------------------------------------- chores
-
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Completion {
     pub id: Uuid,
@@ -76,7 +58,10 @@ pub struct Chore {
     /// Who does it; `None` means anyone.
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
+    /// Money won, 0 for none.
     pub reward_minor: i64,
+    /// What is won instead of money, in words.
+    pub reward_prize: Option<String>,
     pub currency: String,
     /// `once`, `daily` or `weekly`.
     pub repeats: String,
@@ -94,7 +79,10 @@ pub struct PendingChore {
     pub title: String,
     pub done_by: Uuid,
     pub done_by_name: String,
+    /// Money won, 0 for none.
     pub reward_minor: i64,
+    /// What is won instead of money, in words.
+    pub reward_prize: Option<String>,
     pub currency: String,
     pub created_at: DateTime<Utc>,
 }
@@ -110,7 +98,9 @@ pub struct ChoreBoard {
 pub struct NewChore {
     pub title: String,
     pub assignee_id: Option<Uuid>,
+    /// Money won, or `reward_prize`: something else, in words.
     pub reward_minor: Option<i64>,
+    pub reward_prize: Option<String>,
     /// `once`, `daily` or `weekly` (default).
     pub repeats: Option<String>,
 }
@@ -121,7 +111,9 @@ pub struct UpdateChore {
     #[serde(default, deserialize_with = "crate::invoices::double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub assignee_id: Option<Option<Uuid>>,
+    /// Money won; it takes the place of `reward_prize`, and the other way round. 0 for none.
     pub reward_minor: Option<i64>,
+    pub reward_prize: Option<String>,
     pub repeats: Option<String>,
 }
 
@@ -138,6 +130,7 @@ struct ChoreRow {
     assignee_id: Option<Uuid>,
     assignee_name: Option<String>,
     reward_minor: i64,
+    reward_prize: Option<String>,
     repeats: String,
 }
 
@@ -150,10 +143,6 @@ struct DoneRow {
     done_by_name: String,
     status: String,
     created_at: DateTime<Utc>,
-}
-
-async fn currency(db: &PgPool, household_id: Uuid) -> Result<String> {
-    crate::assistant::household_currency(db, household_id).await
 }
 
 async fn is_member(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<Profile> {
@@ -172,7 +161,8 @@ pub async fn board(db: &PgPool, ctx: &AuthContext, today: NaiveDate) -> Result<C
     let currency = currency(db, ctx.household_id).await?;
     let only_mine = !guardian(ctx) && ctx.policy.profile == Profile::Child;
     let rows: Vec<ChoreRow> = sqlx::query_as(
-        "SELECT c.id, c.title, c.assignee_id, u.name AS assignee_name, c.reward_minor, c.repeats
+        "SELECT c.id, c.title, c.assignee_id, u.name AS assignee_name, c.reward_minor, c.reward_prize,
+                c.repeats
          FROM chores c LEFT JOIN users u ON u.id = c.assignee_id
          WHERE c.household_id = $1 AND NOT c.archived
            AND (NOT $2 OR c.assignee_id IS NULL OR c.assignee_id = $3)
@@ -212,6 +202,7 @@ pub async fn board(db: &PgPool, ctx: &AuthContext, today: NaiveDate) -> Result<C
                 assignee_id: r.assignee_id,
                 assignee_name: r.assignee_name,
                 reward_minor: r.reward_minor,
+                reward_prize: r.reward_prize,
                 currency: currency.clone(),
                 repeats: r.repeats,
                 period: p,
@@ -242,11 +233,12 @@ async fn pending(db: &PgPool, ctx: &AuthContext, currency: &str) -> Result<Vec<P
         done_by: Uuid,
         done_by_name: String,
         reward_minor: i64,
+        reward_prize: Option<String>,
         created_at: DateTime<Utc>,
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT k.id AS completion_id, c.id AS chore_id, c.title, k.done_by,
-                u.name AS done_by_name, c.reward_minor, k.created_at
+                u.name AS done_by_name, c.reward_minor, c.reward_prize, k.created_at
          FROM chore_completions k JOIN chores c ON c.id = k.chore_id JOIN users u ON u.id = k.done_by
          WHERE k.household_id = $1 AND k.status = 'pending' ORDER BY k.created_at",
     )
@@ -262,17 +254,29 @@ async fn pending(db: &PgPool, ctx: &AuthContext, currency: &str) -> Result<Vec<P
             done_by: r.done_by,
             done_by_name: r.done_by_name,
             reward_minor: r.reward_minor,
+            reward_prize: r.reward_prize,
             currency: currency.into(),
             created_at: r.created_at,
         })
         .collect())
 }
 
-fn check_reward(r: i64) -> Result<i64> {
-    if !(0..=MAX_REWARD).contains(&r) {
+/// The reward of a chore: an amount (0 for none) or something in words.
+fn check_reward(minor: Option<i64>, prize: Option<String>) -> Result<(i64, Option<String>)> {
+    let prize = prize.filter(|p| !p.trim().is_empty());
+    let minor = minor.unwrap_or(0);
+    if minor == 0 && prize.is_none() {
+        return Ok((0, None));
+    }
+    if !(0..=MAX_AMOUNT).contains(&minor) {
         return Err(Error::validation("the reward must be between 0 and 10 000"));
     }
-    Ok(r)
+    let p = Prize {
+        amount_minor: Some(minor).filter(|m| *m > 0),
+        prize,
+    }
+    .clean()?;
+    Ok((p.amount_minor.unwrap_or(0), p.prize))
 }
 
 fn check_repeats(r: &str) -> Result<()> {
@@ -298,7 +302,7 @@ pub async fn create(db: &PgPool, ctx: &AuthContext, input: NewChore) -> Result<U
     let title = check_title(&input.title)?;
     let repeats = input.repeats.unwrap_or_else(|| "weekly".into());
     check_repeats(&repeats)?;
-    let reward = check_reward(input.reward_minor.unwrap_or(0))?;
+    let (reward, prize) = check_reward(input.reward_minor, input.reward_prize)?;
     if let Some(a) = input.assignee_id
         && is_member(db, ctx.household_id, a).await? == Profile::Guest
     {
@@ -306,14 +310,16 @@ pub async fn create(db: &PgPool, ctx: &AuthContext, input: NewChore) -> Result<U
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO chores (id, household_id, title, assignee_id, reward_minor, repeats, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO chores (id, household_id, title, assignee_id, reward_minor, reward_prize, repeats,
+                             created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(id)
     .bind(ctx.household_id)
     .bind(title)
     .bind(input.assignee_id)
     .bind(reward)
+    .bind(prize)
     .bind(repeats)
     .bind(ctx.user_id)
     .execute(db)
@@ -327,14 +333,19 @@ pub async fn update(db: &PgPool, ctx: &AuthContext, id: Uuid, input: UpdateChore
     if let Some(r) = &input.repeats {
         check_repeats(r)?;
     }
-    let reward = input.reward_minor.map(check_reward).transpose()?;
+    let reward = match (input.reward_minor, input.reward_prize) {
+        (None, None) => None,
+        (minor, prize) => Some(check_reward(minor, prize)?),
+    };
     if let Some(Some(a)) = input.assignee_id {
         is_member(db, ctx.household_id, a).await?;
     }
     let n = sqlx::query(
         "UPDATE chores SET title = coalesce($3, title),
                 assignee_id = CASE WHEN $4 THEN $5 ELSE assignee_id END,
-                reward_minor = coalesce($6, reward_minor), repeats = coalesce($7, repeats)
+                reward_minor = coalesce($6, reward_minor),
+                reward_prize = CASE WHEN $6 IS NULL THEN reward_prize ELSE $8 END,
+                repeats = coalesce($7, repeats)
          WHERE id = $1 AND household_id = $2 AND NOT archived",
     )
     .bind(id)
@@ -342,8 +353,9 @@ pub async fn update(db: &PgPool, ctx: &AuthContext, id: Uuid, input: UpdateChore
     .bind(title)
     .bind(input.assignee_id.is_some())
     .bind(input.assignee_id.flatten())
-    .bind(reward)
+    .bind(reward.as_ref().map(|r| r.0))
     .bind(input.repeats)
+    .bind(reward.and_then(|r| r.1))
     .execute(db)
     .await?
     .rows_affected();
@@ -370,19 +382,21 @@ pub async fn archive(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
 
 /// Tick a chore for this period. A child's tick waits for a parent; anyone else's counts at once.
 pub async fn complete(db: &PgPool, ctx: &AuthContext, id: Uuid, today: NaiveDate) -> Result<()> {
-    let row: Option<(Option<Uuid>, String)> = sqlx::query_as(
-        "SELECT assignee_id, repeats FROM chores WHERE id = $1 AND household_id = $2 AND NOT archived",
-    )
+    let c: Ticked = sqlx::query_as(&format!(
+        "{TICKED} WHERE c.id = $1 AND c.household_id = $2 AND NOT c.archived"
+    ))
     .bind(id)
     .bind(ctx.household_id)
     .fetch_optional(db)
-    .await?;
-    let (assignee, repeats) = row.ok_or_else(|| Error::not_found("chore"))?;
-    if assignee.is_some_and(|a| a != ctx.user_id) && !guardian(ctx) {
+    .await?
+    .ok_or_else(|| Error::not_found("chore"))?;
+    if c.assignee_id.is_some_and(|a| a != ctx.user_id) && !guardian(ctx) {
         return Err(Error::Forbidden("this chore is someone else's".into()));
     }
     let child = ctx.policy.profile == Profile::Child && !guardian(ctx);
     let status = if child { "pending" } else { "approved" };
+    let period = period(&c.repeats, today);
+    let mut tx = db.begin().await?;
     let n = sqlx::query(
         "INSERT INTO chore_completions (id, chore_id, household_id, period, done_by, status)
          VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (chore_id, period) DO NOTHING",
@@ -390,25 +404,76 @@ pub async fn complete(db: &PgPool, ctx: &AuthContext, id: Uuid, today: NaiveDate
     .bind(new_id())
     .bind(id)
     .bind(ctx.household_id)
-    .bind(period(&repeats, today))
+    .bind(period)
     .bind(ctx.user_id)
     .bind(status)
-    .execute(db)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
     if n == 0 {
         return Err(Error::Conflict("this chore is already done".into()));
     }
-    if !child && repeats == "once" {
-        archive_once(db, id).await?;
+    if !child {
+        won(&mut tx, ctx, &c, ctx.user_id, period, today).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// A chore that is done, with what it wins.
+#[derive(FromRow)]
+struct Ticked {
+    id: Uuid,
+    title: String,
+    assignee_id: Option<Uuid>,
+    reward_minor: i64,
+    reward_prize: Option<String>,
+    repeats: String,
+    created_by: Option<Uuid>,
+}
+
+const TICKED: &str =
+    "SELECT c.id, c.title, c.assignee_id, c.reward_minor, c.reward_prize, c.repeats,
+        c.created_by FROM chores c";
+
+/// A tick counts: its reward is won, by whom the chore is given to, else by who did it, and it goes
+/// towards their streaks and the family's goals.
+async fn won(
+    tx: &mut PgConnection,
+    ctx: &AuthContext,
+    c: &Ticked,
+    done_by: Uuid,
+    period: NaiveDate,
+    today: NaiveDate,
+) -> Result<()> {
+    let winner = c.assignee_id.unwrap_or(done_by);
+    let done = Done {
+        household_id: ctx.household_id,
+        winner,
+        source: Source::Chore,
+        source_id: c.id,
+        occurrence: period.to_string(),
+        title: &c.title,
+        amount_minor: Some(c.reward_minor).filter(|m| *m > 0),
+        prize: c.reward_prize.as_deref(),
+        offered_by: c.created_by,
+        by: Some(ctx.user_id),
+        approved: true,
+        on: today,
+    };
+    wins::win(&mut *tx, done).await?;
+    let (household, me) = (ctx.household_id, ctx.user_id);
+    crate::rewards::chore_done(&mut *tx, household, c.id, winner, me, today).await?;
+    if c.repeats == "once" {
+        archive_once(tx, c.id).await?;
     }
     Ok(())
 }
 
-async fn archive_once(db: &PgPool, chore_id: Uuid) -> Result<()> {
+async fn archive_once(tx: &mut PgConnection, chore_id: Uuid) -> Result<()> {
     sqlx::query("UPDATE chores SET archived = true WHERE id = $1 AND repeats = 'once'")
         .bind(chore_id)
-        .execute(db)
+        .execute(tx)
         .await?;
     Ok(())
 }
@@ -438,7 +503,7 @@ pub async fn undo(db: &PgPool, ctx: &AuthContext, id: Uuid, today: NaiveDate) ->
     Ok(())
 }
 
-/// A parent approves a child's tick (paying the reward) or rejects it.
+/// A parent approves a child's tick (which wins the reward) or rejects it.
 pub async fn decide(
     db: &PgPool,
     ctx: &AuthContext,
@@ -448,11 +513,10 @@ pub async fn decide(
 ) -> Result<()> {
     require_guardian(ctx)?;
     let mut tx = db.begin().await?;
-    let row: Option<(Uuid, Uuid, i64, String, String)> = sqlx::query_as(
-        "UPDATE chore_completions k SET status = $3, decided_by = $4
-         FROM chores c
-         WHERE k.id = $1 AND k.household_id = $2 AND k.status = 'pending' AND c.id = k.chore_id
-         RETURNING k.done_by, c.id, c.reward_minor, c.title, c.repeats",
+    let row: Option<(Uuid, Uuid, NaiveDate)> = sqlx::query_as(
+        "UPDATE chore_completions SET status = $3, decided_by = $4
+         WHERE id = $1 AND household_id = $2 AND status = 'pending'
+         RETURNING chore_id, done_by, period",
     )
     .bind(completion_id)
     .bind(ctx.household_id)
@@ -460,290 +524,16 @@ pub async fn decide(
     .bind(ctx.user_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (done_by, chore_id, reward, title, repeats) =
+    let (chore, done_by, period) =
         row.ok_or_else(|| Error::not_found("chore waiting for approval"))?;
-    if approve && reward > 0 {
-        sqlx::query(
-            "INSERT INTO pocket_entries (id, household_id, user_id, amount_minor, kind, note,
-                                        on_date, completion_id, created_by)
-             VALUES ($1, $2, $3, $4, 'reward', $5, $6, $7, $8)",
-        )
-        .bind(new_id())
-        .bind(ctx.household_id)
-        .bind(done_by)
-        .bind(reward)
-        .bind(&title)
-        .bind(today)
-        .bind(completion_id)
-        .bind(ctx.user_id)
-        .execute(&mut *tx)
-        .await?;
+    if approve {
+        let c: Ticked = sqlx::query_as(&format!("{TICKED} WHERE c.id = $1"))
+            .bind(chore)
+            .fetch_one(&mut *tx)
+            .await?;
+        won(&mut tx, ctx, &c, done_by, period, today).await?;
     }
     tx.commit().await?;
-    if approve && repeats == "once" {
-        archive_once(db, chore_id).await?;
-    }
-    Ok(())
-}
-
-// ---------------------------------------------------------------- pocket money
-
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
-pub struct Allowance {
-    pub amount_minor: i64,
-    /// `week` or `month`.
-    pub every: String,
-    /// The next payday.
-    pub next_on: NaiveDate,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Pocket {
-    pub user_id: Uuid,
-    pub name: String,
-    pub balance_minor: i64,
-    pub currency: String,
-    pub allowance: Option<Allowance>,
-}
-
-#[derive(Debug, Serialize, FromRow, ToSchema)]
-pub struct PocketEntry {
-    pub id: Uuid,
-    pub amount_minor: i64,
-    /// `allowance`, `reward`, `gift`, `spend` or `adjust`.
-    pub kind: String,
-    pub note: String,
-    pub on_date: NaiveDate,
-    pub created_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct NewEntry {
-    /// Always positive; `spend` takes it out.
-    pub amount_minor: i64,
-    /// `gift` (in), `spend` (out) or `adjust` (in; negative to take out). Children can only `spend`.
-    pub kind: String,
-    #[serde(default)]
-    pub note: String,
-    pub on_date: Option<NaiveDate>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct SetAllowance {
-    pub amount_minor: i64,
-    /// `week` or `month`.
-    pub every: String,
-    /// First payday (default: today).
-    pub next_on: Option<NaiveDate>,
-}
-
-/// Whose pocket money this member sees: a parent sees every child's, a child their own.
-async fn pocket_members(db: &PgPool, ctx: &AuthContext) -> Result<Vec<(Uuid, String)>> {
-    let ids: Vec<Uuid> = if guardian(ctx) {
-        ctx.supervised.clone()
-    } else if ctx.policy.profile == Profile::Child {
-        vec![ctx.user_id]
-    } else {
-        vec![]
-    };
-    Ok(sqlx::query_as(
-        "SELECT u.id, u.name FROM household_members m JOIN users u ON u.id = m.user_id
-         WHERE m.household_id = $1 AND m.user_id = ANY($2) ORDER BY m.joined_at",
-    )
-    .bind(ctx.household_id)
-    .bind(&ids)
-    .fetch_all(db)
-    .await?)
-}
-
-async fn check_pocket(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<()> {
-    if pocket_members(db, ctx)
-        .await?
-        .iter()
-        .any(|(id, _)| *id == user_id)
-    {
-        Ok(())
-    } else {
-        Err(Error::not_found("pocket money"))
-    }
-}
-
-fn next_payday(day: NaiveDate, every: &str) -> NaiveDate {
-    match every {
-        "month" => day + Months::new(1),
-        _ => day + Days::new(7),
-    }
-}
-
-/// Pay every allowance whose payday has come, once per week or month passed.
-pub async fn pay_due(db: &PgPool, household_id: Uuid, today: NaiveDate) -> Result<()> {
-    let mut tx = db.begin().await?;
-    let due: Vec<(Uuid, i64, String, NaiveDate)> = sqlx::query_as(
-        "SELECT user_id, amount_minor, every, next_on FROM allowances
-         WHERE household_id = $1 AND next_on <= $2 FOR UPDATE",
-    )
-    .bind(household_id)
-    .bind(today)
-    .fetch_all(&mut *tx)
-    .await?;
-    for (user_id, amount, every, mut day) in due {
-        // At most two years of catching up.
-        for _ in 0..104 {
-            if day > today {
-                break;
-            }
-            sqlx::query(
-                "INSERT INTO pocket_entries (id, household_id, user_id, amount_minor, kind, on_date)
-                 VALUES ($1, $2, $3, $4, 'allowance', $5)",
-            )
-            .bind(new_id())
-            .bind(household_id)
-            .bind(user_id)
-            .bind(amount)
-            .bind(day)
-            .execute(&mut *tx)
-            .await?;
-            day = next_payday(day, &every);
-        }
-        if day <= today {
-            // Too far behind: start again from the next payday.
-            day = next_payday(today, &every);
-        }
-        sqlx::query("UPDATE allowances SET next_on = $3 WHERE household_id = $1 AND user_id = $2")
-            .bind(household_id)
-            .bind(user_id)
-            .bind(day)
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await?;
-    Ok(())
-}
-
-pub async fn pockets(db: &PgPool, ctx: &AuthContext, today: NaiveDate) -> Result<Vec<Pocket>> {
-    pay_due(db, ctx.household_id, today).await?;
-    let currency = currency(db, ctx.household_id).await?;
-    let mut out = vec![];
-    for (user_id, name) in pocket_members(db, ctx).await? {
-        let balance: i64 = sqlx::query_scalar(
-            "SELECT coalesce(sum(amount_minor), 0)::bigint FROM pocket_entries
-             WHERE household_id = $1 AND user_id = $2",
-        )
-        .bind(ctx.household_id)
-        .bind(user_id)
-        .fetch_one(db)
-        .await?;
-        let allowance: Option<Allowance> = sqlx::query_as(
-            "SELECT amount_minor, every, next_on FROM allowances WHERE household_id = $1 AND user_id = $2",
-        )
-        .bind(ctx.household_id)
-        .bind(user_id)
-        .fetch_optional(db)
-        .await?;
-        out.push(Pocket {
-            user_id,
-            name,
-            balance_minor: balance,
-            currency: currency.clone(),
-            allowance,
-        });
-    }
-    Ok(out)
-}
-
-pub async fn entries(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<Vec<PocketEntry>> {
-    check_pocket(db, ctx, user_id).await?;
-    Ok(sqlx::query_as(
-        "SELECT id, amount_minor, kind, note, on_date, created_at FROM pocket_entries
-         WHERE household_id = $1 AND user_id = $2 ORDER BY on_date DESC, created_at DESC LIMIT 100",
-    )
-    .bind(ctx.household_id)
-    .bind(user_id)
-    .fetch_all(db)
-    .await?)
-}
-
-pub async fn add_entry(
-    db: &PgPool,
-    ctx: &AuthContext,
-    user_id: Uuid,
-    input: NewEntry,
-    today: NaiveDate,
-) -> Result<()> {
-    check_pocket(db, ctx, user_id).await?;
-    let amount = match input.kind.as_str() {
-        "spend" => -input.amount_minor.abs(),
-        "gift" => input.amount_minor.abs(),
-        "adjust" => input.amount_minor,
-        _ => return Err(Error::validation("kind must be gift, spend or adjust")),
-    };
-    if !guardian(ctx) && input.kind != "spend" {
-        return Err(Error::Forbidden(
-            "children can only note what they spent".into(),
-        ));
-    }
-    if amount == 0 || amount.abs() > MAX_REWARD * 10 {
-        return Err(Error::validation("enter an amount"));
-    }
-    sqlx::query(
-        "INSERT INTO pocket_entries (id, household_id, user_id, amount_minor, kind, note, on_date,
-                                    created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-    )
-    .bind(new_id())
-    .bind(ctx.household_id)
-    .bind(user_id)
-    .bind(amount)
-    .bind(&input.kind)
-    .bind(input.note.trim())
-    .bind(input.on_date.unwrap_or(today))
-    .bind(ctx.user_id)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-pub async fn set_allowance(
-    db: &PgPool,
-    ctx: &AuthContext,
-    user_id: Uuid,
-    input: SetAllowance,
-    today: NaiveDate,
-) -> Result<()> {
-    require_guardian(ctx)?;
-    check_pocket(db, ctx, user_id).await?;
-    if !["week", "month"].contains(&input.every.as_str()) {
-        return Err(Error::validation(
-            "an allowance is paid every week or month",
-        ));
-    }
-    if input.amount_minor <= 0 || input.amount_minor > MAX_REWARD {
-        return Err(Error::validation("enter an amount"));
-    }
-    sqlx::query(
-        "INSERT INTO allowances (household_id, user_id, amount_minor, every, next_on)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (household_id, user_id)
-         DO UPDATE SET amount_minor = $3, every = $4, next_on = $5",
-    )
-    .bind(ctx.household_id)
-    .bind(user_id)
-    .bind(input.amount_minor)
-    .bind(&input.every)
-    .bind(input.next_on.unwrap_or(today))
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-pub async fn stop_allowance(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<()> {
-    require_guardian(ctx)?;
-    check_pocket(db, ctx, user_id).await?;
-    sqlx::query("DELETE FROM allowances WHERE household_id = $1 AND user_id = $2")
-        .bind(ctx.household_id)
-        .bind(user_id)
-        .execute(db)
-        .await?;
     Ok(())
 }
 
@@ -764,18 +554,5 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 12, 21).unwrap()
         );
         assert_eq!(period("once", tue), ONCE);
-    }
-
-    #[test]
-    fn paydays() {
-        let d = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
-        assert_eq!(
-            next_payday(d, "week"),
-            NaiveDate::from_ymd_opt(2026, 2, 7).unwrap()
-        );
-        assert_eq!(
-            next_payday(d, "month"),
-            NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-        );
     }
 }

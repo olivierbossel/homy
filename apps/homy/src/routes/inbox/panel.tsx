@@ -8,7 +8,9 @@ import {
   type InboxItem,
   inboxDetails,
   type MailInvitation,
+  type RewardWin,
   type SubscriptionSuggestion,
+  useAppEnabled,
   useDocument,
   useDocumentFile,
   useInboxFile,
@@ -22,6 +24,7 @@ import { placeUrl } from "@/apps/calendar/occurrence";
 import { VisitorPhotosList } from "@/apps/photos/visitor-photos";
 import { FilePreview } from "@/components/file-preview";
 import { Fact, Facts, InfoHeader } from "@/components/item-info";
+import { usePrize } from "@/components/prize";
 import { isItemKind, KINDS } from "@/components/share/kinds";
 import { useAudience, useSpaceName } from "@/components/spaces";
 import {
@@ -143,6 +146,10 @@ function Preview({ entry }: { entry: InboxEntry }) {
       return <LinkPreview link={thing.link} />;
     case "chore":
       return <ChorePreview chore={thing.chore} />;
+    case "reward":
+      return <RewardPreview win={thing.win} />;
+    case "won":
+      return <RewardPreview win={thing.win} agreedBy={thing.by_name} />;
     case "visitor_photos":
       return <VisitorPhotosList items={thing.photos} />;
     case "shared":
@@ -353,17 +360,33 @@ function LinkPreview({ link }: { link: ChildLink }) {
 
 function ChorePreview({ chore }: { chore: PendingChore }) {
   const { t, i18n } = useTranslation();
+  const rewards = useAppEnabled("rewards");
+  const prize = usePrize()(chore.reward_minor, chore.reward_prize);
   return (
     <Facts>
       <Fact label={t("inbox.doneBy")}>{chore.done_by_name}</Fact>
       <Fact label={t("inbox.when")}>{formatDate(chore.created_at, i18n.language)}</Fact>
-      {chore.reward_minor > 0 && (
+      {rewards && prize && (
         <Fact label={t("inbox.reward")}>
-          <span className="tabular-nums">
-            {formatMoney(chore.reward_minor, chore.currency, i18n.language)}
-          </span>
+          <span className="tabular-nums">{prize}</span>
         </Fact>
       )}
+    </Facts>
+  );
+}
+
+function RewardPreview({ win, agreedBy }: { win: RewardWin; agreedBy?: string }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Facts>
+      <Fact label={t("inbox.reward")}>
+        <span className="tabular-nums">{usePrize()(win.amount_minor, win.prize)}</span>
+      </Fact>
+      <Fact label={t("rewards.kind")}>{win.title}</Fact>
+      <Fact label={agreedBy ? t("inbox.agreedByLabel") : t("inbox.doneBy")}>
+        {agreedBy ?? win.user_name}
+      </Fact>
+      <Fact label={t("inbox.when")}>{formatDate(win.created_at, i18n.language)}</Fact>
     </Facts>
   );
 }

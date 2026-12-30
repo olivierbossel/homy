@@ -393,6 +393,9 @@ export function usePaletteSearch(
           title: item.title,
           item,
         }));
+      // Its chores and tasks are found in their own apps.
+      case "rewards":
+        return [];
       case "files": {
         const r = files.data;
         return [
@@ -415,6 +418,7 @@ export function usePaletteSearch(
     shopping: [lists, ...bought],
     todo: [todoLists, ...todos],
     chores: [],
+    rewards: [],
     files: [files],
   };
   return ORDER.filter(looks).map((app) => {

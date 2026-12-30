@@ -9,6 +9,7 @@ use crate::error::{Error, Result};
 use crate::inbox::{self, InboxQuery};
 use crate::members::{self, Profile};
 use crate::money;
+use crate::rewards::wins;
 use crate::spaces::Viewer;
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveDateTime, Timelike, Utc};
 use chrono_tz::Tz;
@@ -195,6 +196,11 @@ struct Words {
     bills: &'static str,
     chores: &'static str,
     todo: &'static str,
+    rewards: &'static str,
+    to_agree_one: &'static str,
+    to_agree_other: &'static str,
+    to_give_one: &'static str,
+    to_give_other: &'static str,
     today: &'static str,
     late: &'static str,
     more: &'static str,
@@ -224,6 +230,11 @@ const EN: Words = Words {
     bills: "Bills",
     chores: "Chores",
     todo: "To do",
+    rewards: "Rewards",
+    to_agree_one: "{n} reward waiting for your OK",
+    to_agree_other: "{n} rewards waiting for your OK",
+    to_give_one: "{n} reward to give",
+    to_give_other: "{n} rewards to give",
     today: "today",
     late: "late",
     more: "and {n} more",
@@ -266,6 +277,11 @@ const FR: Words = Words {
     bills: "Factures",
     chores: "Tâches",
     todo: "À faire",
+    rewards: "Récompenses",
+    to_agree_one: "{n} récompense attend votre OK",
+    to_agree_other: "{n} récompenses attendent votre OK",
+    to_give_one: "{n} récompense à donner",
+    to_give_other: "{n} récompenses à donner",
     today: "aujourd’hui",
     late: "en retard",
     more: "et {n} de plus",
@@ -431,6 +447,19 @@ pub async fn build(
             ));
         }
         section(&mut sections, w.chores, lines, w);
+    }
+
+    if apps.contains(AppId::Rewards) {
+        let agree = wins::waiting(db, &ctx).await?.len() as i64;
+        let give = wins::to_give(db, &ctx).await?.len() as i64;
+        let mut lines = vec![];
+        if agree > 0 {
+            lines.push(count(w.to_agree_one, w.to_agree_other, agree));
+        }
+        if give > 0 {
+            lines.push(count(w.to_give_one, w.to_give_other, give));
+        }
+        section(&mut sections, w.rewards, lines, w);
     }
 
     if apps.contains(AppId::Todo) {

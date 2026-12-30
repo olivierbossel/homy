@@ -4231,7 +4231,7 @@
         "tags": [
           "chores"
         ],
-        "summary": "Approve (and pay the reward) or reject a child's tick. Parents only.",
+        "summary": "Approve (which wins the reward) or reject a child's tick. Parents only.",
         "operationId": "decide_chore",
         "parameters": [
           {
@@ -17112,9 +17112,9 @@
     "/api/pocket": {
       "get": {
         "tags": [
-          "chores"
+          "rewards"
         ],
-        "summary": "Pocket money: every child's for parents, their own for a child.",
+        "summary": "Pocket money: the member's own, and for parents every child's.",
         "operationId": "list_pockets",
         "parameters": [
           {
@@ -17151,7 +17151,7 @@
     "/api/pocket/{user_id}/allowance": {
       "put": {
         "tags": [
-          "chores"
+          "rewards"
         ],
         "summary": "Set a child's allowance. Parents only.",
         "operationId": "set_allowance",
@@ -17200,7 +17200,7 @@
       },
       "delete": {
         "tags": [
-          "chores"
+          "rewards"
         ],
         "summary": "Stop a child's allowance. Parents only.",
         "operationId": "stop_allowance",
@@ -17228,9 +17228,9 @@
     "/api/pocket/{user_id}/entries": {
       "get": {
         "tags": [
-          "chores"
+          "rewards"
         ],
-        "summary": "A child's pocket money history (latest 100).",
+        "summary": "A member's pocket money history (latest 100).",
         "operationId": "pocket_entries",
         "parameters": [
           {
@@ -17264,9 +17264,9 @@
       },
       "post": {
         "tags": [
-          "chores"
+          "rewards"
         ],
-        "summary": "Add money (parents) or note what was spent (the child too).",
+        "summary": "Add money (parents) or note what was spent (the member themselves too).",
         "operationId": "add_pocket_entry",
         "parameters": [
           {
@@ -17607,6 +17607,387 @@
           }
         },
         "security": []
+      }
+    },
+    "/api/rewards": {
+      "get": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "What a member can win, has won, and their pocket money; for parents also what waits for their OK and\nthe prizes to give.",
+        "operationId": "reward_page",
+        "parameters": [
+          {
+            "name": "member",
+            "in": "query",
+            "description": "Whose page: a child's, for parents (default: the member's own).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Offer a reward for a challenge, for a chore done several times in a row (streak) or for a goal of the\nfamily. The reward of one chore or one task is set on that chore or task.",
+        "operationId": "offer_reward",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReward"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferedReward"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/rewards/wins/{id}": {
+      "post": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Agree that something with a reward was done, or not. Parents only.",
+        "operationId": "decide_reward",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Take back something that was won, and its money.",
+        "operationId": "take_back_reward",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/rewards/wins/{id}/given": {
+      "post": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Say that a prize was handed over.",
+        "operationId": "give_reward",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/rewards/{id}": {
+      "delete": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Offer it no more (what was won stays).",
+        "operationId": "end_reward",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Change what is offered.",
+        "operationId": "update_reward",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReward"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/rewards/{id}/progress": {
+      "post": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Say how many times a challenge is done. At its target it is won, once a parent agrees for a child.",
+        "operationId": "reward_progress",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardProgress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/rewards/{id}/reached": {
+      "post": {
+        "tags": [
+          "rewards"
+        ],
+        "summary": "Say that a goal of the family is reached: everyone wins it. Parents only.",
+        "operationId": "reward_reached",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
       }
     },
     "/api/s/{token}": {
@@ -24515,7 +24896,8 @@
           "shopping",
           "photos",
           "chores",
-          "todo"
+          "todo",
+          "rewards"
         ]
       },
       "AppInfo": {
@@ -25909,7 +26291,15 @@
           },
           "reward_minor": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Money won, 0 for none."
+          },
+          "reward_prize": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is won instead of money, in words."
           },
           "title": {
             "type": "string"
@@ -31143,6 +31533,25 @@
           },
           {
             "type": "object",
+            "description": "Something with a reward that someone says is done (a task, a challenge).",
+            "required": [
+              "win",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "reward"
+                ]
+              },
+              "win": {
+                "$ref": "#/components/schemas/RewardWin"
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "What one visitor sent to an album through its link.",
             "required": [
               "album_id",
@@ -31296,6 +31705,37 @@
               },
               "task": {
                 "$ref": "#/components/schemas/GivenTask"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member won something. Nothing to decide.",
+            "required": [
+              "by_name",
+              "win",
+              "notices",
+              "kind"
+            ],
+            "properties": {
+              "by_name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "won"
+                ]
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "win": {
+                "$ref": "#/components/schemas/RewardWin"
               }
             }
           },
@@ -35082,7 +35522,14 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Money won, or `reward_prize`: something else, in words."
+          },
+          "reward_prize": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "type": "string"
@@ -35409,7 +35856,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`gift` (in), `spend` (out) or `adjust` (in; negative to take out). Children can only `spend`."
+            "description": "`gift` (in), `spend` (out) or `adjust` (in; negative to take out). Only parents can do more than `spend`."
           },
           "note": {
             "type": "string"
@@ -35928,6 +36375,59 @@
           }
         }
       },
+      "NewReward": {
+        "type": "object",
+        "required": [
+          "kind",
+          "reward"
+        ],
+        "properties": {
+          "chore_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The chore of a streak; for a family goal, the only one that counts."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day it can be won."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`challenge` (something in words), `streak` (a chore several times in a row) or `family` (a goal\nof everyone together)."
+          },
+          "reward": {
+            "$ref": "#/components/schemas/RewardPrize",
+            "description": "Money or words: what is won."
+          },
+          "target": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many times: of the challenge (1 by default), in a row for a streak, chores done together for\na family goal. A family goal without it is reached when a parent says so."
+          },
+          "title": {
+            "type": "string",
+            "description": "What to do or to reach; a streak has the title of its chore."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who can win it: parents give anyone, `null` is whoever does it; others only themselves."
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -36417,6 +36917,17 @@
               }
             ]
           },
+          "reward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RewardPrize",
+                "description": "What doing it wins. Parents offer it to anyone, other adults on their own tasks; a sub-task has\nnone."
+              }
+            ]
+          },
           "section_id": {
             "type": [
               "string",
@@ -36731,6 +37242,18 @@
           }
         }
       },
+      "OfferedReward": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "OpenedExternal": {
         "type": "object",
         "description": "What Homy's page needs to open an app. The frame only gets its address.",
@@ -36859,7 +37382,15 @@
           },
           "reward_minor": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Money won, 0 for none."
+          },
+          "reward_prize": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is won instead of money, in words."
           },
           "title": {
             "type": "string"
@@ -38506,6 +39037,351 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "RewardDecision": {
+        "type": "object",
+        "required": [
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "`true`: it is won. `false`: not yet, they can say so again."
+          }
+        }
+      },
+      "RewardOffer": {
+        "type": "object",
+        "description": "Something that can be won.",
+        "required": [
+          "source",
+          "id",
+          "title",
+          "progress",
+          "state",
+          "can_manage"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "can_manage": {
+            "type": "boolean",
+            "description": "The member may change it here and end it (`challenge`, `streak` and `family`)."
+          },
+          "chore_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The chore of a streak or of a family goal."
+          },
+          "chore_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day; for a task, the day it is due."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The chore, the task or the reward."
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The list of a task."
+          },
+          "prize": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times it was done, of `target`."
+          },
+          "repeats": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How often its chore repeats: `daily`, `weekly` or `once`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/RewardSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RewardState"
+          },
+          "target": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many times it takes; `null` for a family goal that a parent says is reached."
+          },
+          "title": {
+            "type": "string",
+            "description": "What to do; for a streak, the chore."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who can win it; `null`: anyone, or for `family` everyone together."
+          },
+          "user_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RewardPage": {
+        "type": "object",
+        "description": "One member's page, and what the one who looks at it has to do.",
+        "required": [
+          "member",
+          "pocket",
+          "people",
+          "to_win",
+          "won",
+          "to_approve",
+          "to_give",
+          "offered"
+        ],
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/RewardPerson"
+          },
+          "offered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardOffer"
+            },
+            "description": "What this member offers to other adults, whose pages they don't see."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardPerson"
+            },
+            "description": "Whose pages this member can open, their own first."
+          },
+          "pocket": {
+            "$ref": "#/components/schemas/Pocket"
+          },
+          "to_approve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardWin"
+            },
+            "description": "For parents: what waits for their OK, from everyone."
+          },
+          "to_give": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardWin"
+            },
+            "description": "Prizes in words to hand over, to everyone."
+          },
+          "to_win": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardOffer"
+            }
+          },
+          "won": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardWin"
+            },
+            "description": "The latest first."
+          }
+        }
+      },
+      "RewardPerson": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "is_child"
+        ],
+        "properties": {
+          "is_child": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "RewardPrize": {
+        "type": "object",
+        "description": "What is won: money or words, one of the two.",
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Money, in the household's currency."
+          },
+          "prize": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anything else, in words."
+          }
+        }
+      },
+      "RewardProgress": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times it is done now. At the target, it is done."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For parents: the child it is about."
+          }
+        }
+      },
+      "RewardSource": {
+        "type": "string",
+        "description": "What a win is for.",
+        "enum": [
+          "chore",
+          "todo",
+          "challenge",
+          "streak",
+          "family"
+        ]
+      },
+      "RewardState": {
+        "type": "string",
+        "description": "How far something offered is.",
+        "enum": [
+          "open",
+          "waiting",
+          "rejected"
+        ]
+      },
+      "RewardWin": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "user_name",
+          "source",
+          "source_id",
+          "title",
+          "status",
+          "won_on",
+          "created_at"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Money, in the household's currency; else `prize` says what."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "given_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a prize in words was handed over; `null` while it is still to give."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offered_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prize": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/RewardSource"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The chore, the task or the reward. It may be gone."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending` (waiting for a parent), `won`, `rejected` or `taken_back`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "won_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -42237,6 +43113,21 @@
               }
             ]
           },
+          "reward_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What doing it wins (the Rewards app): money, in the household's currency."
+          },
+          "reward_prize": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Or something else, in words."
+          },
           "section_id": {
             "type": [
               "string",
@@ -43304,7 +44195,14 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Money won; it takes the place of `reward_prize`, and the other way round. 0 for none."
+          },
+          "reward_prize": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "type": [
@@ -44453,6 +45351,41 @@
           }
         }
       },
+      "UpdateReward": {
+        "type": "object",
+        "properties": {
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RewardPrize"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateScanPage": {
         "type": "object",
         "description": "A change to a page; absent fields stay as they are.",
@@ -44711,7 +45644,7 @@
       },
       "UpdateTodoTask": {
         "type": "object",
-        "description": "What to change; `null` empties the priority, the person, the day, the time and the repeat.",
+        "description": "What to change; `null` empties the priority, the person, the day, the time, the repeat and the\nreward.",
         "properties": {
           "assignee_id": {
             "type": [
@@ -44757,6 +45690,16 @@
               },
               {
                 "$ref": "#/components/schemas/TodoRepeat"
+              }
+            ]
+          },
+          "reward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RewardPrize"
               }
             ]
           },

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 /// Send with an `X-Household-Id` header.
-async fn send_in(
+pub(crate) async fn send_in(
     app: &Router,
     method: &str,
     uri: &str,

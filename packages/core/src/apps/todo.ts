@@ -12,6 +12,7 @@ import { useApi, useSession } from "../provider";
 import { parseTaskLine, type QuickTask } from "../quick-add";
 import { calendarKeys } from "./calendar";
 import { useAppEnabled } from "./index";
+import { rewardKeys } from "./rewards";
 
 export type TodoList = Schemas["TodoList"];
 export type TodoListDetail = Schemas["TodoListDetail"];
@@ -252,9 +253,10 @@ function useTodoMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => P
   });
 }
 
-/** The calendar shows tasks too. */
+/** The calendar and the rewards show tasks too. */
 function refresh(qc: QueryClient, hid: string | null) {
   void qc.invalidateQueries({ queryKey: calendarKeys.all(hid) });
+  void qc.invalidateQueries({ queryKey: rewardKeys.all(hid) });
   return qc.invalidateQueries({ queryKey: todoKeys.all(hid) });
 }
 

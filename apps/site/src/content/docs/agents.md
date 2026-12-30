@@ -48,7 +48,7 @@ Ask an agent to list its tools to see the current ones, with their descriptions.
 
 ### Everything else
 
-Tools cover what people ask for most. For the rest (files and folders, budgets, savings goals, chores and pocket money, photo albums, the trash…), an agent searches Homy's own [API](/docs/api-guide/) with `find_operations`, then runs what it found. New features are there as soon as your server has them, without connecting the agent again.
+Tools cover what people ask for most. For the rest (files and folders, budgets, savings goals, chores, rewards and pocket money, photo albums, the trash…), an agent searches Homy's own [API](/docs/api-guide/) with `find_operations`, then runs what it found. New features are there as soon as your server has them, without connecting the agent again.
 
 Reading, changing and deleting are three tools, so that Claude and others can ask you before the last two.
 

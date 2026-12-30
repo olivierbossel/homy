@@ -104,9 +104,11 @@ pub(super) async fn make_next(
     let id = new_id();
     sqlx::query(
         "INSERT INTO todo_tasks (id, household_id, list_id, section_id, title, description, priority,
-             assignee_id, due_date, due_time, repeat, repeat_day, position, created_by)
+             assignee_id, due_date, due_time, repeat, repeat_day, position, created_by, reward_minor,
+             reward_prize, reward_by)
          SELECT $2, household_id, list_id, section_id, title, description, priority, assignee_id,
-                $3, due_time, repeat, repeat_day, position, created_by
+                $3, due_time, repeat, repeat_day, position, created_by, reward_minor, reward_prize,
+                reward_by
          FROM todo_tasks WHERE id = $1",
     )
     .bind(t.id)

@@ -56,7 +56,7 @@ pub use apps::calendar::ics;
 pub use apps::contacts::vcard;
 pub use apps::invoices::qrbill;
 pub use apps::{
-    accounts, budget, calendar, chores, contacts, documents, invoices, photos, shopping,
+    accounts, budget, calendar, chores, contacts, documents, invoices, photos, rewards, shopping,
     subscriptions, todo,
 };
 pub use error::{Error, Result};

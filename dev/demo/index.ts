@@ -785,6 +785,39 @@ async function everydayLists({ emma, tom, leo, mia }: People) {
   const first = board.pending[0];
   if (first)
     await emma.api.post(`/api/chores/completions/${first.completion_id}`, { approve: true });
+
+  const offer = (body: object) => emma.api.post<Row>("/api/rewards", { user_id: mia.id, ...body });
+  const did = (r: Row, count = 1) => mia.api.post(`/api/rewards/${r.id}/progress`, { count });
+  await did(
+    await offer({
+      kind: "challenge",
+      title: "Help Grandma in the garden",
+      reward: { prize: "Ice cream in town" },
+    }),
+  );
+  const { to_approve } = await emma.api.get<{ to_approve: Row[] }>("/api/rewards");
+  for (const w of to_approve) await emma.api.post(`/api/rewards/wins/${w.id}`, { approve: true });
+  const books = await offer({
+    kind: "challenge",
+    title: "Read 5 books",
+    target: 5,
+    ends_on: day(45),
+    reward: { amount_minor: 1_500 },
+  });
+  await did(books, 3);
+  await offer({
+    kind: "streak",
+    chore_id: table.id,
+    target: 7,
+    reward: { prize: "2 cinema tickets" },
+  });
+  await offer({
+    kind: "family",
+    user_id: null,
+    title: "20 chores done together",
+    target: 20,
+    reward: { prize: "A day at the water park" },
+  });
 }
 
 async function files({ emma }: People) {

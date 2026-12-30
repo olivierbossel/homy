@@ -24,7 +24,7 @@ Self-hostable household platform. See `openspec/config.yaml` for the stack and c
 ## Core and apps
 Homy is a core (auth, households, Today, Inbox, files, AI, assistant/MCP, channels, settings) plus
 apps the household owner turns on or off (Invoices, Subscriptions, Budget, Accounts, Documents,
-Calendar, Contacts, Shopping, Todo). Each app has one folder per layer:
+Calendar, Contacts, Shopping, Todo, Chores, Rewards). Each app has one folder per layer:
 - server: `homy-core/src/apps/<id>/` (services + `tools.rs` for the assistant) and
   `homy-api/src/routes/apps/<id>.rs`; the registry is `homy-core/src/apps/mod.rs` (`AppId`).
 - client: `packages/core/src/apps/<id>.ts` (hooks) and `apps/homy/src/apps/<id>/` (`page.tsx`,

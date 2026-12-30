@@ -255,6 +255,10 @@ pub async fn copy_list(
     .bind(input.template)
     .execute(&mut *tx)
     .await?;
+    // Copying offers the rewards again, which is for parents.
+    let offers = crate::rewards::check_offer(&mut tx, v.household_id, v.user_id, None)
+        .await
+        .is_ok();
     // A task that repeats comes once: those it left behind when they were done have `next_due`.
     sqlx::query(
         "WITH s AS MATERIALIZED (
@@ -269,15 +273,17 @@ pub async fn copy_list(
              FROM todo_sections x JOIN s ON s.id = x.id
          )
          INSERT INTO todo_tasks (id, household_id, list_id, section_id, parent_id, title,
-             description, priority, position, created_by)
+             description, priority, position, created_by, reward_minor, reward_prize, reward_by)
          SELECT t.new, x.household_id, $2, s.new, p.new, x.title, x.description, x.priority,
-                x.position, $3
+                x.position, $3, CASE WHEN $4 THEN x.reward_minor END,
+                CASE WHEN $4 THEN x.reward_prize END, CASE WHEN $4 THEN $3 END
          FROM todo_tasks x JOIN t ON t.id = x.id
               LEFT JOIN s ON s.id = x.section_id LEFT JOIN t p ON p.id = x.parent_id",
     )
     .bind(from)
     .bind(id)
     .bind(v.user_id)
+    .bind(offers)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

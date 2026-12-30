@@ -1,4 +1,4 @@
-// Chores: the kids' tasks with rewards paid into Fanny's pocket money.
+// Chores: the kids' tasks with rewards for Fanny.
 import type { Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";
 
@@ -17,7 +17,7 @@ export default async function chores(seed: Seed) {
   await make("Changer les draps", "weekly", gisele.id);
   await make("Nettoyer la voiture", "once", olivier.id);
 
-  // Fanny ticked two: a parent approves one (the reward goes to her pocket money).
+  // Fanny ticked two: a parent approves one (its reward goes to her balance).
   for (const c of [table, plants]) await fanny.api.post(`/api/chores/${c.id}/done`);
   const board = await o.get<{ pending: { completion_id: string }[] }>("/api/chores");
   const first = board.pending?.[0];

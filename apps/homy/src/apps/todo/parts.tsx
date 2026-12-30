@@ -28,6 +28,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { PrizeBadge } from "@/components/prize";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -263,6 +264,7 @@ export function TaskRow({
             {place && <span className="truncate">{place}</span>}
           </span>
         </button>
+        <PrizeBadge amountMinor={task.reward_minor} prize={task.reward_prize} />
         <ItemMenuButton
           actions={actions}
           label={t("itemMenu.actions", { name: task.title })}

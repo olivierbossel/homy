@@ -16,6 +16,7 @@ import {
   localTimeZone,
   type MailInvitation,
   PHOTO_TYPES,
+  type RewardWin,
   type SubscriptionSuggestion,
   useAcceptInboxItem,
   useAnswerCancelled,
@@ -27,6 +28,7 @@ import {
   useDecideApproval,
   useDecideChildLink,
   useDecideChore,
+  useDecideReward,
   useDecideVisitorPhotos,
   useDismissDocumentEntry,
   useIgnoreSubscription,
@@ -47,6 +49,7 @@ import {
   CircleHelp,
   ExternalLink,
   FileText,
+  Gift,
   ImageIcon,
   Images,
   Link2,
@@ -68,6 +71,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { timeOf } from "@/apps/calendar/occurrence";
 import { isReady } from "@/apps/documents/entries";
+import { usePrize } from "@/components/prize";
 import { KINDS as ITEM_LOOKS, isItemKind } from "@/components/share/kinds";
 import { spaceLabel, useSpaceName } from "@/components/spaces";
 import { errorMessage } from "@/lib/errors";
@@ -118,6 +122,7 @@ export const isImage = (item: InboxItem) => (PHOTO_TYPES as readonly string[]).i
 export type VisitorPhotos = Extract<InboxEntry["thing"], { kind: "visitor_photos" }>;
 export type SharedThing = Extract<InboxEntry["thing"], { kind: "shared" }>;
 export type TaskThing = Extract<InboxEntry["thing"], { kind: "task" }>;
+export type WonThing = Extract<InboxEntry["thing"], { kind: "won" }>;
 export type SpaceThing = Extract<InboxEntry["thing"], { kind: "space" }>;
 export type PendingChore = Extract<InboxEntry["thing"], { kind: "chore" }>["chore"];
 
@@ -173,6 +178,8 @@ export function useDescribe(): (entry: InboxEntry) => Described {
   const decide = useDecideApproval();
   const decideLink = useDecideChildLink();
   const decideChore = useDecideChore();
+  const decideReward = useDecideReward();
+  const prizeOf = usePrize();
   const decidePhotos = useDecideVisitorPhotos();
   const addEntry = useCreateDocumentEntry();
   const ignoreEntry = useDismissDocumentEntry();
@@ -182,6 +189,7 @@ export function useDescribe(): (entry: InboxEntry) => Described {
     money: useAppEnabled("money"),
     photos: useAppEnabled("photos"),
     documents: useAppEnabled("documents"),
+    rewards: useAppEnabled("rewards"),
   };
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
 
@@ -484,7 +492,7 @@ export function useDescribe(): (entry: InboxEntry) => Described {
     title: c.title,
     icon: ListChecks,
     line: [t("inbox.didChore", { name: c.done_by_name }), formatDate(c.created_at, locale)],
-    amount: c.reward_minor ? formatMoney(c.reward_minor, c.currency, locale) : undefined,
+    amount: (on.rewards && prizeOf(c.reward_minor, c.reward_prize)) || undefined,
     acts: [
       {
         id: "approve",
@@ -512,6 +520,36 @@ export function useDescribe(): (entry: InboxEntry) => Described {
             { completionId: c.completion_id, approve: false },
             says(done, t("inbox.choreRejected")),
           ),
+      },
+    ],
+  });
+
+  const reward = (w: RewardWin): Described => ({
+    title: w.title,
+    icon: Gift,
+    line: [t("inbox.didChore", { name: w.user_name }), formatDate(w.created_at, locale)],
+    amount: prizeOf(w.amount_minor, w.prize),
+    acts: [
+      {
+        id: "approve",
+        label: t("inbox.approve"),
+        icon: Check,
+        main: true,
+        disabled: decideReward.isPending,
+        run: (done) =>
+          decideReward.mutate({ id: w.id, approve: true }, says(done, t("inbox.rewardApproved"))),
+      },
+      {
+        id: "reject",
+        label: t("inbox.reject"),
+        icon: X,
+        disabled: decideReward.isPending,
+        refuses: {
+          title: t("inbox.rewardRejectTitle", { title: w.title }),
+          body: t("inbox.rewardRejectBody", { name: w.user_name }),
+        },
+        run: (done) =>
+          decideReward.mutate({ id: w.id, approve: false }, says(done, t("inbox.rewardRejected"))),
       },
     ],
   });
@@ -627,6 +665,13 @@ export function useDescribe(): (entry: InboxEntry) => Described {
       it.due_date ? t("inbox.dueOn", { date: formatDate(it.due_date, locale) }) : "",
     ].filter(Boolean),
     acts: told(notices, () => void navigate({ to: "/todo", search: { open: it.id } })),
+  });
+
+  const won = ({ win: w, by_name, notices }: WonThing): Described => ({
+    title: t("inbox.youWon", { prize: prizeOf(w.amount_minor, w.prize) }),
+    icon: Gift,
+    line: [w.title, t("inbox.agreedBy", { name: by_name })],
+    acts: told(notices, () => void navigate({ to: "/rewards" })),
   });
 
   /** Add it, or ignore it for good. */
@@ -748,6 +793,10 @@ export function useDescribe(): (entry: InboxEntry) => Described {
         return link(thing.link);
       case "chore":
         return chore(thing.chore);
+      case "reward":
+        return reward(thing.win);
+      case "won":
+        return won(thing);
       case "visitor_photos":
         return visitors(thing);
       case "shared":
@@ -770,6 +819,7 @@ export type InboxGroup =
   | "event"
   | "request"
   | "chore"
+  | "reward"
   | "visitors"
   | "shared"
   | "space"
@@ -780,6 +830,7 @@ export const GROUPS: InboxGroup[] = [
   "event",
   "request",
   "chore",
+  "reward",
   "visitors",
   "shared",
   "space",
@@ -793,6 +844,8 @@ const GROUP_OF: Record<InboxKind, InboxGroup> = {
   approval: "request",
   link: "request",
   chore: "chore",
+  reward: "reward",
+  won: "reward",
   visitor_photos: "visitors",
   shared: "shared",
   space: "space",

@@ -8,6 +8,7 @@ import { manifest as contacts } from "./contacts/manifest";
 import { manifest as documents } from "./documents/manifest";
 import { manifest as money } from "./money/manifest";
 import { manifest as photos } from "./photos/manifest";
+import { manifest as rewards } from "./rewards/manifest";
 import { manifest as shopping } from "./shopping/manifest";
 import { manifest as todo } from "./todo/manifest";
 
@@ -21,6 +22,7 @@ export const appManifests: Record<AppId, AppManifest> = {
   todo,
   photos,
   chores,
+  rewards,
 };
 
 /** All apps in navigation order, on or off. */

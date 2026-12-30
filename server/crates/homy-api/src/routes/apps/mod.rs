@@ -16,6 +16,7 @@ pub mod merchants;
 pub mod photo_insights;
 pub mod photos;
 pub mod planning;
+pub mod rewards;
 pub mod shopping;
 pub mod subscriptions;
 pub mod todo;
@@ -46,4 +47,5 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(app(AppId::Photos, devices::router()))
         .merge(app(AppId::Chores, chores::router()))
         .merge(app(AppId::Todo, todo::router()))
+        .merge(app(AppId::Rewards, rewards::router()))
 }

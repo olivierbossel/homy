@@ -1530,7 +1530,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve (and pay the reward) or reject a child's tick. Parents only. */
+        /** Approve (which wins the reward) or reject a child's tick. Parents only. */
         post: operations["decide_chore"];
         delete?: never;
         options?: never;
@@ -5967,7 +5967,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pocket money: every child's for parents, their own for a child. */
+        /** Pocket money: the member's own, and for parents every child's. */
         get: operations["list_pockets"];
         put?: never;
         post?: never;
@@ -6002,10 +6002,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A child's pocket money history (latest 100). */
+        /** A member's pocket money history (latest 100). */
         get: operations["pocket_entries"];
         put?: never;
-        /** Add money (parents) or note what was spent (the child too). */
+        /** Add money (parents) or note what was spent (the member themselves too). */
         post: operations["add_pocket_entry"];
         delete?: never;
         options?: never;
@@ -6151,6 +6151,117 @@ export interface paths {
         get: operations["tls_ask"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a member can win, has won, and their pocket money; for parents also what waits for their OK and
+         *     the prizes to give.
+         */
+        get: operations["reward_page"];
+        put?: never;
+        /**
+         * Offer a reward for a challenge, for a chore done several times in a row (streak) or for a goal of the
+         *     family. The reward of one chore or one task is set on that chore or task.
+         */
+        post: operations["offer_reward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rewards/wins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agree that something with a reward was done, or not. Parents only. */
+        post: operations["decide_reward"];
+        /** Take back something that was won, and its money. */
+        delete: operations["take_back_reward"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rewards/wins/{id}/given": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that a prize was handed over. */
+        post: operations["give_reward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rewards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Offer it no more (what was won stays). */
+        delete: operations["end_reward"];
+        options?: never;
+        head?: never;
+        /** Change what is offered. */
+        patch: operations["update_reward"];
+        trace?: never;
+    };
+    "/api/rewards/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say how many times a challenge is done. At its target it is won, once a parent agrees for a child. */
+        post: operations["reward_progress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rewards/{id}/reached": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that a goal of the family is reached: everyone wins it. Parents only. */
+        post: operations["reward_reached"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8320,7 +8431,7 @@ export interface components {
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
          */
-        AppId: "money" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores" | "todo";
+        AppId: "money" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores" | "todo" | "rewards";
         /** @description One entry of the app catalog. */
         AppInfo: {
             id: components["schemas"]["AppId"];
@@ -8880,8 +8991,13 @@ export interface components {
             period: string;
             /** @description `once`, `daily` or `weekly`. */
             repeats: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Money won, 0 for none.
+             */
             reward_minor: number;
+            /** @description What is won instead of money, in words. */
+            reward_prize?: string | null;
             title: string;
         };
         ChoreBoard: {
@@ -10809,6 +10925,10 @@ export interface components {
             /** @enum {string} */
             kind: "chore";
         } | {
+            /** @enum {string} */
+            kind: "reward";
+            win: components["schemas"]["RewardWin"];
+        } | {
             /** Format: uuid */
             album_id: string;
             album_name: string;
@@ -10841,6 +10961,12 @@ export interface components {
             kind: "task";
             notices: string[];
             task: components["schemas"]["GivenTask"];
+        } | {
+            by_name: string;
+            /** @enum {string} */
+            kind: "won";
+            notices: string[];
+            win: components["schemas"]["RewardWin"];
         } | {
             /** @enum {string} */
             kind: "subscription";
@@ -12232,8 +12358,12 @@ export interface components {
             assignee_id?: string | null;
             /** @description `once`, `daily` or `weekly` (default). */
             repeats?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Money won, or `reward_prize`: something else, in words.
+             */
             reward_minor?: number | null;
+            reward_prize?: string | null;
             title: string;
         };
         NewConnection: {
@@ -12337,7 +12467,7 @@ export interface components {
              * @description Always positive; `spend` takes it out.
              */
             amount_minor: number;
-            /** @description `gift` (in), `spend` (out) or `adjust` (in; negative to take out). Children can only `spend`. */
+            /** @description `gift` (in), `spend` (out) or `adjust` (in; negative to take out). Only parents can do more than `spend`. */
             kind: string;
             note?: string;
             /** Format: date */
@@ -12487,6 +12617,38 @@ export interface components {
             traces?: string[];
             /** @description The app's version. */
             version: string;
+        };
+        NewReward: {
+            /**
+             * Format: uuid
+             * @description The chore of a streak; for a family goal, the only one that counts.
+             */
+            chore_id?: string | null;
+            /**
+             * Format: date
+             * @description The last day it can be won.
+             */
+            ends_on?: string | null;
+            /**
+             * @description `challenge` (something in words), `streak` (a chore several times in a row) or `family` (a goal
+             *     of everyone together).
+             */
+            kind: string;
+            /** @description Money or words: what is won. */
+            reward: components["schemas"]["RewardPrize"];
+            /**
+             * Format: int32
+             * @description How many times: of the challenge (1 by default), in a row for a streak, chores done together for
+             *     a family goal. A family goal without it is reached when a parent says so.
+             */
+            target?: number | null;
+            /** @description What to do or to reach; a streak has the title of its chore. */
+            title?: string;
+            /**
+             * Format: uuid
+             * @description Who can win it: parents give anyone, `null` is whoever does it; others only themselves.
+             */
+            user_id?: string | null;
         };
         NewRule: {
             /** Format: uuid */
@@ -12659,6 +12821,7 @@ export interface components {
             parent_id?: string | null;
             priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
+            reward?: null | components["schemas"]["RewardPrize"];
             /** Format: uuid */
             section_id?: string | null;
             title: string;
@@ -12784,6 +12947,10 @@ export interface components {
             /** @description The services this member can turn on with it. */
             services: components["schemas"]["Service"][];
         };
+        OfferedReward: {
+            /** Format: uuid */
+            id: string;
+        };
         /** @description What Homy's page needs to open an app. The frame only gets its address. */
         OpenedExternal: {
             /** Format: date-time */
@@ -12828,8 +12995,13 @@ export interface components {
             /** Format: uuid */
             done_by: string;
             done_by_name: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Money won, 0 for none.
+             */
             reward_minor: number;
+            /** @description What is won instead of money, in words. */
+            reward_prize?: string | null;
             title: string;
         };
         /** @description A link a child made, which opens once a guardian agrees. */
@@ -13490,6 +13662,147 @@ export interface components {
             /** Format: uuid */
             id: string;
             label: string;
+        };
+        RewardDecision: {
+            /** @description `true`: it is won. `false`: not yet, they can say so again. */
+            approve: boolean;
+        };
+        /** @description Something that can be won. */
+        RewardOffer: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            /** @description The member may change it here and end it (`challenge`, `streak` and `family`). */
+            can_manage: boolean;
+            /**
+             * Format: uuid
+             * @description The chore of a streak or of a family goal.
+             */
+            chore_id?: string | null;
+            chore_title?: string | null;
+            /**
+             * Format: date
+             * @description The last day; for a task, the day it is due.
+             */
+            ends_on?: string | null;
+            /**
+             * Format: uuid
+             * @description The chore, the task or the reward.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The list of a task.
+             */
+            list_id?: string | null;
+            prize?: string | null;
+            /**
+             * Format: int64
+             * @description How many times it was done, of `target`.
+             */
+            progress: number;
+            /** @description How often its chore repeats: `daily`, `weekly` or `once`. */
+            repeats?: string | null;
+            source: components["schemas"]["RewardSource"];
+            state: components["schemas"]["RewardState"];
+            /**
+             * Format: int64
+             * @description How many times it takes; `null` for a family goal that a parent says is reached.
+             */
+            target?: number | null;
+            /** @description What to do; for a streak, the chore. */
+            title: string;
+            /**
+             * Format: uuid
+             * @description Who can win it; `null`: anyone, or for `family` everyone together.
+             */
+            user_id?: string | null;
+            user_name?: string | null;
+        };
+        /** @description One member's page, and what the one who looks at it has to do. */
+        RewardPage: {
+            member: components["schemas"]["RewardPerson"];
+            /** @description What this member offers to other adults, whose pages they don't see. */
+            offered: components["schemas"]["RewardOffer"][];
+            /** @description Whose pages this member can open, their own first. */
+            people: components["schemas"]["RewardPerson"][];
+            pocket: components["schemas"]["Pocket"];
+            /** @description For parents: what waits for their OK, from everyone. */
+            to_approve: components["schemas"]["RewardWin"][];
+            /** @description Prizes in words to hand over, to everyone. */
+            to_give: components["schemas"]["RewardWin"][];
+            to_win: components["schemas"]["RewardOffer"][];
+            /** @description The latest first. */
+            won: components["schemas"]["RewardWin"][];
+        };
+        RewardPerson: {
+            is_child: boolean;
+            name: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        /** @description What is won: money or words, one of the two. */
+        RewardPrize: {
+            /**
+             * Format: int64
+             * @description Money, in the household's currency.
+             */
+            amount_minor?: number | null;
+            /** @description Anything else, in words. */
+            prize?: string | null;
+        };
+        RewardProgress: {
+            /**
+             * Format: int32
+             * @description How many times it is done now. At the target, it is done.
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description For parents: the child it is about.
+             */
+            user_id?: string | null;
+        };
+        /**
+         * @description What a win is for.
+         * @enum {string}
+         */
+        RewardSource: "chore" | "todo" | "challenge" | "streak" | "family";
+        /**
+         * @description How far something offered is.
+         * @enum {string}
+         */
+        RewardState: "open" | "waiting" | "rejected";
+        RewardWin: {
+            /**
+             * Format: int64
+             * @description Money, in the household's currency; else `prize` says what.
+             */
+            amount_minor?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When a prize in words was handed over; `null` while it is still to give.
+             */
+            given_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            offered_by_name?: string | null;
+            prize?: string | null;
+            source: components["schemas"]["RewardSource"];
+            /**
+             * Format: uuid
+             * @description The chore, the task or the reward. It may be gone.
+             */
+            source_id: string;
+            /** @description `pending` (waiting for a parent), `won`, `rejected` or `taken_back`. */
+            status: string;
+            title: string;
+            /** Format: uuid */
+            user_id: string;
+            user_name: string;
+            /** Format: date */
+            won_on: string;
         };
         /**
          * @description Ordered from least to most privileged.
@@ -14819,6 +15132,13 @@ export interface components {
             position: number;
             priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
+            /**
+             * Format: int64
+             * @description What doing it wins (the Rewards app): money, in the household's currency.
+             */
+            reward_minor?: number | null;
+            /** @description Or something else, in words. */
+            reward_prize?: string | null;
             /** Format: uuid */
             section_id?: string | null;
             title: string;
@@ -15143,8 +15463,12 @@ export interface components {
             /** Format: uuid */
             assignee_id?: string | null;
             repeats?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Money won; it takes the place of `reward_prize`, and the other way round. 0 for none.
+             */
             reward_minor?: number | null;
+            reward_prize?: string | null;
             title?: string | null;
         };
         UpdateConnection: {
@@ -15422,6 +15746,14 @@ export interface components {
             relay_url?: string | null;
             tunnel_enabled?: boolean | null;
         };
+        UpdateReward: {
+            /** Format: date */
+            ends_on?: string | null;
+            reward?: null | components["schemas"]["RewardPrize"];
+            /** Format: int32 */
+            target?: number | null;
+            title?: string | null;
+        };
         /** @description A change to a page; absent fields stay as they are. */
         UpdateScanPage: {
             corners?: components["schemas"]["Point"][] | null;
@@ -15494,7 +15826,10 @@ export interface components {
             /** @description `null` takes the password away. Visitors give a new one again. */
             password?: string | null;
         };
-        /** @description What to change; `null` empties the priority, the person, the day, the time and the repeat. */
+        /**
+         * @description What to change; `null` empties the priority, the person, the day, the time, the repeat and the
+         *     reward.
+         */
         UpdateTodoTask: {
             /** Format: uuid */
             assignee_id?: string | null;
@@ -15507,6 +15842,7 @@ export interface components {
             due_time?: string | null;
             priority?: null | components["schemas"]["TodoPriority"];
             repeat?: null | components["schemas"]["TodoRepeat"];
+            reward?: null | components["schemas"]["RewardPrize"];
             title?: string | null;
         };
         UpdateTransaction: {
@@ -28749,6 +29085,306 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reward_page: {
+        parameters: {
+            query?: {
+                /** @description Whose page: a child's, for parents (default: the member's own). */
+                member?: string | null;
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewardPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    offer_reward: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReward"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferedReward"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_reward: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewardDecision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    take_back_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    give_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    end_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateReward"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reward_progress: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewardProgress"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reward_reached: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

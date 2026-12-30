@@ -13,6 +13,7 @@ use crate::calendar::{self, Event};
 use crate::chores::{self, PendingChore};
 use crate::documents::entries::{self, WaitingEntry};
 use crate::photos::shared::{self, VisitorPhoto};
+use crate::rewards::wins::{self, RewardWin};
 use crate::shared_items::SharedItem;
 use crate::spaces::{SpaceInfo, Viewer};
 use crate::subscriptions::{self, SubscriptionSuggestion};
@@ -49,6 +50,8 @@ pub enum Thing {
     Link { link: PendingLink },
     /// A chore a child ticked.
     Chore { chore: PendingChore },
+    /// Something with a reward that someone says is done (a task, a challenge).
+    Reward { win: Box<RewardWin> },
     /// What one visitor sent to an album through its link.
     VisitorPhotos {
         album_id: Uuid,
@@ -76,6 +79,12 @@ pub enum Thing {
     Task {
         by_name: String,
         task: GivenTask,
+        notices: Vec<Uuid>,
+    },
+    /// The member won something. Nothing to decide.
+    Won {
+        by_name: String,
+        win: Box<RewardWin>,
         notices: Vec<Uuid>,
     },
     /// A payment that comes back regularly and isn't followed as a subscription.
@@ -187,6 +196,18 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
                 }),
         );
     }
+    if ctx.apps.contains(AppId::Rewards) {
+        entries.extend(
+            wins::waiting(db, ctx)
+                .await?
+                .into_iter()
+                .map(|win| InboxEntry {
+                    id: win.id,
+                    at: win.created_at,
+                    thing: Thing::Reward { win: Box::new(win) },
+                }),
+        );
+    }
     if ctx.apps.contains(AppId::Photos) {
         entries.extend(visitors(shared::waiting(db, ctx, None).await?));
     }
@@ -237,6 +258,11 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<InboxFeed> {
                 About::Task(task) => Thing::Task {
                     by_name: told.by_name,
                     task,
+                    notices: told.ids,
+                },
+                About::Won(win) => Thing::Won {
+                    by_name: told.by_name,
+                    win,
                     notices: told.ids,
                 },
             },

@@ -146,7 +146,13 @@ export const FEATURES: { tag: string; name: string; blurb: string; group: Group 
   {
     tag: "chores",
     name: "Chores",
-    blurb: "Chores, approvals and pocket money.",
+    blurb: "Chores and their approval.",
+    group: "Everyday",
+  },
+  {
+    tag: "rewards",
+    name: "Rewards",
+    blurb: "What can be won, what was won, and pocket money.",
     group: "Everyday",
   },
   {

@@ -1,11 +1,12 @@
 //! What a member is told in their Inbox, with nothing to decide: something was shared with them,
-//! they were added to a space, or a task was given to them. Each notice stays until they say "Got it".
+//! they were added to a space, a task was given to them, or they won something. Each notice stays until they say "Got it".
 //!
 //! A notice only points to its item: names are read when it is shown, and what the member can't see
 //! any more isn't. Telling never makes the action itself fail.
 
 use crate::apps::AppId;
 use crate::auth::AuthContext;
+use crate::rewards::wins::{self, RewardWin};
 use crate::shared_items::{self, SharedItem};
 use crate::spaces::{self, SpaceInfo, Viewer};
 use crate::{Result, new_id};
@@ -114,6 +115,24 @@ pub(crate) async fn given(
     Ok(())
 }
 
+/// A member won something, in the transaction that decides it. They know it themselves when they did it,
+/// and a chore is won too often to be told each time.
+pub(crate) async fn won(tx: &mut sqlx::PgConnection, win: Uuid, by: Option<Uuid>) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO inbox_notices (id, household_id, user_id, kind, by_user, item_kind, item_id)
+         SELECT $2, household_id, user_id, 'reward', $3, 'reward', id FROM reward_wins
+         WHERE id = $1 AND source <> 'chore' AND $3 IS NOT NULL AND user_id <> $3
+         ON CONFLICT (user_id, kind, item_kind, item_id) DO UPDATE
+           SET by_user = EXCLUDED.by_user, created_at = now()",
+    )
+    .bind(win)
+    .bind(new_id())
+    .bind(by)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 /// A task given to the member, as the Inbox shows it.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct GivenTask {
@@ -178,6 +197,7 @@ pub enum About {
     },
     Space(Box<SpaceInfo>),
     Task(GivenTask),
+    Won(Box<RewardWin>),
 }
 
 #[derive(FromRow)]
@@ -221,6 +241,11 @@ pub async fn list(db: &PgPool, ctx: &AuthContext, v: &Viewer) -> Result<Vec<Told
         .map(|r| r.item_id)
         .collect();
     let mut given = tasks(db, ctx, v, &given).await?;
+    let mut won = match ctx.apps.contains(AppId::Rewards) && rows.iter().any(|r| r.kind == "reward")
+    {
+        true => wins::of(db, ctx.household_id, ctx.user_id).await?,
+        false => vec![],
+    };
     let mut in_spaces = match rows.iter().any(|r| r.kind == "space") {
         true => spaces::list(db, v).await?,
         false => vec![],
@@ -280,6 +305,17 @@ pub async fn list(db: &PgPool, ctx: &AuthContext, v: &Viewer) -> Result<Vec<Told
                         at: r.created_at,
                         by_name: r.by_name,
                         about: About::Task(given.swap_remove(i)),
+                    });
+                    groups.push(None);
+                }
+            }
+            "reward" => {
+                if let Some(i) = won.iter().position(|w| w.id == r.item_id) {
+                    out.push(Told {
+                        ids: vec![r.id],
+                        at: r.created_at,
+                        by_name: r.by_name,
+                        about: About::Won(Box::new(won.swap_remove(i))),
                     });
                     groups.push(None);
                 }

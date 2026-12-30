@@ -3,7 +3,7 @@
 import type { Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";
 import { type Booking, camt053 } from "../lib/camt.ts";
-import { day, daysUntil, inMonth, next } from "../lib/dates.ts";
+import { day, daysUntil, inMonth } from "../lib/dates.ts";
 
 /** A Swiss IBAN with valid check digits, from a bank clearing number and an account number. */
 export function iban(bank: string, account: string): string {
@@ -59,7 +59,7 @@ function familyBookings(): Booking[] {
 }
 
 export default async function money(seed: Seed) {
-  const { olivier, gisele, sebastien, fanny } = seed.users;
+  const { olivier, gisele, sebastien } = seed.users;
   const o = olivier.api;
 
   // Accounts: the family's, and each adult's own.
@@ -323,20 +323,5 @@ export default async function money(seed: Seed) {
       members: [olivier.id, gisele.id, sebastien.id],
     })
     .catch((e: Error) => seed.warn(`shared expense: ${e.message}`));
-
-  // Fanny's pocket money.
-  await o.put(`/api/pocket/${fanny.id}/allowance`, {
-    amount_minor: 1_000,
-    every: "week",
-    next_on: day(next(6)),
-  });
-  for (const [kind, amount_minor, note, on] of [
-    ["gift", 2_000, "Anniversaire de Mamie", -20],
-    ["spend", 650, "Stickers et bonbons", -8],
-    ["spend", 1_200, "Livre: Le Journal de Gurty", -3],
-  ] as const)
-    await o
-      .post(`/api/pocket/${fanny.id}/entries`, { kind, amount_minor, note, on_date: day(on) })
-      .catch((e: Error) => seed.warn(`pocket entry: ${e.message}`));
-  seed.log("6 accounts, budget, 4 invoices, 11 subscriptions, 2 goals, pocket money");
+  seed.log("6 accounts, budget, 4 invoices, 11 subscriptions, 2 goals");
 }

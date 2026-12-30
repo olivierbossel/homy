@@ -85,7 +85,7 @@ async fn only_the_owner_installs_and_children_wait(db: PgPool) {
     open(&app, &kid).await;
 
     let list = ok(&app, "GET", "/api/apps/catalog", &t, Value::Null).await;
-    assert_eq!(list.as_array().unwrap().len(), 8, "built-in apps only");
+    assert_eq!(list.as_array().unwrap().len(), 9, "built-in apps only");
 
     // Another household on the same server doesn't have it.
     let other = register(&app, "stranger@example.com", None).await;

@@ -69,6 +69,7 @@ const AREAS: &[(&str, Area)] = &[
     ("remote", Closed("the installation")),
     ("share", Closed("for visitors with a link")),
     ("shopping", Open(Some(AppId::Shopping))),
+    ("rewards", Open(Some(AppId::Rewards))),
     (
         "spaces",
         Closed("who sees what; `list_spaces` and `share_item` are tools"),

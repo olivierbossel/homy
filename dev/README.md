@@ -34,8 +34,8 @@ imports).
   Every app is on.
 - **Money** (Olivier): the family account with three months of transactions, imported from a
   camt.053 statement like a bank export, plus cards, savings, 3a, the others' own accounts, a
-  Family budget, invoices (one overdue, one paid), subscriptions (one cancelled), goals, a shared
-  expense and Fanny's pocket money.
+  Family budget, invoices (one overdue, one paid), subscriptions (one cancelled), goals and a shared
+  expense.
 - **Documents**: Family folders (Logement, Assurances, Impôts/2025, École, Santé, Voiture) with
   PDFs (one letter in German, to translate), and private papers. Fanny's document shared to Family
   waits for a parent's OK.
@@ -43,6 +43,8 @@ imports).
   Sébastien has a private "Foot" calendar and Olivier a "Travail" one. Sunday's dinner has a guest,
   so its invitation is in the fake outbox.
 - **Contacts**, **Shopping**, **Chores** (Fanny's rewards, one approval waiting).
+- **Rewards**: Fanny's pocket money, a prize to give her, challenges, a streak, a family goal and
+  tasks with a reward, two of them waiting for a parent.
 - **Todo**: the kitchen renovation (sections, sub-tasks, people, comments) in Family, and private lists.
 - **Photos**: 19 real photos in `assets/photos` (Unsplash licence, see `CREDITS.md`). The seed
   gives them EXIF dates and places, so they form events (Zermatt, ski weekend, brunch,

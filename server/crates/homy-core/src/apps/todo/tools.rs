@@ -377,6 +377,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 due_date: named(i.due.as_deref()).map(day).transpose()?,
                 due_time: named(i.time.as_deref()).map(parse_time).transpose()?,
                 repeat: i.repeat,
+                reward: None,
             };
             let added = tasks::add(db, v, list, NewTodoTasks { tasks: vec![task] }).await?;
             Ok(json!({
@@ -424,6 +425,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     due_date,
                     due_time,
                     repeat: i.repeat.map(Some),
+                    reward: None,
                 };
                 t = tasks::update(db, v, id, change).await?;
             }

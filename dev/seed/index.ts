@@ -6,6 +6,7 @@ import contacts from "./apps/contacts.ts";
 import documents from "./apps/documents.ts";
 import money from "./apps/money.ts";
 import photos from "./apps/photos.ts";
+import rewards from "./apps/rewards.ts";
 import shopping from "./apps/shopping.ts";
 import todo from "./apps/todo.ts";
 import type { Seed, Step } from "./context.ts";
@@ -30,6 +31,7 @@ const STEPS: [string, Step][] = [
   ["Shopping", shopping],
   ["Todo", todo],
   ["Chores", chores],
+  ["Rewards", rewards],
   ["Inbox", inbox],
   ["Files", files],
   ["Added apps", external],
