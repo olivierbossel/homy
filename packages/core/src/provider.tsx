@@ -1,9 +1,15 @@
 import { type ApiClient, createApiClient } from "@homy/api-client";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  MutationCache,
+  QueryCache,
+  type QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { connectRemote, type RemoteAdapter } from "./hooks/remote";
 import type { Problems } from "./problems";
+import { HomyQueryClient } from "./query-client";
 import { baseUrl, createSessionStore, type SessionStore } from "./session";
 import type { SetupAdapter } from "./setup";
 import type { KeyValueStorage } from "./storage";
@@ -51,7 +57,7 @@ export function HomyProvider({
   );
   const [queryClient] = useState(
     () =>
-      new QueryClient({
+      new HomyQueryClient({
         queryCache: new QueryCache({ onError: (e) => problems.failed(e) }),
         mutationCache: new MutationCache({ onError: (e) => problems.failed(e) }),
         defaultOptions: {
